@@ -560,6 +560,13 @@ def run_action(site, request, args) -> dict:
     run = partial(actions.execute, model_admin, request, selection)
     if gated:
         token = args.get("confirm_token")
+        if not token:
+            raise confirm.DryRunRequired(
+                gettext(
+                    "This server requires a preview first. Call again without confirm, then repeat the call "
+                    "with confirm=true and the confirm_token the preview returned."
+                )
+            )
         return mcp_keys(_confirmed_write(site, request, model_admin, token, "run_action", scope, selection.state, run))
     return mcp_keys(run())
 

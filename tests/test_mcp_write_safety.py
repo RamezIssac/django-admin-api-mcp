@@ -392,7 +392,7 @@ def test_action_preview_token_unlocks_the_run_once(call, gated, ahmed):
     assert not err and preview["confirm_required"] and preview["objects"] == [{"id": sale.pk, "label": "S-1"}]
     assert preview["note"] == "Nothing ran. To run it, call again with confirm=true and this confirm_token."
     out, err = call(gated, "run_action", action_args(sale, confirm=True))
-    assert err and out["error"] == "dry_run_required"
+    assert err and out["error"] == "dry_run_required" and "Call again without confirm" in out["detail"]
     assert Sales.objects.get(pk=sale.pk).status == "draft"
     token = preview["confirm_token"]
     out, err = call(gated, "run_action", action_args(sale, confirm=True, confirm_token=token))
