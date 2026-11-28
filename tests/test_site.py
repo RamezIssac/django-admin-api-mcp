@@ -119,3 +119,11 @@ class TestChecks:
     def test_e001_missing_middleware(self):
         ids = [e.id for e in checks.run_checks()]
         assert "admin_api.E001" in ids
+
+
+def test_history_route_is_named():
+    """The REST history route reverses by its name, ``<site name>:history``."""
+    from django.urls import reverse
+
+    kwargs = {"app_label": "testapp", "model_name": "sales", "object_id": "7"}
+    assert reverse("admin_api:history", kwargs=kwargs) == "/api/v1/testapp/sales/7/history/"

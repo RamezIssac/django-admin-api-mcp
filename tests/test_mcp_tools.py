@@ -7,6 +7,7 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 
+from admin_api import services
 from admin_api.mcp import AdminMcpSite
 from admin_api.models import ApiToken
 from tests.testapp import admin as testadmin
@@ -148,6 +149,22 @@ def test_describe_model(call, data):
     assert out["per_page"] == {"default": 25, "max": 500}
 
 
+def test_describe_model_with_an_id_describes_that_record(call, data, monkeypatch):
+    """With an id, input_schema is the update schema of that record (its per-object read-only
+    fields), and no create schema."""
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["badge", "doubled", *(["status"] if obj is not None and obj.status == "posted" else [])]
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "get_readonly_fields", get_readonly_fields)
+    posted, draft = data["sales"][0], data["sales"][1]
+    out, err = call("describe_model", {"model": "testapp.sales", "id": posted.pk})
+    assert not err and out["input_schema"]["create"] is None
+    assert "status" not in out["input_schema"]["update"]["properties"]
+    out, _ = call("describe_model", {"model": "testapp.sales", "id": draft.pk})
+    assert "status" in out["input_schema"]["update"]["properties"]
+
+
 def test_describe_hidden_model(call, data):
     out, err = call("describe_model", {"model": "testapp.tag"})
     assert err and out["error"] == "not_found"
@@ -281,6 +298,27 @@ def test_create_and_update(call, data):
     assert not err and out["object"]["status"] == "posted"
 
 
+def test_update_and_detail_view_load_the_object_once(call, data, monkeypatch):
+    """update_object and a detail run_view hand the object they loaded and checked to the service,
+    which does not fetch it again."""
+    loaded = []
+    get_object = services.get_object
+
+    def counting(model_admin, request, object_id):
+        loaded.append(str(object_id))
+        return get_object(model_admin, request, object_id)
+
+    monkeypatch.setattr(services, "get_object", counting)
+    sale, client = data["sales"][0], data["client"]
+    out, err = call("update_object", {"model": "testapp.sales", "id": sale.pk, "data": {"status": "draft"}})
+    assert not err and out["object"]["status"] == "draft"
+    assert loaded == [str(sale.pk)]
+    loaded.clear()
+    out, err = call("run_view", {"model": "testapp.client", "view": "statement", "id": client.pk})
+    assert not err and out["id"] == client.pk and out["result"]["total"] == "1500.00"
+    assert loaded == [str(client.pk)]
+
+
 def test_validation_error_envelope(call, data):
     out, err = call("create_object", {"model": "testapp.sales", "data": {"slug": "X-1", "client": data["client"].pk}})
     assert err
@@ -342,6 +380,14 @@ def test_delete_selected_needs_confirm(call, data, mcp):
     out, err = call("run_action", {**args, "confirm": True})
     assert not err and out["count"] == 2 and "confirm_required" not in out
     assert sorted(Sales.objects.values_list("slug", flat=True)) == ["S-3", "S-4", "S-5"]
+
+
+def test_run_action_confirm_must_be_a_boolean(call, data):
+    """A non-boolean confirm (the string "true") is refused, not read as a truthy yes to delete."""
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [data["sales"][0].pk], "confirm": "true"}
+    out, err = call("run_action", args)
+    assert err and out["error"] == "invalid_arguments" and out["detail"] == "'confirm' has the wrong type."
+    assert Sales.objects.count() == 5
 
 
 def test_delete_selected_twin_runs_without_preview(call, data, monkeypatch):

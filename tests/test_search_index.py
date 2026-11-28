@@ -3,22 +3,34 @@
 from io import StringIO
 
 import pytest
+from django.apps import apps as django_apps
+from django.contrib import admin
+from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import CommandError, call_command
+from django.db import models
+from django.db.models.functions import Lower
+from django.db.models.signals import post_migrate
 from django.test import override_settings
+from django.test.utils import isolate_apps, register_lookup
 
+from admin_api import AdminApiSite
+from admin_api.contrib.search.backend import SearchEntityBackend
 from admin_api.contrib.search.indexer import (
     Indexer,
     _index_saved,
+    content_type_of,
+    get_indexer,
     indexing_suspended,
     local_field_name,
     on_post_migrate,
     set_indexer,
 )
 from admin_api.contrib.search.models import SearchEntry, SearchIndexState
+from admin_api.mcp import AdminMcpSite
 from tests.search_site import PartyAdmin, mcp_site
 from tests.testapp import admin as testadmin
-from tests.testapp.models import Client, Party, Sales, Vendor
+from tests.testapp.models import Client, Party, Payment, Sales, Vendor
 
 
 def rows(model=None, kind="object"):
@@ -352,3 +364,93 @@ def test_index_failures_are_logged(indexer, monkeypatch, caplog):
     monkeypatch.setattr(indexer, "refresh_model_rows", boom)
     on_post_migrate()
     assert caplog.records[-1].getMessage() == "search index: could not refresh the model rows"
+
+
+def test_app_ready_twice_keeps_one_receiver_each(indexer, monkeypatch, django_capture_on_commit_callbacks):
+    """Running the app's ready() again keeps SearchEntityBackend installed and connects no second
+    post_save or post_migrate receiver; post_migrate still only listens to this app."""
+    config = django_apps.get_app_config("admin_api_search")
+    refreshed = []
+    monkeypatch.setattr(indexer, "refresh_model_rows", lambda: refreshed.append(1))
+
+    def save_callbacks():
+        with django_capture_on_commit_callbacks() as callbacks:
+            Client.objects.create(name="Acme")
+        return len(callbacks)
+
+    def migrate_refreshes(app_config):
+        refreshed.clear()
+        post_migrate.send(
+            sender=app_config, app_config=app_config, verbosity=0, interactive=False, using="default", plan=[]
+        )
+        return len(refreshed)
+
+    before = save_callbacks()
+    config.ready()
+    assert AdminMcpSite.entity_backend_class is SearchEntityBackend
+    assert save_callbacks() == before
+    assert migrate_refreshes(config) == 1
+    assert migrate_refreshes(django_apps.get_app_config("testapp")) == 0
+
+
+def test_a_transform_before_the_lookup_is_not_indexed():
+    """``name__lower__exact`` compares a transformed value, so ``name`` is not indexed for it."""
+    with register_lookup(models.CharField, Lower):
+        assert local_field_name(Party, "name__lower__exact") is None
+
+
+def test_none_values_make_no_row(indexer):
+    """A field holding None is empty: no row, and it is listed for deletion."""
+    party = Party(pk=5, name="Acme", code=None)
+    entries, empty = indexer.object_entries(party, ContentType.objects.get_for_model(Party), Party)
+    assert [(e.field, e.norm) for e in entries] == [("name", "acme")]
+    assert empty == ["code"]
+
+
+@override_settings(LANGUAGES=[("en", "English"), ("de", "German")])
+def test_model_rows_hold_each_languages_translation(db):
+    """Label rows are read under each language: Django's German "Gruppe" for auth.Group."""
+    groups = admin.AdminSite(name="search_groups")
+    groups.register(Group)
+    site = AdminMcpSite(AdminApiSite(groups, name="search_groups_api"), name="search_groups_mcp", excluded_models=())
+    rows = {(e.field, e.language, e.norm) for e in Indexer(sites=[site]).model_entries()}
+    assert {("verbose_name", "de", "gruppe"), ("verbose_name_plural", "de", "gruppen")} <= rows
+
+
+def test_get_indexer_builds_one_default_indexer():
+    """Without set_indexer(), the signals and commands share one Indexer over every MCP site."""
+    set_indexer(None)
+    try:
+        assert isinstance(get_indexer(), Indexer)
+        assert get_indexer() is get_indexer()
+    finally:
+        set_indexer(None)
+
+
+def test_batch_size_defaults_to_1000(indexer):
+    """Both commands and the Indexer API flush every 1000 objects unless told otherwise
+    (README: ``--batch-size 1000``). A model without index fields processes 0 objects."""
+    Party.objects.bulk_create(Party(name=f"P{i}") for i in range(1001))  # bulk_create sends no post_save
+    runs = [
+        lambda out: call_command("search_index", "ensure", stdout=out),
+        lambda out: call_command("rebuild_search_index", "--model", "testapp.party", stdout=out),
+        lambda out: indexer.rebuild(["testapp.party"], stdout=out),
+        lambda out: indexer.rebuild_model(Party, stdout=out),
+    ]
+    for run in runs:
+        out = StringIO()
+        run(out)
+        assert "processed 1000/1001 testapp.party" in out.getvalue()
+    assert indexer.rebuild_model(Payment) == 0
+
+
+@isolate_apps("tests.testapp")
+def test_proxy_models_get_their_own_content_type(db):
+    """A proxy model's rows use the proxy's content type, not the concrete model's."""
+
+    class PartyProxy(Party):
+        class Meta:
+            proxy = True
+            app_label = "testapp"
+
+    assert content_type_of(PartyProxy).model == "partyproxy"

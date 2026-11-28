@@ -253,6 +253,28 @@ def test_inline_row_id_updates_the_row(call, data):
     assert item.quantity == 3
 
 
+def test_inline_row_with_id_and_pk_is_passed_as_sent(call, data):
+    """A row that sends both keys keeps its pk: id is not renamed over it but refused as an unknown field."""
+    item = data["item"]
+    row = {"id": item.pk, "pk": item.pk + 1000, "quantity": 3}
+    args = {"model": "testapp.sales", "id": data["sale"].pk, "data": {"inlines": {"items": [row]}}}
+    out, err = call("update_object", args)
+    assert err and out["inlines"]["items"]["rows"][0]["errors"] == {
+        "id": ["Unknown or read-only field."],
+        "pk": ["No such row in this inline."],
+    }
+    item.refresh_from_db()
+    assert item.quantity == 1
+
+
+def test_inline_rows_that_are_not_a_list_reach_validation(call, data):
+    """Inline rows given as a number or an object get the validation envelope, not an internal error."""
+    for rows in (5, {"id": data["item"].pk}):
+        args = {"model": "testapp.sales", "id": data["sale"].pk, "data": {"inlines": {"items": rows}}}
+        out, err = call("update_object", args)
+        assert err and out["inlines"] == {"items": {"non_form_errors": ["Must be a list of objects."]}}, out
+
+
 def test_rest_keeps_pk_and_str(client, superuser, data):
     client.force_login(superuser)
     body = client.get(f"/api/v1/testapp/sales/{data['sale'].pk}/").json()

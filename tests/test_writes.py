@@ -6,6 +6,7 @@ import pytest
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 
 from tests.testapp.models import Client, Sales, SalesItem, Tag
+from tests.urls import api_site
 
 LIST = "/api/v1/testapp/sales/"
 
@@ -183,6 +184,11 @@ class TestUpdate:
             SalesAdmin.save_model = original
         assert seen == {"is_api": True, "method": "POST"}
 
+    def test_update_returns_the_admins_messages(self, api, sale):
+        """Messages the admin sends while saving an update come back in the response."""
+        status, body = api("patch", obj_url(sale), {"slug": "S-1e"})
+        assert status == 200 and body["messages"] == [{"level": "info", "text": "Saved S-1e"}]
+
 
 @pytest.mark.django_db
 class TestPipelineHooks:
@@ -250,6 +256,85 @@ class TestPipelineHooks:
         finally:
             del SalesAdmin.create_revision
         assert opened == ["root"]
+
+    def test_update_hooks_get_the_changeform_arguments(self, api, sale, monkeypatch):
+        """On update, the admin's save hooks and process_changeform get the request, form, formsets and
+        ``change=True``, as in the admin's changeform_view."""
+        from admin_api.writes import default_process_changeform
+        from tests.testapp.admin import SalesAdmin
+
+        seen = {}
+
+        def spy(name):
+            original = getattr(SalesAdmin, name)
+
+            def hook(self, request, *args, **kwargs):
+                seen[name] = (request.method, *args, *kwargs.values())
+                return original(self, request, *args, **kwargs)
+
+            return hook
+
+        for name in ("save_form", "save_model", "save_related", "construct_change_message"):
+            monkeypatch.setattr(SalesAdmin, name, spy(name))
+
+        def process_changeform(self, request, obj, change):
+            result = default_process_changeform(self, request, obj, change)
+            seen["result_change"] = result.change
+            return result
+
+        monkeypatch.setattr(SalesAdmin, "process_changeform", process_changeform, raising=False)
+        assert api("patch", obj_url(sale), {"slug": "S-1f"})[0] == 200
+        form, formsets = seen["save_form"][1], seen["save_related"][2]
+        assert len(formsets) == 1
+        assert seen == {
+            "save_form": ("POST", form, True),
+            "save_model": ("POST", sale, form, True),
+            "save_related": ("POST", form, formsets, True),
+            "construct_change_message": ("POST", form, formsets, False),
+            "result_change": True,
+        }
+
+    def test_inlines_shown_on_change_only(self, api, rf, superuser, sale, monkeypatch):
+        """Inlines the admin shows only for an existing object are validated, saved and logged on update and dry run."""
+        from admin_api import services
+        from admin_api.writes import ValidationFailed
+        from tests.testapp.admin import SalesAdmin
+
+        monkeypatch.setattr(
+            SalesAdmin, "get_inlines", lambda self, request, obj: self.inlines if obj is not None else []
+        )
+        cheese = sale.items.order_by("pk").first()
+        bad = {"inlines": {"items": [{"pk": cheese.pk, "price": "abc"}]}}
+        assert api("patch", obj_url(sale), bad)[0] == 400
+        request = rf.post("/")
+        request.user, request.is_api = superuser, True
+        admin = api_site.get_model_admin("testapp", "sales")
+        with pytest.raises(ValidationFailed):
+            services.update(admin, request, sale.pk, bad, partial=True, dry_run=True)
+        status, body = api("patch", obj_url(sale), {"inlines": {"items": [{"pk": cheese.pk, "quantity": 5}]}})
+        assert status == 200, body
+        cheese.refresh_from_db()
+        assert cheese.quantity == 5
+        assert "Changed Quantity for sales item" in LogEntry.objects.get(object_id=str(sale.pk)).get_change_message()
+
+    def test_admin_validate_changeform_gets_obj_and_change_on_dry_run(self, rf, superuser, sale, monkeypatch):
+        """A dry-run update hands the admin's own validate_changeform the object and ``change=True``."""
+        from admin_api import services
+        from admin_api.writes import validate_changeform
+        from tests.testapp.admin import SalesAdmin
+
+        seen = []
+
+        def own(self, request, obj, change):
+            seen.append((obj, change))
+            return validate_changeform(self, request, obj, change)
+
+        monkeypatch.setattr(SalesAdmin, "validate_changeform", own, raising=False)
+        request = rf.post("/")
+        request.user, request.is_api = superuser, True
+        admin = api_site.get_model_admin("testapp", "sales")
+        assert services.update(admin, request, sale.pk, {"slug": "S-1g"}, partial=True, dry_run=True) == {}
+        assert seen == [(sale, True)]
 
 
 def test_inline_rows_without_permission_are_rejected_not_ignored(client, db, sale):

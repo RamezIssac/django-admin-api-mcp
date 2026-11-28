@@ -131,3 +131,35 @@ def test_file_fields_take_an_upload_object():
 def test_describe_form_types_decimal_and_float():
     assert describe_form_field("v", forms.DecimalField())["type"] == "decimal"
     assert describe_form_field("f", forms.FloatField())["type"] == "number"
+
+
+def test_update_schema_inline_descriptions(api, monkeypatch):
+    """The update schema tells how to address an existing inline row and lists every field a new row needs."""
+    from tests.testapp.admin import SalesItemInline
+
+    class ItemForm(forms.ModelForm):
+        note = forms.CharField()
+
+    monkeypatch.setattr(SalesItemInline, "form", ItemForm)
+    items = schemas(api)["update"]["properties"]["inlines"]["properties"]["items"]
+    assert items["description"] == (
+        "Rows of sales items. Rows not mentioned are kept unchanged. New rows (without pk) need: product, note."
+    )
+    assert items["items"]["properties"]["pk"] == {
+        "type": "integer",
+        "description": "Existing row to update; omit for a new row.",
+    }
+
+
+def test_update_schema_follows_the_object(rf, superuser, sales_admin, monkeypatch):
+    """The update schema of one record uses the admin's inlines for that record, e.g. inlines shown on change only."""
+    from admin_api.jsonschema import input_schemas
+    from tests.testapp.admin import SalesAdmin
+
+    monkeypatch.setattr(SalesAdmin, "get_inlines", lambda self, request, obj: self.inlines if obj is not None else [])
+    request = rf.get("/")
+    request.user, request.is_api = superuser, True
+    sale = Sales.objects.create(slug="S-1", client=Client.objects.create(name="Ahmed"))
+    out = input_schemas(sales_admin, request, sale)
+    assert "inlines" in out["update"]["properties"]
+    assert "inlines" not in input_schemas(sales_admin, request)["update"]["properties"]

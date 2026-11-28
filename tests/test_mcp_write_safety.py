@@ -8,6 +8,7 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core import mail
+from django.db.models import QuerySet
 from django.db.models.signals import post_delete, post_save
 
 from admin_api.mcp import AdminMcpSite, confirm
@@ -398,6 +399,37 @@ def test_admin_override_beats_the_site_setting(call, gated, ahmed, monkeypatch):
         AdminMcpSite(api_site), "update_object", {"model": "testapp.sales", "pk": Sales.objects.first().pk, "data": {}}
     )
     assert err and out["error"] == "dry_run_required"
+
+
+def test_admin_override_decides_whether_a_dry_run_issues_a_token(call, gated, ahmed, monkeypatch):
+    """The dry run follows the admin's mcp_require_dry_run, not only the site's require_dry_run."""
+    admin_class = type(api_site.get_model_admin("testapp", "sales"))
+    monkeypatch.setattr(admin_class, "mcp_require_dry_run", True, raising=False)
+    dry, _ = call(AdminMcpSite(api_site), "create_object", create_args(ahmed, dry_run=True))
+    assert dry["valid"] and dry["confirm_token"]
+    monkeypatch.setattr(admin_class, "mcp_require_dry_run", False)
+    dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
+    assert dry["valid"] and "confirm_token" not in dry
+
+
+def test_only_the_gated_real_write_locks_the_row(call, gated, ahmed, monkeypatch):
+    """The confirmed write reads the object's row FOR UPDATE before spending the token. The dry run
+    reads it without a lock."""
+    locked = []
+    select_for_update = QuerySet.select_for_update
+
+    def spy(self, *args, **kwargs):
+        locked.append(self.model)
+        return select_for_update(self, *args, **kwargs)
+
+    monkeypatch.setattr(QuerySet, "select_for_update", spy)
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    args = {"model": "testapp.sales", "id": sale.pk, "data": {"status": "posted"}}
+    dry, _ = call(gated, "update_object", {**args, "dry_run": True})
+    assert locked == []
+    out, err = call(gated, "update_object", {**args, "confirm_token": dry["confirm_token"]})
+    assert not err, out
+    assert locked == [Sales]
 
 
 def test_token_flow_over_stateless_http(client, superuser, ahmed, monkeypatch):

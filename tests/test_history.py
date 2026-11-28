@@ -193,3 +193,33 @@ def test_write_view_without_a_change_logs_nothing(call, sale):
     assert not call("run_view", {"model": "testapp.sales", "view": "publish_all"})[1]  # no single record
     assert not call("run_view", {"model": "testapp.client", "view": "statement", "id": sale.client.pk})[1]  # reads
     assert not LogEntry.objects.exists()
+
+
+def test_history_bad_limit_names_the_argument(call, sale):
+    """An out-of-range ``limit`` is refused with a message naming the argument and its bounds."""
+    out, err = history(call, sale, limit=0)
+    assert err and out["detail"] == "'limit' must be between 1 and 100."
+
+
+def test_history_orders_by_time_not_by_insertion(call, superuser, sale):
+    """Entries are newest first by ``action_time``, also when an older entry was inserted later."""
+    log(superuser, sale, CHANGE, "newer", minutes=5)
+    log(superuser, sale, CHANGE, "older", minutes=0)
+    out, _ = history(call, sale)
+    assert [e["message"] for e in out["history"]] == ["newer", "older"]
+
+
+def test_history_query_count_does_not_grow_with_entries(call, superuser, sale):
+    """The entries' users are loaded with the entries, not one query per entry."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    log(superuser, sale, CHANGE, "first")
+    history(call, sale)  # warm the ContentType cache
+    with CaptureQueriesContext(connection) as one:
+        history(call, sale)
+    log(superuser, sale, CHANGE, "second", minutes=1)
+    log(superuser, sale, CHANGE, "third", minutes=2)
+    with CaptureQueriesContext(connection) as three:
+        assert len(history(call, sale)[0]["history"]) == 3
+    assert len(three) == len(one)

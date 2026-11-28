@@ -5,6 +5,7 @@ from io import StringIO
 
 import pytest
 from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 
 from admin_api import AdminApiSite
@@ -286,3 +287,32 @@ def pk_types_indexed(indexer):
 def test_scoping_matches_each_primary_key_type(search_resolve, pk_types_indexed, model, label):
     out = search_resolve({"text": "zed", "models": [model]}, site=pk_types_mcp)
     assert picks(out["objects"], "label") == [(label,)]
+
+
+def party_vendor_site(name, vendor_admin):
+    party_vendor = admin.AdminSite(name=name)
+    party_vendor.register(Party, PartyAdmin)
+    party_vendor.register(Vendor, vendor_admin)
+    return AdminMcpSite(AdminApiSite(party_vendor, name=f"{name}_api"), name=f"{name}_mcp")
+
+
+class HiddenVendorAdmin(VendorAdmin):
+    mcp_enabled = False
+
+
+vendor_hidden_mcp = party_vendor_site("search_vendor_hidden", HiddenVendorAdmin)
+vendor_shown_mcp = party_vendor_site("search_vendor_shown", VendorAdmin)
+
+
+def test_polymorphic_leaf_rows_follow_the_leaf_admin(search_resolve, indexer):
+    """A django-polymorphic leaf's rows (its own content type) answer the parent admin's searches when
+    the leaf has no MCP admin, and only the leaf admin's searches when it has one."""
+    vendor = Vendor.objects.create(name="Zed vendor")
+    party = Party.objects.get(pk=vendor.pk)
+    party.polymorphic_ctype_id = ContentType.objects.get_for_model(Vendor).pk  # what django-polymorphic stores
+    Indexer(sites=[vendor_hidden_mcp]).index_object(party)
+    as_party = {"text": "zed", "models": ["testapp.party"]}
+    assert picks(search_resolve(as_party, site=vendor_hidden_mcp)["objects"], "id") == [(vendor.pk,)]
+    assert search_resolve(as_party, site=vendor_shown_mcp)["objects"]["status"] == "none"
+    out = search_resolve({"text": "zed", "models": ["testapp.vendor"]}, site=vendor_shown_mcp)
+    assert picks(out["objects"], "model", "id") == [("testapp.vendor", vendor.pk)]

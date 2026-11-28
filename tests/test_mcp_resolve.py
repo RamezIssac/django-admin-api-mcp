@@ -12,7 +12,15 @@ from django.utils import translation
 
 from admin_api import AdminApiSite
 from admin_api.mcp import AdminMcpSite
-from admin_api.mcp.resolve import CONFIDENCE, Hit, LiveEntityBackend, list_status, match_text, normalize
+from admin_api.mcp.resolve import (
+    CONFIDENCE,
+    Hit,
+    LiveEntityBackend,
+    _value_path,
+    list_status,
+    match_text,
+    normalize,
+)
 from admin_api.models import ApiToken
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Payment, PaymentLine, Sales, Tag
@@ -74,6 +82,20 @@ twins_site = admin.AdminSite(name="resolve_twins")
 twins_site.register(Client, ClientNotSearchedByApi)
 twins_site.register(Sales, SalesByApiOrdering)
 twins_api_site = AdminApiSite(twins_site, name="resolve_twins_api")
+
+
+class ClientBySalesSlugAdmin(admin.ModelAdmin):
+    search_fields = ["name", "sales__slug"]
+
+
+class PaymentBySalesSlugAdmin(admin.ModelAdmin):
+    search_fields = ["lines__sales__slug"]
+
+
+paths_site = admin.AdminSite(name="resolve_paths")
+paths_site.register(Client, ClientBySalesSlugAdmin)
+paths_site.register(Payment, PaymentBySalesSlugAdmin)
+paths_api_site = AdminApiSite(paths_site, name="resolve_paths_api")
 
 
 @pytest.fixture
@@ -206,6 +228,15 @@ def test_token_scope(resolve, data, superuser):
     assert out["objects"]["searched_models"] == ["testapp.sales"]
     assert ids(out["objects"]) == [("testapp.sales", data["sales"]["alpha"].pk)]
     assert resolve({"text": "payment", "kind": "models"}, scopes=["testapp.sales:view"])["models"]["status"] == "none"
+
+
+def test_token_scope_applies_when_the_admin_overrides_the_permission(resolve, data, monkeypatch):
+    """An admin whose has_view_or_change_permission bypasses the scoped has_view_permission is still
+    left out by a token scoped to another model."""
+    monkeypatch.setattr(testadmin.SalesAdmin, "has_view_or_change_permission", lambda self, request, obj=None: True)
+    out = resolve("alpha", scopes=["testapp.client:view"], verbose=True)
+    assert out["objects"]["searched_models"] == ["testapp.client"]
+    assert ids(out["objects"]) == [("testapp.client", data["clients"]["Alpha"].pk)]
 
 
 def test_excluded_models(resolve, data):
@@ -439,6 +470,19 @@ def test_for_field_error_messages(resolve, data):
     assert detail("client", site=no_clients) == "This kind of record is not available here."
 
 
+def test_for_field_error_lists_every_inline(resolve, data, monkeypatch):
+    """The unknown-inline error names each inline prefix of the source form, comma separated."""
+    monkeypatch.setattr(PaymentAdmin, "inlines", [PaymentLineInline, PaymentLineInline])
+    out = resolve({"text": "x", "for_field": {"model": "testapp.payment", "field": "inlines.nope.sales"}})
+    assert out["detail"] == "No inline 'nope' on testapp.payment. Inlines: lines, lines-2."
+
+
+def test_for_field_inline_prefix_runs_to_the_last_dot(resolve, data):
+    """In inlines.<prefix>.<field> the field name is the part after the last dot, the prefix the rest."""
+    out = resolve({"text": "x", "for_field": {"model": "testapp.payment", "field": "inlines.nope.x.sales"}})
+    assert out["detail"] == "No inline 'nope.x' on testapp.payment. Inlines: lines."
+
+
 def test_for_field_reads_the_add_form(resolve, data):
     # a user who may add payments but not change them still sees the add form's fields
     user = get_user_model().objects.create_user("adder", "a@x.io", "pw", is_staff=True)
@@ -487,6 +531,41 @@ def test_api_twins_drive_search_fields_and_ordering(resolve, data):
     out = resolve("s-", site=LiveMcpSite(twins_api_site), verbose=True)["objects"]
     assert out["searched_models"] == ["testapp.sales"]
     assert [c["label"] for c in out["candidates"]] == ["S-3", "S-2", "S-1"]
+
+
+@pytest.mark.parametrize(
+    "search_field, path",
+    [
+        ("^client__name", "client__name"),
+        ("client__name__iexact", "client__name"),
+        ("client__pk", "client__pk"),
+        ("pk", "pk"),
+        ("client", None),
+        ("tags", None),
+        ("client__nope", None),
+    ],
+)
+def test_value_path(search_field, path):
+    """A search field's ORM value path drops its prefix and lookups, reads pk as the primary key and
+    is None when it ends on a relation or an unknown name."""
+    assert _value_path(Sales, search_field) == path
+
+
+def test_code_field_at_the_end_of_a_long_path(resolve, data):
+    """A search field reaching a code field through two relations still scores an exact match as exact_code."""
+    payment = Payment.objects.create(client=data["clients"]["Alpha"])
+    PaymentLine.objects.create(payment=payment, sales=data["sales"]["S-1"])
+    out = resolve({"text": "s-1", "models": ["testapp.payment"]}, site=LiveMcpSite(paths_api_site))["objects"]
+    assert [(c["id"], c["match"], c["matched_field"]) for c in out["candidates"]] == [
+        (payment.pk, "exact_code", "lines__sales__slug")
+    ]
+
+
+def test_an_empty_search_field_value_matches_nothing(resolve, data):
+    """A client without sales has no sales__slug: the missing value is not read as the text "None"."""
+    nonesuch = Client.objects.create(name="Nonesuch")
+    out = resolve({"text": "none", "models": ["testapp.client"]}, site=LiveMcpSite(paths_api_site))["objects"]
+    assert [(c["id"], c["match"], c["matched_field"]) for c in out["candidates"]] == [(nonesuch.pk, "prefix", "name")]
 
 
 class _RecordingBackend(LiveEntityBackend):
