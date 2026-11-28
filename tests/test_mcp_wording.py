@@ -29,6 +29,7 @@ from tests.urls import api_site
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api)\.[a-z_]+")
+SALE = object()  # stands for the pk of the data fixture's sale in parametrized args
 
 
 @pytest.fixture
@@ -119,14 +120,15 @@ def test_get_instructions_hook_answers_initialize(rf, superuser):
         ("list_objects", {"model": "testapp.tag"}, None, False, "not_found"),  # hidden from MCP
         ("run_view", {"model": "testapp.sales", "view": "nope"}, None, False, "not_found"),
         ("list_objects", {"model": "testapp.client"}, ["testapp.sales:view"], False, "permission_denied"),
-        ("update_object", {"model": "testapp.sales", "id": 1, "data": {}}, None, True, "permission_denied"),
-        ("delete_object", {"model": "testapp.sales", "id": 1}, None, True, "permission_denied"),
+        ("update_object", {"model": "testapp.sales", "id": SALE, "data": {}}, None, True, "permission_denied"),
+        ("delete_object", {"model": "testapp.sales", "id": SALE}, None, True, "permission_denied"),
         ("create_object", {"model": "testapp.sales", "data": {}}, None, True, "permission_denied"),
         ("list_objects", {"model": "testapp.client"}, None, True, "permission_denied"),
-        ("run_view", {"model": "testapp.sales", "view": "post", "id": 1}, None, True, "permission_denied"),
+        ("run_view", {"model": "testapp.sales", "view": "post", "id": SALE}, None, True, "permission_denied"),
     ],
 )
 def test_error_detail_has_no_model_path(call, data, clerk, name, args, scopes, as_clerk, code):
+    args = {key: data["sale"].pk if value is SALE else value for key, value in args.items()}
     kwargs = {"scopes": scopes} if scopes else {}
     if as_clerk:
         kwargs["user"] = clerk
@@ -142,7 +144,7 @@ def test_error_wording(call, data, clerk):
     out, _ = call("get_object", {"model": "auth.permission", "id": 1})
     hidden, _ = call("get_object", {"model": "testapp.tag", "id": 1})
     assert out["detail"] == hidden["detail"] == "This kind of record is not available here."
-    out, _ = call("update_object", {"model": "testapp.sales", "id": 1, "data": {}}, user=clerk)
+    out, _ = call("update_object", {"model": "testapp.sales", "id": data["sale"].pk, "data": {}}, user=clerk)
     assert out["detail"] == "You may not change this sales."
     out, _ = call("list_objects", {"model": "testapp.sales"}, scopes=["testapp.client:view"])
     assert out["detail"] == "You may not view sales."
