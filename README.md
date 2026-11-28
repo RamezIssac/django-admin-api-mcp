@@ -79,7 +79,7 @@ Note: install `django-admin-api-mcp` and not `django-admin-api`, because the old
 | `get_history` | Who changed one record, when and how: the admin's history page |
 | `create_object`, `update_object` | Through the admin form and inline formsets; `dry_run=true` runs the admin's validation and saves nothing |
 | `delete_object` | A preview of what would be deleted; deletes only with `confirm=true` |
-| `run_action` | A registered admin action on selected records, or on everything a filter matches |
+| `run_action` | A registered admin action on selected records, or on everything a filter matches; a preview (what it does, how many records, which) unless `confirm=true` |
 | `run_view` | A custom admin view (a report, a statement, "post this invoice"), plus one tool per view published with `mcp_tool=` |
 
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
@@ -98,12 +98,15 @@ and takes file uploads as base64:
   ([guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)).
   `ADMIN_API_MCP_ENABLED = False` turns MCP off.
 - **Writes.** A dry run validates and saves nothing. `AdminMcpSite(api_site, require_dry_run=True)` refuses a
-  real write without the single-use `confirm_token` of a dry run of the same write. `delete_object` previews
-  unless `confirm=true`.
+  real write without the single-use `confirm_token` of a dry run of the same write. `delete_object` and
+  `run_action` preview unless `confirm=true`; with `require_dry_run`, an action runs only with the
+  `confirm_token` of its preview, bound to the same selection.
 - **Audit.** Writes record the admin's standard LogEntry, marked "Via MCP.". Every tool call logs one INFO record
   to `admin_api.mcp.audit`, without the submitted data.
-- **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set. The
-  user model's password hash comes back masked, as the admin shows it.
+- **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
+  Sensitive fields (`password`, `secret`, `token`, `api_key` and similar) come back as `"[redacted]"` in REST and
+  MCP, and cannot be filtered on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
+  `api_sensitive_exclude` adjust it per admin ([sensitive fields](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#sensitive-fields)).
 
 Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md).
 

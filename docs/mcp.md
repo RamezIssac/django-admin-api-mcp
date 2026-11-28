@@ -50,6 +50,9 @@ On the admin:
 - `mcp_enabled = False`: hide the admin from MCP only.
 - In hooks: `request.is_mcp` and `request.is_dry_run`.
 
+Results redact [sensitive fields](rest-api.md#sensitive-fields) like REST: `"[redacted]"` in `get_object`,
+`list_objects`, inline rows, write results and `totals`.
+
 ## Dry runs validate only
 
 A `create_object` / `update_object` dry run checks permissions and the admin's queryset, then runs
@@ -68,8 +71,8 @@ and never `process_changeform`.
   model attributes) adds a `totals` entry to the result of `create_object` and `update_object`.
   The saved document is read back first, so values written by signals are included.
 - **Require a dry run.** `AdminMcpSite(api_site, require_dry_run=True)` makes `create_object`,
-  `update_object` and write views refuse a real write unless it passes the `confirm_token` that a
-  valid dry run of the same arguments returned. The token works once, within 15 minutes, for the
+  `update_object`, `run_action` and write views refuse a real write unless it passes the `confirm_token`
+  that a valid dry run of the same arguments returned (for `run_action`: its preview). The token works once, within 15 minutes, for the
   same user, API token, model, ID and data, and only while the object's stored row is unchanged.
   When a write depends on state stored elsewhere (a status log, related rows), the admin returns
   it from `get_mcp_confirm_state(self, request, obj)` (plain values such as the last log row's ID;
@@ -77,8 +80,11 @@ and never `process_changeform`.
   Permissions are checked first: a user who may not write gets 403, not 409.
   An admin overrides the site with `mcp_require_dry_run = True | False`.
 - **Deletes and actions.** `delete_object` previews (cascades, protected objects) unless
-  `confirm=true`. `run_action` has no dry run and is not gated by `require_dry_run`; its
-  `delete_selected` previews unless `confirm=true`.
+  `confirm=true` and is not gated. `run_action` previews unless `confirm=true`: `action`, `description`,
+  `count`, the first 20 `objects` (`id`, `label`; `more` counts the rest), and for `delete_selected` what
+  would be deleted. With `require_dry_run` the preview carries a `confirm_token` bound to the user, API
+  token, action, `ids` (or `all` and `filters`) and the records the selection holds: a record that joins
+  or leaves it voids the token. A failed action leaves the token unspent.
 
 ## Audit
 

@@ -42,7 +42,8 @@ JSON Schema.
 3. Prefer dry_run=true (validation only) before create_object/update_object; real writes return 'totals' when \
 declared. If a dry run is required, a real write needs the confirm_token of a valid dry run of the same \
 write: one per write, valid while the object is unchanged.
-4. delete_object deletes only with confirm=true; otherwise it previews.
+4. delete_object and run_action preview unless confirm=true; run_action's preview carries any required \
+confirm_token.
 5. Custom views (reports, statements, business operations) are under 'views' in list_models, parameters \
 in describe_model; run them with run_view or their own tool.
 6. Resolve names the user typed with resolve_entities before you filter, report or write. Note: pass those \

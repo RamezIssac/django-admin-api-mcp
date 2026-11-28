@@ -1,7 +1,8 @@
 """Run admin actions through the API.
 
 ``POST /v1/<app>/<model>/actions/<name>/`` with ``{"pks": [...]}`` or ``{"all": true}``
-(``all`` honours the changelist filters passed as query parameters).
+(``all`` honours the changelist filters passed as query parameters) returns a preview;
+``"confirm": true`` runs the action.
 
 The action runs exactly like in the admin: same ``get_actions()`` (or the ``api_actions`` /
 ``get_api_actions`` twin), same permission filtering, same queryset (changelist filters +
@@ -15,6 +16,9 @@ returning JSON-serializable data, to expose it.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
 
 from django.contrib.admin import helpers
 from django.contrib.admin.utils import model_format_dict
@@ -71,13 +75,35 @@ def describe_actions(model_admin, request) -> list[dict]:
     return out
 
 
-def run_action(model_admin, request, name, payload: dict, *, delete_preview: bool) -> dict:
+PREVIEW_OBJECTS = 20  # objects an action preview names; "more" counts the rest
+
+
+@dataclass
+class Selection:
+    """An action the user may run and the objects it would run on."""
+
+    name: str
+    func: Any
+    description: str
+    queryset: Any
+    count: int
+    select_all: bool
+    pks: list
+
+    def state(self) -> list[str]:
+        """The pks the selection holds now, sorted: what an action's confirm token is bound to."""
+        return sorted(str(pk) for pk in self.queryset.values_list("pk", flat=True))
+
+
+def select(model_admin, request, name, payload: dict) -> Selection:
+    """The action ``name`` and its objects: ``{"pks": [...]}`` or ``{"all": true}`` (with the
+    changelist filters in ``request.GET``). Raises before anything runs."""
     if not isinstance(payload, dict):
         raise InvalidJson("The action payload must be an object.")
     actions = model_admin.get_actions(request)
     if name not in actions:
         raise UnknownAction(f"No action {name!r} (or no permission).")
-    func, name, _description = action_parts(actions[name])
+    func, name, description = action_parts(actions[name])
     for perm in getattr(func, "allowed_permissions", ()):
         if perm in scopes.OPS:  # custom permissions are left to has_<perm>_permission
             scopes.check(request, model_admin.opts, perm)
@@ -95,24 +121,50 @@ def run_action(model_admin, request, name, payload: dict, *, delete_preview: boo
     count = queryset.count()
     if not count:
         raise NothingSelected("No objects match the selection.")
-    twin = api_twin(model_admin, name)
-    if delete_preview and name == "delete_selected" and not twin:  # by name: wrappers such as subadmin's keep it
-        return {"action": name, "count": count, "preview": deletion_summary(model_admin, request, queryset)}
+    description = str(description % model_format_dict(model_admin.opts))
+    return Selection(name, func, description, queryset, count, select_all, pks)
 
+
+def preview(model_admin, request, selection: Selection) -> dict:
+    """What running ``selection`` would do; runs nothing. ``delete_selected`` without an ``api_`` twin
+    adds the admin's delete confirmation data as ``preview``."""
+    objects = list(selection.queryset[:PREVIEW_OBJECTS])
+    out = {
+        "action": selection.name,
+        "description": selection.description,
+        "count": selection.count,
+        "objects": [encode_value(obj) for obj in objects],
+    }
+    if selection.count > len(objects):
+        out["more"] = selection.count - len(objects)
+    # by name: wrappers such as subadmin's keep it
+    if selection.name == "delete_selected" and not api_twin(model_admin, selection.name):
+        out["preview"] = deletion_summary(model_admin, request, selection.queryset)
+    out["confirm_required"] = True
+    return out
+
+
+def execute(model_admin, request, selection: Selection) -> dict:
+    """Run ``selection`` the way the admin's changelist form does."""
+    name = selection.name
     data = QueryDict(mutable=True)
     data["action"] = name
     data["post"] = "yes"
     data["index"] = "0"
-    if select_all:
+    if selection.select_all:
         data["select_across"] = "1"
     else:
-        data.setlist(helpers.ACTION_CHECKBOX_NAME, [str(pk) for pk in pks])
+        data.setlist(helpers.ACTION_CHECKBOX_NAME, [str(pk) for pk in selection.pks])
     data._mutable = False
     post_request = as_post_request(request, data)
 
+    twin = api_twin(model_admin, name)
     try:
         with transaction.atomic(using=router.db_for_write(model_admin.model)):
-            result = twin(post_request, queryset) if twin else func(model_admin, post_request, queryset)
+            if twin:
+                result = twin(post_request, selection.queryset)
+            else:
+                result = selection.func(model_admin, post_request, selection.queryset)
             if isinstance(result, HttpResponseBase):
                 transaction.set_rollback(True)
     except PermissionDenied as exc:
@@ -124,7 +176,16 @@ def run_action(model_admin, request, name, payload: dict, *, delete_preview: boo
         )
     return {
         "action": name,
-        "count": count,
+        "count": selection.count,
         "messages": post_request._messages.captured(),
         "result": encode_value(result),
     }
+
+
+def run_action(model_admin, request, name, payload: dict) -> dict:
+    """The preview of the action, or with ``"confirm": true`` in ``payload`` its run."""
+    selection = select(model_admin, request, name, payload)
+    confirmed = payload.get("confirm", False)
+    if not isinstance(confirmed, bool):
+        raise InvalidJson("'confirm' must be true or false.")
+    return execute(model_admin, request, selection) if confirmed else preview(model_admin, request, selection)

@@ -63,7 +63,8 @@ async def scenario(client, customer_pk) -> dict:
     seen["statement_total"] = statement.structured_content["result"]["total"]
     post = await client.call_tool("run_view", {"model": "testapp.sales", "view": "post", "id": pk, "dry_run": True})
     seen["view_dry_run"] = (post.structured_content["dry_run"], post.structured_content["valid"])
-    action = await client.call_tool("run_action", {"model": "testapp.sales", "action": "mark_posted", "ids": [pk]})
+    args = {"model": "testapp.sales", "action": "mark_posted", "ids": [pk]}
+    action = await client.call_tool("run_action", {**args, "confirm": True})
     seen["action"] = action.structured_content["messages"]
 
     preview = await client.call_tool("delete_object", {"model": "testapp.sales", "id": pk})

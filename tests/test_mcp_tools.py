@@ -390,13 +390,15 @@ def test_run_action_confirm_must_be_a_boolean(call, data):
     assert Sales.objects.count() == 5
 
 
-def test_delete_selected_twin_runs_without_preview(call, data, monkeypatch):
+def test_delete_selected_twin_previews_without_delete_data(call, data, monkeypatch):
     def api_delete_selected(request, queryset):
         return {"kept": queryset.count()}
 
     monkeypatch.setattr(testadmin.SalesAdmin, "api_delete_selected", staticmethod(api_delete_selected), raising=False)
     args = {"model": "testapp.sales", "action": "delete_selected", "ids": [data["sales"][0].pk]}
     out, err = call("run_action", args)
+    assert not err and "preview" not in out and out["note"] == "Nothing ran. Call again with confirm=true to run it."
+    out, err = call("run_action", {**args, "confirm": True})
     assert not err and out["result"] == {"kept": 1} and "confirm_required" not in out
 
 
@@ -409,7 +411,12 @@ def test_delete_selected_preview_follows_filters(call, data):
 
 def test_run_action(call, data):
     drafts = [s.pk for s in data["sales"] if s.status == "draft"]
-    out, err = call("run_action", {"model": "testapp.sales", "action": "mark_posted", "pks": drafts})
+    args = {"model": "testapp.sales", "action": "mark_posted", "pks": drafts}
+    out, err = call("run_action", args)
+    assert not err and out["confirm_required"] is True and "confirm_token" not in out
+    assert out["objects"] == [{"id": pk, "label": f"S-{i}"} for pk, i in zip(drafts, (2, 4))]
+    assert Sales.objects.filter(status="draft").count() == 2
+    out, err = call("run_action", {**args, "confirm": True})
     assert not err and out["count"] == 2 and out["messages"][0]["text"] == "2 posted."
     assert not Sales.objects.filter(status="draft").exists()
 
@@ -417,7 +424,13 @@ def test_run_action(call, data):
 def test_run_action_all_with_filters(call, data):
     out, err = call(
         "run_action",
-        {"model": "testapp.sales", "action": "export_csv", "all": True, "filters": {"status__exact": "draft"}},
+        {
+            "model": "testapp.sales",
+            "action": "export_csv",
+            "all": True,
+            "filters": {"status__exact": "draft"},
+            "confirm": True,
+        },
     )
     assert not err and [r["slug"] for r in out["result"]["rows"]] == ["S-2", "S-4"]
 

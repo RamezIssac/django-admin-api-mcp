@@ -89,7 +89,7 @@ def test_view_only_token(call, sale):
     assert api("delete", f"{SALES}{sale.pk}/")[0] == 403
     assert api("get", f"{SALES}{sale.pk}/delete-preview/")[0] == 403
     # mark_posted needs 'change': filtered out like any action the user may not run
-    assert api("post", f"{SALES}actions/mark_posted/", {"pks": [sale.pk]})[0] == 404
+    assert api("post", f"{SALES}actions/mark_posted/", {"pks": [sale.pk], "confirm": True})[0] == 404
     sale.refresh_from_db()
     assert sale.status == "draft"
 
@@ -107,7 +107,9 @@ def test_other_model_forbidden(call, sale):
 
 
 def test_change_scope_runs_change_action(call, sale):
-    status, _ = call("testapp.sales:change")("post", f"{SALES}actions/mark_posted/", {"pks": [sale.pk]})
+    status, _ = call("testapp.sales:change")(
+        "post", f"{SALES}actions/mark_posted/", {"pks": [sale.pk], "confirm": True}
+    )
     assert status == 200
     sale.refresh_from_db()
     assert sale.status == "posted"

@@ -171,7 +171,7 @@ def test_update_delete_preview_delete(api, data):
 
 
 def test_action_only_touches_the_parents_objects(api, data):
-    status, body = api("post", sales_url(data, "actions", "delete_selected"), {"all": True})
+    status, body = api("post", sales_url(data, "actions", "delete_selected"), {"all": True, "confirm": True})
     assert status == 200, body
     assert body["count"] == 2
     assert list(Sales.objects.values_list("slug", flat=True)) == ["S-3"]

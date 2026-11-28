@@ -17,7 +17,7 @@ from django.db import router, transaction
 from django.http import QueryDict
 from django.utils.translation import gettext
 
-from .. import custom_views, services
+from .. import actions, custom_views, services
 from ..changelist import PER_PAGE_PARAM, SHAPE_PARAM, describe_columns, get_columns
 from ..errors import InvalidArguments, NotFound, PermissionDeniedError
 from ..nested import ModelPath
@@ -246,12 +246,11 @@ def _write_scope(request, **arguments) -> dict:
     return {"model": target.path.label, "parents": target.parents, **arguments}
 
 
-def _confirmed_write(site, request, model_admin, token, operation: str, scope: dict, obj, run):
-    """A gated real write: lock the object's row, spend ``token`` and write in one transaction. A
-    failed write rolls the token back to unspent."""
+def _confirmed_write(site, request, model_admin, token, operation: str, scope: dict, state, run):
+    """A gated real write: read ``state()`` (it may lock rows), spend ``token`` and write in one
+    transaction. A failed write rolls the token back to unspent."""
     with transaction.atomic(using=router.db_for_write(model_admin.model)):
-        state = confirm.write_state(model_admin, request, obj, lock=True)
-        confirm.verify(site, token, request, operation, scope, state)
+        confirm.verify(site, token, request, operation, scope, state())
         return run()
 
 
@@ -263,7 +262,8 @@ def _guarded_write(site, request, model_admin, args, run, operation: str, scope:
         return _dry_run(site, request, model_admin, partial(run, dry_run=True), note, operation, scope, obj)
     if site.requires_dry_run(model_admin):
         token = args.get("confirm_token")
-        return _write_result(_confirmed_write(site, request, model_admin, token, operation, scope, obj, run))
+        state = partial(confirm.write_state, model_admin, request, obj, lock=True)
+        return _write_result(_confirmed_write(site, request, model_admin, token, operation, scope, state, run))
     return _write_result(run())
 
 
@@ -315,7 +315,8 @@ def execute_view(site, request, model_admin, name, *, pk=None, params=None, dry_
     scope = _write_scope(request, view=name, pk=None if pk is None else str(pk), params=params or {})
     if not dry_run:
         if gated:
-            return _confirmed_write(site, request, model_admin, confirm_token, "run_view", scope, obj, run)
+            state = partial(confirm.write_state, model_admin, request, obj, lock=True)
+            return _confirmed_write(site, request, model_admin, confirm_token, "run_view", scope, state, run)
         return run()
     if not spec.writes:
         return {**run(), "dry_run": True, "note": gettext("A read-only view; it ran and changed nothing.")}
@@ -530,18 +531,44 @@ def delete_object(site, request, args) -> dict:
 
 
 def run_action(site, request, args) -> dict:
+    """A preview of the action on the selection; with confirm=true, its run. With ``require_dry_run`` the
+    preview issues a confirm_token bound to the selection, and the run needs it."""
     _ensure_writable(site)
     model_admin, _label = _model_admin(site, request, args)
-    action = _arg(args, "action", str)
     payload: dict = {}
     if _arg(args, "all", bool, required=False, default=False):
         payload["all"] = True
     else:
         payload["pks"] = _arg({"ids": args.get("ids", args.get("pks"))}, "ids", list, required=False, default=[])
-    confirm = _arg(args, "confirm", bool, required=False, default=False)
-    request = _with_query(request, _filters_query(args))
-    out = mcp_keys(services.run_action(model_admin, request, action, payload, delete_preview=not confirm))
-    return {**out, "confirm_required": True, "note": _not_deleted_note()} if "preview" in out else out
+    confirmed = _arg(args, "confirm", bool, required=False, default=False)
+    filters = _filters_query(args)
+    request = _with_query(request, filters)
+    selection = actions.select(model_admin, request, _arg(args, "action", str), payload)
+    ids = None if selection.select_all else sorted(str(pk) for pk in selection.pks)
+    scope = _write_scope(request, action=selection.name, ids=ids, filters=dict(filters.lists()))
+    gated = site.requires_dry_run(model_admin)
+    if not confirmed:
+        out = mcp_keys(actions.preview(model_admin, request, selection))
+        if gated:
+            out["confirm_token"] = confirm.issue(site, request, "run_action", scope, selection.state())
+            out["note"] = gettext("Nothing ran. To run it, call again with confirm=true and this confirm_token.")
+        elif "preview" in out:
+            out["note"] = _not_deleted_note()
+        else:
+            out["note"] = gettext("Nothing ran. Call again with confirm=true to run it.")
+        return out
+    run = partial(actions.execute, model_admin, request, selection)
+    if gated:
+        token = args.get("confirm_token")
+        if not token:
+            raise confirm.DryRunRequired(
+                gettext(
+                    "This server requires a preview first. Call again without confirm, then repeat the call "
+                    "with confirm=true and the confirm_token the preview returned."
+                )
+            )
+        return mcp_keys(_confirmed_write(site, request, model_admin, token, "run_action", scope, selection.state, run))
+    return mcp_keys(run())
 
 
 def run_view(site, request, args) -> dict:
@@ -774,8 +801,8 @@ TOOLS = [
         name="run_action",
         title="Run an admin action",
         description="Run one of the model's admin actions (listed by describe_model) on the given ids, or on "
-        "all objects matching 'filters' with all=true. Actions have no dry run; delete_selected without "
-        "confirm=true returns what would be deleted and deletes nothing.",
+        "all objects matching 'filters' with all=true. Without confirm=true it runs nothing and returns a "
+        "preview: what the action does, how many records and which (delete_selected: what would be deleted).",
         input_schema=obj(
             {
                 "model": MODEL_ARG,
@@ -785,10 +812,11 @@ TOOLS = [
                 "pks": {"type": "array", "items": ID_ARG, "description": "Deprecated alias of 'ids'."},
                 "all": {"type": "boolean", "default": False, "description": "Run on all objects matching filters."},
                 "filters": FILTERS_ARG,
-                "confirm": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "For delete_selected: actually delete.",
+                "confirm": {"type": "boolean", "default": False, "description": "Actually run the action."},
+                "confirm_token": {
+                    **CONFIRM_TOKEN_ARG,
+                    "description": "Only when the server requires a dry run first: the confirm_token returned "
+                    "by the preview of this exact action and selection.",
                 },
             },
             ["model", "action"],

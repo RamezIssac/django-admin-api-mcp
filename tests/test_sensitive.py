@@ -1,0 +1,188 @@
+"""Sensitive fields: redacted in REST and MCP output, refused as filters, the placeholder refused as a value."""
+
+import json
+from decimal import Decimal
+
+import pytest
+
+from admin_api.mcp import AdminMcpSite
+from admin_api.sensitive import DEFAULT_SENSITIVE_FIELDS, REDACTED, Redactor
+from tests.testapp import admin as testadmin
+from tests.testapp.models import Client, Sales, SalesItem
+from tests.urls import api_site
+
+SALES = "/api/v1/testapp/sales/"
+
+
+@pytest.fixture
+def sale(db):
+    sale = Sales.objects.create(slug="S-1", client=Client.objects.create(name="Ahmed"), value=Decimal("4321.50"))
+    SalesItem.objects.create(sales=sale, product="Cheese", quantity=2, price=Decimal("987.25"))
+    return sale
+
+
+@pytest.fixture
+def hidden(monkeypatch):
+    """Sales redact ``value``, their item rows redact ``price``."""
+    monkeypatch.setattr(testadmin.SalesAdmin, "api_sensitive_fields", ("value",), raising=False)
+    monkeypatch.setattr(testadmin.SalesItemInline, "api_sensitive_fields", ("price",), raising=False)
+
+
+@pytest.fixture
+def api(client, superuser):
+    client.force_login(superuser)
+
+    def call(method, url, payload=None):
+        kwargs = {"data": json.dumps(payload), "content_type": "application/json"} if payload is not None else {}
+        resp = getattr(client, method)(url, **kwargs)
+        return resp.status_code, json.loads(resp.content)
+
+    return call
+
+
+@pytest.fixture
+def mcp(rf, superuser):
+    site = AdminMcpSite(api_site)
+
+    def call(name, args):
+        request = rf.post("/mcp/")
+        request.user = superuser
+        result = site.call_tool(request, name, args)
+        return result.data, result.is_error
+
+    return call
+
+
+def assert_hidden(body, *values):
+    text = json.dumps(body)
+    assert all(value not in text for value in values), text
+
+
+# --------------------------------------------------------------------------------------------
+# the rule
+# --------------------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "name",
+    ["password", "Password", "db_password", "secret_key", "client_secret", "access_token", "client__api_key", "apikey"],
+)
+def test_default_list_matches_whole_name_parts(name, rf):
+    assert Redactor(object(), rf.get("/"))(name)
+
+
+@pytest.mark.parametrize("name", ["secretary", "tokens", "name", "keystone", "api", "passwords_count"])
+def test_default_list_leaves_other_names_alone(name, rf):
+    assert not Redactor(object(), rf.get("/"))(name)
+
+
+def test_settings_replace_the_default_list(settings, rf):
+    settings.ADMIN_API_SENSITIVE_FIELDS = ["iban"]
+    redactor = Redactor(object(), rf.get("/"))
+    assert redactor("client_iban") and not redactor("password")
+    assert "password" in DEFAULT_SENSITIVE_FIELDS
+
+
+def test_admin_include_and_exclude_win(rf):
+    class Admin:
+        api_sensitive_fields = ("value",)
+        api_sensitive_exclude = ("token_count",)
+
+    redactor = Redactor(Admin(), rf.get("/"))
+    assert redactor("value") and not redactor("token_count") and redactor("token")
+
+
+def test_getters_win_over_the_attributes(rf):
+    request = rf.get("/")
+
+    class Admin:
+        api_sensitive_fields = ("value",)
+
+        def get_api_sensitive_fields(self, req):
+            assert req is request
+            return ("slug",)
+
+        def get_api_sensitive_exclude(self, req):
+            return ("password",)
+
+    redactor = Redactor(Admin(), request)
+    assert redactor("slug") and not redactor("value") and not redactor("password")
+
+
+# --------------------------------------------------------------------------------------------
+# REST and MCP output
+# --------------------------------------------------------------------------------------------
+def test_rest_detail_and_inline_rows_are_redacted(api, sale, hidden):
+    status, body = api("get", f"{SALES}{sale.pk}/")
+    assert status == 200, body
+    assert body["value"] == REDACTED and body["slug"] == "S-1"
+    assert [(row["product"], row["price"]) for row in body["inlines"]["items"]] == [("Cheese", REDACTED)]
+    assert_hidden(body, "4321", "987")
+
+
+def test_rest_list_is_redacted_in_both_shapes(api, sale, hidden):
+    _status, body = api("get", SALES)
+    assert [(r["slug"], r["value"]) for r in body["results"]] == [("S-1", REDACTED)]
+    _status, body = api("get", f"{SALES}?_shape=columnar")
+    assert body["rows"][0][body["columns"].index("value")] == REDACTED
+    assert_hidden(body, "4321")
+
+
+def test_mcp_get_object_and_list_objects_are_redacted(mcp, sale, hidden):
+    out, err = mcp("get_object", {"model": "testapp.sales", "id": sale.pk})
+    assert not err and out["value"] == REDACTED and out["inlines"]["items"][0]["price"] == REDACTED
+    out, err = mcp("list_objects", {"model": "testapp.sales"})
+    assert not err and out["rows"][0][out["columns"].index("value")] == REDACTED
+    assert_hidden(out, "4321")
+
+
+def test_write_result_is_redacted(mcp, sale, hidden):
+    out, err = mcp("update_object", {"model": "testapp.sales", "id": sale.pk, "data": {"status": "posted"}})
+    assert not err, out
+    assert out["object"]["value"] == REDACTED and out["object"]["inlines"]["items"][0]["price"] == REDACTED
+
+
+def test_history_carries_no_values(api, mcp, sale, hidden):
+    out, err = mcp("update_object", {"model": "testapp.sales", "id": sale.pk, "data": {"slug": "S-77"}})
+    assert not err, out
+    _status, rest = api("get", f"{SALES}{sale.pk}/history/")
+    out, err = mcp("get_history", {"model": "testapp.sales", "id": sale.pk})
+    assert not err and [e["action"] for e in rest["history"]] == ["changed"]
+    assert_hidden([rest, out], "4321", "987")
+
+
+def test_redaction_adds_no_queries(mcp, sale, hidden, django_assert_num_queries):
+    with django_assert_num_queries(4):  # object, client, tags, items
+        out, _err = mcp("get_object", {"model": "testapp.sales", "id": sale.pk})
+    assert out["value"] == REDACTED
+
+
+def test_describe_model_and_schema_carry_no_values(api, mcp, sale, hidden):
+    out, err = mcp("describe_model", {"model": "testapp.sales", "id": sale.pk})
+    assert not err, out
+    status, body = api("get", f"{SALES}schema/")
+    assert status == 200
+    assert_hidden([out, body], "4321", "987")
+
+
+# --------------------------------------------------------------------------------------------
+# filters and writes
+# --------------------------------------------------------------------------------------------
+def test_a_redacted_field_is_no_filter(api, sale, hidden, settings):
+    status, body = api("get", f"{SALES}?value__gte=4000")
+    assert status == 400 and body["error"] == "bad_lookup"
+    settings.ADMIN_API_SENSITIVE_FIELDS = ["notes"]
+    status, body = api("get", f"{SALES}?client__notes__startswith=x")
+    assert status == 400 and body["error"] == "bad_lookup"
+    assert api("get", f"{SALES}?status=draft")[0] == 200
+
+
+def test_the_placeholder_is_refused_as_a_value(api, sale, monkeypatch):
+    monkeypatch.setattr(testadmin.SalesAdmin, "api_sensitive_fields", ("slug",), raising=False)
+    monkeypatch.setattr(testadmin.SalesItemInline, "api_sensitive_fields", ("product",), raising=False)
+    item = sale.items.get()
+    payload = {"slug": REDACTED, "inlines": {"items": [{"pk": item.pk, "product": REDACTED}]}}
+    status, body = api("patch", f"{SALES}{sale.pk}/", payload)
+    assert status == 400 and body["error"] == "validation_failed", body
+    assert body["fields"]["slug"] == ["This is the redacted placeholder: send a new value or leave the field out."]
+    assert body["inlines"]["items"]["rows"][0]["errors"]["product"]
+    sale.refresh_from_db()
+    assert sale.slug == "S-1"
