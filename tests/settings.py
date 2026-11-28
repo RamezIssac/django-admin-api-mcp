@@ -9,8 +9,8 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    "admin_api",
-    "admin_api.contrib.search",
+    "admin_api_mcp",
+    "admin_api_mcp.contrib.search",
     "tests.testapp",
 ]
 MIDDLEWARE = [
@@ -18,7 +18,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
-    "admin_api.middleware.ApiRequestMiddleware",
+    "admin_api_mcp.middleware.ApiRequestMiddleware",
 ]
 TEMPLATES = [
     {

@@ -2,7 +2,7 @@
 
 A custom admin page (a statement, a stock balance, "post this invoice") is usually a view added
 with `get_urls()` that computes data and renders a template. Move the computing part into a
-method decorated with `@admin_api.view`. The HTML view keeps calling it, and the REST API and
+method decorated with `@admin_api_mcp.view`. The HTML view keeps calling it, and the REST API and
 MCP expose it with the same permissions:
 
 ```python
@@ -12,12 +12,12 @@ class StatementForm(forms.Form):
 
 
 class ClientAdmin(admin.ModelAdmin):
-    @admin_api.view(detail=True, params=StatementForm, mcp_tool="client_statement")
+    @admin_api_mcp.view(detail=True, params=StatementForm, mcp_tool="client_statement")
     def statement(self, request, obj, date_from=None, date_to=None):
         """Account statement of one client between two dates."""   # the description for the LLM
         return {"opening": ..., "lines": [...], "closing": ...}     # JSON-able; models/dates/Decimals encoded
 
-    @admin_api.view(detail=True, permissions=["change"], params={"note": {"type": "string"}})
+    @admin_api_mcp.view(detail=True, permissions=["change"], params={"note": {"type": "string"}})
     def post(self, request, obj, note=""):
         """Post a draft invoice."""
         ...

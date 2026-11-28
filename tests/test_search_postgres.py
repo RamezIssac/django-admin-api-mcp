@@ -7,9 +7,9 @@ import pytest
 from django.core.management import call_command
 from django.db import connection
 
-from admin_api.contrib.search.checks import check_engine
-from admin_api.contrib.search.conf import get_engine
-from admin_api.contrib.search.engines import db as db_engine
+from admin_api_mcp.contrib.search.checks import check_engine
+from admin_api_mcp.contrib.search.conf import get_engine
+from admin_api_mcp.contrib.search.engines import db as db_engine
 from tests.search_site import picks
 from tests.testapp.models import Party
 

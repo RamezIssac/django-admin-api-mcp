@@ -13,13 +13,13 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from admin_api import AdminApiSite
-from admin_api.contrib.search.checks import check_engine
-from admin_api.contrib.search.conf import get_engine, search_settings
-from admin_api.contrib.search.engines import db as db_engine
-from admin_api.contrib.search.engines.base import OBJECT, Entry, Hit, Scope, SearchEngine, SearchQuery
-from admin_api.contrib.search.engines.db import DatabaseEngine
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.contrib.search.checks import check_engine
+from admin_api_mcp.contrib.search.conf import get_engine, search_settings
+from admin_api_mcp.contrib.search.engines import db as db_engine
+from admin_api_mcp.contrib.search.engines.base import OBJECT, Entry, Hit, Scope, SearchEngine, SearchQuery
+from admin_api_mcp.contrib.search.engines.db import DatabaseEngine
+from admin_api_mcp.mcp import AdminMcpSite
 from tests.search_site import PartyAdmin, picks
 from tests.testapp.models import Client, Holiday, Party, Payment, Voucher
 

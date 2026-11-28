@@ -21,7 +21,7 @@ a reverse proxy.
 | Discovery documents (RFC 9728 protected resource, RFC 8414 authorization server) | DOT |
 | Access token to user and scopes | your `OAuthAuthenticator` (below) |
 | `401` that points the client at the discovery document | your `OAuthMcpSite` (below) |
-| Admin permissions, scope narrowing, `has_permission`, `Origin` check, dry runs, audit log | admin_api, unchanged |
+| Admin permissions, scope narrowing, `has_permission`, `Origin` check, dry runs, audit log | admin_api_mcp, unchanged |
 
 ## The hook: `authenticators`
 
@@ -104,9 +104,9 @@ from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider.oauth2_backends import get_oauthlib_core
 from oauth2_provider.www_authenticate import build_bearer_challenge
 
-from admin_api.auth import BaseAuthenticator, TokenAuthenticator
-from admin_api.errors import PermissionDeniedError
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp.auth import BaseAuthenticator, TokenAuthenticator
+from admin_api_mcp.errors import PermissionDeniedError
+from admin_api_mcp.mcp import AdminMcpSite
 
 
 @dataclass(frozen=True)

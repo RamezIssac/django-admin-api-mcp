@@ -19,7 +19,7 @@ from mcp.client import Client
 from mcp.client.stdio import StdioServerParameters
 from mcp.client.streamable_http import streamable_http_client
 
-from admin_api.models import ApiToken
+from admin_api_mcp.models import ApiToken
 from tests.testapp.models import Client as Customer
 from tests.testapp.models import Sales, SalesItem
 
@@ -147,7 +147,7 @@ def test_http_rejects_bad_token(live_server, transactional_db, mode):
 SETUP = """
 import django; django.setup()
 from django.contrib.auth import get_user_model
-from admin_api.models import ApiToken
+from admin_api_mcp.models import ApiToken
 from tests.testapp.models import Client
 user = get_user_model().objects.create_superuser("root", "r@x.io", "pw")
 print(Client.objects.create(name="Ahmed").pk, ApiToken.objects.create_token(user, "stdio", kind="mcp")[1])

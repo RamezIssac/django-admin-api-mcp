@@ -1,4 +1,4 @@
-"""Custom admin views (``@admin_api.view``) in REST and MCP. See tests/testapp/admin.py:
+"""Custom admin views (``@admin_api_mcp.view``) in REST and MCP. See tests/testapp/admin.py:
 ClientAdmin.statement / names / rest_only / hidden, SalesAdmin.post / publish_all / as_page /
 forbidden."""
 
@@ -14,11 +14,11 @@ from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
 from django.test import Client as HttpClient
 
-import admin_api
-from admin_api.custom_views import declared_views
-from admin_api.mcp import AdminMcpSite
-from admin_api.models import ApiToken
-from admin_api.views.nested import parse_nested
+import admin_api_mcp
+from admin_api_mcp.custom_views import declared_views
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.models import ApiToken
+from admin_api_mcp.views.nested import parse_nested
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Sales
 from tests.urls import api_site
@@ -88,7 +88,7 @@ def test_override_without_decorator_removes_the_view():
         def names(self, request):
             return "plain method"
 
-        @admin_api.view(name="names2")
+        @admin_api_mcp.view(name="names2")
         def rest_only(self, request):
             return "renamed"
 
@@ -108,7 +108,7 @@ def test_override_without_decorator_removes_the_view():
 )
 def test_bad_declarations(kwargs, message):
     with pytest.raises(ImproperlyConfigured, match=message):
-        admin_api.view(**kwargs)(lambda self, request: None)
+        admin_api_mcp.view(**kwargs)(lambda self, request: None)
 
 
 # --------------------------------------------------------------------------------------------
@@ -461,18 +461,18 @@ def test_tool_name_clash(db):
     site = admin.AdminSite(name="clash")
 
     class A(admin.ModelAdmin):
-        @admin_api.view(mcp_tool="list_models")
+        @admin_api_mcp.view(mcp_tool="list_models")
         def x(self, request):
             return 1
 
     site.register(Client, A)
-    mcp = AdminMcpSite(admin_api.AdminApiSite(site, register_token_admin=False))
+    mcp = AdminMcpSite(admin_api_mcp.AdminApiSite(site, register_token_admin=False))
     with pytest.raises(ImproperlyConfigured, match="'list_models' of view testapp.client:x is already used"):
         mcp.get_tools()
 
 
 def test_system_check_reports_clashes(monkeypatch):
-    from admin_api import checks as admin_api_checks
+    from admin_api_mcp import checks as admin_api_checks
 
     class Broken(AdminMcpSite):
         def get_tools(self, request=None):

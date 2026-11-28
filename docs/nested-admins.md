@@ -14,6 +14,6 @@ and every ancestor must be viewable by the user (and by the token's scopes). The
 `list_models` list nested admins with `nested_under`; object details and `/schema/` /
 `describe_model` link to `children`. `api_enabled = False` / `mcp_enabled = False` on a
 `SubAdmin` hides it and everything nested under it. Other nesting libraries can plug in with a
-`NestedAdapter` (`admin_api.nested`).
+`NestedAdapter` (`admin_api_mcp.nested`).
 
 Design: [DESIGN.md §15](DESIGN.md#15-nested-admins-milestone-17-as-built).

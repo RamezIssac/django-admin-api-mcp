@@ -5,7 +5,7 @@ Setup, tests and the nox matrix are in the README's [Development](README.md#deve
 ## Mutation testing
 
 The `mutation` workflow (`.github/workflows/mutation.yml`, pull requests only) runs
-[mutmut](https://github.com/boxed/mutmut) on the `admin_api/` lines the PR changed and posts the mutants, kills and
+[mutmut](https://github.com/boxed/mutmut) on the `admin_api_mcp/` lines the PR changed and posts the mutants, kills and
 survivors (each with its `file:line` and diff) to the job summary and a PR comment. It is a report: survivors do not fail the PR. Run the same check locally:
 
 ```bash
@@ -30,7 +30,7 @@ the function under test changes. Survivors are always re-tested.
 ## Public API changes
 
 The `API surface` workflow (`.github/workflows/api-surface.yml`, pull requests only) lists the public names of
-`admin_api` the PR adds, removes or changes: modules, classes, functions, methods and module-level constants, each with
+`admin_api_mcp` the PR adds, removes or changes: modules, classes, functions, methods and module-level constants, each with
 its kind (`constant (dict)`, `method`, ...) and signature. Public means not underscore-prefixed and outside `tests` and
 `migrations`, and a module's `__all__` wins where present. It is a report: it fails only when the tool itself fails.
 Run the same check locally:

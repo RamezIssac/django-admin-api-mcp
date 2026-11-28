@@ -2,6 +2,14 @@
 
 ## 0.1.0a4 (unreleased)
 
+- **Breaking: the import package is renamed `admin_api` -> `admin_api_mcp`.** Migration: replace
+  `admin_api` with `admin_api_mcp` in `INSTALLED_APPS`, `MIDDLEWARE`, dotted paths in settings
+  (`ADMIN_API_SEARCH` engine `BACKEND`s), imports and `@admin_api.view` / `@admin_api.display`. The
+  loggers are `admin_api_mcp.mcp`, `admin_api_mcp.mcp.audit` and `admin_api_mcp.search`. The app
+  label stays `admin_api`: no migration, and tables, permissions, content types and `LogEntry` rows
+  are unchanged. Settings names (`ADMIN_API_*`), the URL namespace `admin_api` and the check ids
+  (`admin_api.E001`, `admin_api_search.W001`) are unchanged. The unrelated `django-admin-api`
+  package on PyPI installs `admin_api`, and both can now be installed together.
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
   detail, MCP `get_object`, write responses and changelist columns returned the full stored hash
   of the user model's `password`, also to a view-only user. They now return `"[redacted]"` (the
@@ -11,7 +19,7 @@
   model) is registered on a site the API wraps.
 - **Sensitive fields are redacted** in REST and MCP output: detail, list (both shapes), inline
   rows, `totals` and write results return `"[redacted]"` and keep the key. Default list
-  (`admin_api.sensitive.DEFAULT_SENSITIVE_FIELDS`): `password`, `passwd`, `secret`, `token`,
+  (`admin_api_mcp.sensitive.DEFAULT_SENSITIVE_FIELDS`): `password`, `passwd`, `secret`, `token`,
   `api_key`, `apikey`, `private_key`, `access_key`, `credential`, `credentials`, matched against
   whole `_`-separated parts of the name. `settings.ADMIN_API_SENSITIVE_FIELDS` replaces the list;
   an admin or inline adds exact keys with `api_sensitive_fields` and shows keys with
@@ -48,7 +56,7 @@
   candidates. The default `LiveEntityBackend` uses the admin's own search on any database.
 - The default MCP instructions gain line 6: resolve names with `resolve_entities` first; reads use
   any `unique` result, writes only an `exact` or `exact_code` one, `ambiguous` and `none` ask.
-- `InvalidArguments` moved to `admin_api.errors`; `admin_api.mcp.handlers` still imports it.
+- `InvalidArguments` moved to `admin_api_mcp.errors`; `admin_api_mcp.mcp.handlers` still imports it.
 - **MCP answers in business wording.** The default instructions open with "This server gives you
   the user's business records and documents" and gain a paragraph asking the agent to name kinds
   of records by `name` / `name_plural`, records by their label, and to say "ID" only when needed.
@@ -71,7 +79,7 @@
 - Messages use verbose names and "ID", wrapped in `gettext`: `"No sales with ID 9."`,
   `"This connection may not change sales."`, `"No view 'x' on sales."`. Unknown, hidden and excluded models all answer `"This kind of record is not
   available here."` (was `No API for app.model` / `No MCP access to app.model`).
-- `import admin_api` works without Django settings: the scope verbs and error default details are
+- `import admin_api_mcp` works without Django settings: the scope verbs and error default details are
   `gettext_lazy` strings.
 - `PermissionDeniedError` has a default detail ("You do not have permission to do this."); the
   services pass one per operation (`"You may not change this sales."`). Promoted view tools say
@@ -79,7 +87,7 @@
 - `AdminMcpSite.get_instructions(request)` (sent at `initialize`; the HTTP view builds one SDK
   `Server` per request) and `AdminMcpSite.get_language(request)` (default `None`: keep the active
   language), which wraps `call_tool` and `get_tools` in `translation.override`.
-- **New opt-in app `admin_api.contrib.search`** (§14.10): a search index behind `resolve_entities`.
+- **New opt-in app `admin_api_mcp.contrib.search`** (§14.10): a search index behind `resolve_entities`.
   One row per (object, search field) and per (model, label, language), text folded by `fold()`
   (accents, case, Arabic letter variants, digits, the Arabic article). Rows follow the MCP-exposed
   admins' local `search_fields` / `api_search_fields` and `Meta` labels under every `LANGUAGES` code.
@@ -94,7 +102,7 @@
 - Commands `rebuild_search_index [--model] [--models-only] [--batch-size]` and `search_index ensure`
   (fingerprint-gated rebuild; exits non-zero on a `C` / `POSIX` database ctype). System check
   `admin_api_search.W001` warns about that ctype.
-- `admin_api.contrib.search.indexer.indexing_suspended()`: a context manager for bulk loads; saves
+- `admin_api_mcp.contrib.search.indexer.indexing_suspended()`: a context manager for bulk loads; saves
   inside it (this thread or task) skip the index until `rebuild_search_index` runs.
 - Admin hooks `get_search_index_fields()`, `search_index_code_fields`, `search_aliases`.
 - Installing the app sets `AdminMcpSite.entity_backend_class` to `SearchEntityBackend`; sites that
@@ -130,7 +138,7 @@
   100; a `hint` says when older entries exist. Same permission as the admin's history page
   (`has_view_or_change_permission(obj)` on an object from `get_queryset`). A nested child admin
   can no longer be named `history`.
-- **Write views log a change.** `@admin_api.view(writes=True)` run on one record (REST and MCP)
+- **Write views log a change.** `@admin_api_mcp.view(writes=True)` run on one record (REST and MCP)
   creates a `LogEntry` like create and update do: `Ran <view title>.` (plus `Via MCP.`), without
   parameter values. A dry run rolls it back; write views on no single record log nothing.
 - **Docs: OAuth in front of the MCP endpoint** ([docs/oauth.md](docs/oauth.md)). django-oauth-toolkit
@@ -172,7 +180,7 @@
 - The nox matrix runs Python 3.11 (Django 5.2, latest MCP SDK), matching the 3.11 classifier.
 - **Docs:** `docs/confirmation.md` (dry runs, the confirm token and what voids it, delete and action
   previews, REST vs MCP, the settings) and `docs/architecture.md` (the layers from `ModelAdmin` through
-  `admin_api.services` to the REST views and MCP tools, what each tool calls, where permissions and
+  `admin_api_mcp.services` to the REST views and MCP tools, what each tool calls, where permissions and
   validation run), both linked from the README; the dry-run and safer-writes text of `docs/mcp.md` moved
   to the first. The README comparison puts django-admin-fastmcp second, adds a lines-of-code row
   (cloc, latest PyPI wheels) and states that the code is written by coding agents and the design

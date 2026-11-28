@@ -26,7 +26,7 @@ nox.options.sessions = ["lint", "tests"]
 PYPROJECT = nox.project.load_toml("pyproject.toml")
 
 # Django version → (Python, django-subadmin spec). Python: the lowest that version supports,
-# within admin_api's range, so old Pythons are covered too. django-subadmin follows Django's
+# within admin_api_mcp's range, so old Pythons are covered too. django-subadmin follows Django's
 # version and has no 4.2 release (tests/test_subadmin.py skips there).
 DJANGOS = {
     "4.2": ("3.10", None),
@@ -85,4 +85,4 @@ def lint(session: nox.Session) -> None:
     """ruff check + ruff format --check."""
     session.install("ruff")
     session.run("ruff", "check", ".")
-    session.run("ruff", "format", "--check", "admin_api", "tests", "examples", "noxfile.py")
+    session.run("ruff", "format", "--check", "admin_api_mcp", "tests", "examples", "noxfile.py")

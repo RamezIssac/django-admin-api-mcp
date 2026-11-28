@@ -1,4 +1,4 @@
-"""admin_api's migrations match its models, whatever the project's DEFAULT_AUTO_FIELD."""
+"""admin_api_mcp's migrations match its models, whatever the project's DEFAULT_AUTO_FIELD."""
 
 import subprocess
 import sys

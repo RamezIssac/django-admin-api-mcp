@@ -1,11 +1,11 @@
-# admin_api — Design (v1)
+# admin_api_mcp: Design (v1)
 
 > A thin layer that makes an existing Django `ModelAdmin` API-ready, and later MCP-ready,
 > **without a second admin class**. The `ModelAdmin` stays the single source of truth;
 > the API differs from the HTML admin only where you write an `api_` twin.
 
 Status: REST API built (milestones 1–8), MCP add-on built (milestones 9–15, §14).
-Package: `admin_api`. Repo: `django-admin-api-mcp/`.
+Package: `admin_api_mcp`. Repo: `django-admin-api-mcp/`.
 
 ---
 
@@ -24,7 +24,7 @@ Package: `admin_api`. Repo: `django-admin-api-mcp/`.
 
 ### Why not the existing packages
 
-| | django-api-admin | django-admin-rest-api | django-admin-mcp | **admin_api** |
+| | django-api-admin | django-admin-rest-api | django-admin-mcp | **admin_api_mcp** |
 |---|---|---|---|---|
 | Same ModelAdmin | ✗ parallel `APIModelAdmin` | ✓ | ✓ mixin | ✓ |
 | API-specific overrides | n/a | ✗ ("no new features") | few `mcp_*` flags | **api_ twins + `request.is_api`** |
@@ -82,7 +82,7 @@ class InternalAdmin(admin.ModelAdmin):
 
 ```python
 # project urls.py
-from admin_api import AdminApiSite
+from admin_api_mcp import AdminApiSite
 from erp_framework.sites import erp_admin_site
 
 api_site = AdminApiSite(admin_site=erp_admin_site)  # version="v1" default
@@ -143,7 +143,7 @@ class SalesAdmin(TransactionAdmin):  # no mixin required
     list_display = ["slug", "date", "client", "get_stats_icon", "value"]
     api_list_display = ["slug", "date", "client", "balance", "value"]
 
-    @admin_api.display(description="Balance")
+    @admin_api_mcp.display(description="Balance")
     def balance(self, obj):
         return obj.get_balance()
 
@@ -155,10 +155,10 @@ class SalesAdmin(TransactionAdmin):  # no mixin required
 
 Callables are **left out** of the API unless they are marked in one of two ways:
 - (a) they are listed explicitly in `api_list_display`, or
-- (b) they are decorated with `@admin_api.display(...)`.
+- (b) they are decorated with `@admin_api_mcp.display(...)`.
 
 That stops HTML-returning admin methods (`format_html`, icons) from leaking into JSON.
-`@admin_api.display` behaves like `@admin.display` (description, ordering, boolean) and
+`@admin_api_mcp.display` behaves like `@admin.display` (description, ordering, boolean) and
 also marks the method as safe for the API.
 
 ---
@@ -296,7 +296,7 @@ through the inline's `get_queryset` and permission checks.
 
 ### 5.6 Sensitive fields (0.1.0a4)
 
-`admin_api/sensitive.py`. `Redactor(model_admin, request)` decides per output key: the patterns of
+`admin_api_mcp/sensitive.py`. `Redactor(model_admin, request)` decides per output key: the patterns of
 `settings.ADMIN_API_SENSITIVE_FIELDS` (default `DEFAULT_SENSITIVE_FIELDS`: `password`, `passwd`,
 `secret`, `token`, `api_key`, `apikey`, `private_key`, `access_key`, `credential`, `credentials`)
 match whole `_`-separated parts of the key, case-insensitively; the admin's `api_sensitive_fields`
@@ -327,7 +327,7 @@ HTML. We extract the non-HTML part into a method that **both** surfaces call.
   as the HTML change form submits it. For the API, this is a copy of the API request with
   `method = "POST"` and the JSON translated into change-form POST data (§6.2).
 - `result` has attributes `valid`, `obj`, `form`, `formsets` and `change`
-  (`admin_api.writes.ChangeformResult`, or any object with those attributes).
+  (`admin_api_mcp.writes.ChangeformResult`, or any object with those attributes).
 - The pipeline must not render or redirect. The caller does that: the HTML view renders the
   page or redirects, and the API serializes the object or the errors.
 
@@ -335,7 +335,7 @@ Because the API hands the pipeline a real POST request, every hook that reads
 `request.POST` (`_create_formsets`, `get_formset_kwargs`, `save_formset`) behaves exactly as
 in the HTML admin. No `data`/`files` arguments are needed.
 
-`admin_api.writes.default_process_changeform(model_admin, request, obj, change)` mirrors
+`admin_api_mcp.writes.default_process_changeform(model_admin, request, obj, change)` mirrors
 `ModelAdmin._changeform_view` minus rendering and is used when the admin defines no
 `process_changeform`. The mixin deliberately does **not** define `process_changeform`: the
 runtime subclass `(ApiAdminMixin, TheirAdmin)` must not shadow erp_framework's version.
@@ -549,7 +549,7 @@ permissions. Scopes only **narrow**: `has_*_permission` stays the ceiling. As in
 - **Inlines** are separate `InlineModelAdmin` instances, not covered by the mixin: for scoped
   requests `get_inlines` returns cached `Scoped<Inline>` subclasses whose `has_*_permission`
   check the inline model's own scope (auto-created M2M inlines use the parent's).
-- **Second line of defense** in `admin_api.services` (lookup, create, update, delete,
+- **Second line of defense** in `admin_api_mcp.services` (lookup, create, update, delete,
   delete-preview) and actions, for admins that override `has_*_permission` without `super()`.
 - Edited as a textarea in `ApiTokenAdmin` (the model field stays `editable=False`, so no
   migration) and with `create_api_token --scope`.
@@ -564,7 +564,7 @@ ignore them, so the API used to answer 200 for changes it did not make.
 
 | Item | Reservation |
 |---|---|
-| Custom admin views (`view_view`, `get_by_slug`) | **built**: `@admin_api.view` (§16) |
+| Custom admin views (`view_view`, `get_by_slug`) | **built**: `@admin_api_mcp.view` (§16) |
 | slick_reporting reports | `/api/v1/reports/<slug>/` path reserved |
 | MCP server | **built** (§14) |
 | JSON Schema | **built**: `/schema/` → `input_schema` (§14.4) |
@@ -605,7 +605,7 @@ ignore them, so the API used to answer 200 for changes it did not make.
 
 Phase 2 (MCP), one commit each:
 
-9. Service layer: views → `admin_api.services` (`(request, …) → dict`).
+9. Service layer: views → `admin_api_mcp.services` (`(request, …) → dict`).
 10. Token scopes (§9.3).
 11. JSON Schema for write payloads (§14.4).
 12. MCP tool layer, SDK-free (§14.2–14.3).
@@ -618,9 +618,9 @@ Phase 2 (MCP), one commit each:
 
 Phase 3:
 
-17. Nested admins: generic layer (`admin_api.nested`) + django-subadmin adapter
-    (`admin_api.contrib.subadmin`), REST routes, MCP `parents` (§15).
-18. Custom views: `@admin_api.view`, REST `views/<name>/` routes, `run_view` + promoted MCP
+17. Nested admins: generic layer (`admin_api_mcp.nested`) + django-subadmin adapter
+    (`admin_api_mcp.contrib.subadmin`), REST routes, MCP `parents` (§15).
+18. Custom views: `@admin_api_mcp.view`, REST `views/<name>/` routes, `run_view` + promoted MCP
     tools (§16).
 
 ### Next
@@ -628,7 +628,7 @@ Phase 3:
 - slick_reporting reports at `/api/v1/reports/<slug>/` + a `run_report` tool.
 - OAuth 2.1: a packaged authenticator. Today it is the project-side class in [oauth.md](oauth.md).
 - Generic inlines on writes; `list_editable` bulk edit.
-- PyPI distribution name: settled on `django-admin-api-mcp` (`django-admin-api` was taken, and the first alpha shipped as `django-admin-api2`; the import package stays `admin_api`).
+- PyPI distribution name: settled on `django-admin-api-mcp` (`django-admin-api` was taken, and the first alpha shipped as `django-admin-api2`; the import package is `admin_api_mcp` since 0.1.0a4, the unrelated package installs `admin_api`).
 
 ---
 
@@ -636,7 +636,7 @@ Phase 3:
 
 1. **Columnar:** object rows by default; `?_shape=columnar` opt-in. MCP uses columnar.
 2. **PrepopulatedAdmin on API writes:** skipped.
-3. **`request.is_api`:** set by `admin_api.middleware.ApiRequestMiddleware` (`False` on
+3. **`request.is_api`:** set by `admin_api_mcp.middleware.ApiRequestMiddleware` (`False` on
    every request). API views set it to `True`. A system check (`admin_api.E001`) fails if the
    middleware is missing, so `request.is_api` can be used without `getattr`.
 4. **Automatic routing in the mixin.** `ApiAdminMixin` overrides the normal Django getters
@@ -674,18 +674,18 @@ later); scopes now; JSON Schema + `structuredContent`.
 
 | Layer | Module | Imports the SDK |
 |---|---|---|
-| Services: `(request, …) → dict`, shared with the REST views | `admin_api.services` | no |
-| Tools: `ToolSpec`, 8 handlers, `AdminMcpSite` | `admin_api.mcp.{tools,handlers,sites}` | no |
-| Glue: SDK `Server`, Django ⇄ ASGI bridge, view, stdio | `admin_api.mcp.{server,bridge,views,stdio}` | **yes** |
+| Services: `(request, …) → dict`, shared with the REST views | `admin_api_mcp.services` | no |
+| Tools: `ToolSpec`, 8 handlers, `AdminMcpSite` | `admin_api_mcp.mcp.{tools,handlers,sites}` | no |
+| Glue: SDK `Server`, Django ⇄ ASGI bridge, view, stdio | `admin_api_mcp.mcp.{server,bridge,views,stdio}` | **yes** |
 
-`admin_api.mcp` imports without the SDK (so `erp_framework` can define a site
+`admin_api_mcp.mcp` imports without the SDK (so `erp_framework` can define a site
 unconditionally); `mcp_site.urls` and `mcp_serve` raise `ImproperlyConfigured` with the install
 hint when it is missing. (The planned system check W002 was dropped: the URLconf already fails
 loudly.)
 
 ```python
 # pip install --pre django-admin-api-mcp     (pulls in mcp>=2.3,<3)
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp.mcp import AdminMcpSite
 
 mcp_site = AdminMcpSite(api_site)            # read_only=False, server_name=…, instructions=…
 urlpatterns += [path("mcp/", mcp_site.urls)]
@@ -711,7 +711,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
   rows, every related record (`{"id", "label"}`), `list_objects` `columns[0]`, `describe_model`
   `id_field`. The arguments `pk` and `pks` stay accepted as aliases of `id` and `ids` for one
   release; an inline row sent with `id` updates that row. The rename lives in
-  `admin_api/mcp/handlers.py` (`mcp_keys`); services and REST keep `pk`/`str`.
+  `admin_api_mcp/mcp/handlers.py` (`mcp_keys`); services and REST keep `pk`/`str`.
 - Messages name records by verbose name and say "ID" (`"No sales with ID 9."`). Unknown, hidden
   and excluded models all answer `"This kind of record is not available here."`. A
   `PermissionDeniedError` without a detail gets a default one; the services pass one per
@@ -754,7 +754,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
 
 ### 14.4 JSON Schema
 
-`admin_api.jsonschema.input_schemas(model_admin, request, obj=None)` → `{"create", "update"}`
+`admin_api_mcp.jsonschema.input_schemas(model_admin, request, obj=None)` → `{"create", "update"}`
 (draft 2020-12, `null` when not permitted), generated from `get_form()` and the inline
 formsets, so readonly fields and `api_` twins apply. Create: required = form-required fields
 **without an initial value** (the API fills those in; given as `default`). Update: PATCH
@@ -820,7 +820,7 @@ forged, already used, for other arguments, or the object changed).
 - An invalid dry run returns no token. `delete_object` (it has `confirm`) and read tools are not
   gated.
 
-**Audit log.** `AdminMcpSite.call_tool` logs one INFO record per call to `admin_api.mcp.audit`
+**Audit log.** `AdminMcpSite.call_tool` logs one INFO record per call to `admin_api_mcp.mcp.audit`
 (`extra={"mcp_audit": {...}}`): tool, user pk, token prefix, `REMOTE_ADDR`, model, pk, view,
 action, pks, `all`, `dry_run`, `confirm`, outcome. Caller strings are logged with `repr`. `data`,
 `params` and `confirm_token` are left out. A tool that raises is logged as `server_error`.
@@ -891,7 +891,7 @@ across every model the user can see, in one read-only call.
   status).
 - Tests: `tests/test_mcp_resolve.py`.
 
-### 14.10 Search index (`admin_api.contrib.search`)
+### 14.10 Search index (`admin_api_mcp.contrib.search`)
 
 An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchable text for
 `resolve_entities`. A REST-only project does not get its table, signals or migrations.
@@ -899,7 +899,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchabl
 | Concern | Owner |
 |---|---|
 | Which rows exist: field derivation, label rows, aliases, `fold()`, signals, rebuild, `ensure` | `indexer.py`, `fold.py` |
-| Allowed set, match and confidence from `norm`, `status`, live labels | `admin_api/mcp/resolve.py` (tool), `backend.py` |
+| Allowed set, match and confidence from `norm`, `status`, live labels | `admin_api_mcp/mcp/resolve.py` (tool), `backend.py` |
 | Storing rows, finding candidates, fuzzy ordering | the engine (`engines/`) |
 
 - **Rows.** Object rows: one per (object, field) for each MCP-exposed admin minus
@@ -978,7 +978,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchabl
 ## 15. Nested admins (milestone 17, as built)
 
 Goal: admins nested with django-subadmin (`SubAdmin` hung off a registered `RootSubAdmin`, any
-depth) work in REST and MCP. All the work is in admin_api; django-subadmin is not modified and
+depth) work in REST and MCP. All the work is in admin_api_mcp; django-subadmin is not modified and
 not a dependency.
 
 ### 15.1 Addressing
@@ -992,13 +992,13 @@ are `parents`. Each child segment is the child's `model_name` (as subadmin's own
 | REST | `/api/v1/store/client/1/sales/7/salesitem/` (+ `schema/`, `actions/<name>/`, `<pk>/`, `<pk>/delete-preview/`, `<pk>/history/`) |
 | MCP | `model="store.client/sales/salesitem"`, `parents=[1, 7]` |
 
-`admin_api.nested.ModelPath` (`parse`, `label`, `child`, `url`, `url_template`). A nested
+`admin_api_mcp.nested.ModelPath` (`parse`, `label`, `child`, `url`, `url_template`). A nested
 admin also registered top level (e.g. `Sales`) is listed twice: different admins, different
 paths.
 
 ### 15.2 Layers
 
-- **Core (`admin_api.nested`, generic).** `NestedAdapter` protocol: `get_children(admin)`,
+- **Core (`admin_api_mcp.nested`, generic).** `NestedAdapter` protocol: `get_children(admin)`,
   `is_child(admin)`, `segment(child)`, `init_args(child)`, `prepare_request(admin, request,
   parents)`. `AdminApiSite.nested_adapters` (default `[SubAdminAdapter]`).
   `AdminApiSite.get_api_children(admin) → {segment: api_admin}` (exposed only),
@@ -1008,7 +1008,7 @@ paths.
   child instance. Children are always taken from the **API** parent's `subadmin_instances`, so
   the whole chain is API-aware (ancestor `get_object` goes through api twins and scoped
   `has_*_permission`).
-- **subadmin adapter (`admin_api.contrib.subadmin`, duck-typed).** Children =
+- **subadmin adapter (`admin_api_mcp.contrib.subadmin`, duck-typed).** Children =
   `subadmin_instances`; `prepare_request` sets `request.subadmin =
   admin.get_subadmin_helper(request, parents)` (loads each ancestor via its admin's
   `get_object`, requires `has_view_or_change_permission(obj)` on each, checks the chain).
@@ -1065,7 +1065,7 @@ invoice") reachable from REST and MCP, declared once on the ModelAdmin.
 
 ### 16.1 Declaration
 
-`@admin_api.view(...)` on a ModelAdmin method attaches a `ViewSpec` (`admin_api.custom_views`).
+`@admin_api_mcp.view(...)` on a ModelAdmin method attaches a `ViewSpec` (`admin_api_mcp.custom_views`).
 The method holds the data part of the page; the HTML view calls it and renders, the API encodes
 its return value with `encode_value` (models → `{pk, str}`, dates ISO, Decimals as strings).
 

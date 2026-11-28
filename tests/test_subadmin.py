@@ -1,4 +1,4 @@
-"""django-subadmin admins through REST and MCP (admin_api.contrib.subadmin).
+"""django-subadmin admins through REST and MCP (admin_api_mcp.contrib.subadmin).
 
 Client → Sales → SalesItem, see tests/subadmin_site.py. Skipped when django-subadmin is not
 installed (or does not support the installed Django).
@@ -15,7 +15,7 @@ pytest.importorskip("subadmin", exc_type=ImportError)
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 
-from admin_api.models import ApiToken
+from admin_api_mcp.models import ApiToken
 from tests import subadmin_site
 from tests.testapp.models import Client, Sales, SalesItem
 
@@ -338,7 +338,7 @@ def test_mcp_parent_permission(call, data):
 
 
 # --------------------------------------------------------------------------------------------
-# custom views (@admin_api.view) on a nested admin
+# custom views (@admin_api_mcp.view) on a nested admin
 # --------------------------------------------------------------------------------------------
 def test_nested_views_rest(api, data):
     a, s1 = data["a"], data["s1"]

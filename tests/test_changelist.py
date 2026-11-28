@@ -7,8 +7,8 @@ from django.contrib import admin
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-import admin_api
-from admin_api.changelist import get_columns
+import admin_api_mcp
+from admin_api_mcp.changelist import get_columns
 from tests.testapp.models import Client, Sales
 
 URL = "/api/v1/testapp/sales/"
@@ -202,7 +202,7 @@ class TestColumns:
         def plain(obj):
             return 1
 
-        marked = admin_api.display(lambda obj: 2)
+        marked = admin_api_mcp.display(lambda obj: 2)
         ma = self._admin(list_display=["slug", plain, marked, "__str__"])
         kinds = [(c.key, c.kind) for c in get_columns(ma, api_request)]
         assert kinds == [("slug", "field"), ("<lambda>", "callable"), ("str", "str")]

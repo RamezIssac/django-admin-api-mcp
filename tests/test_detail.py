@@ -140,7 +140,7 @@ def test_datetimes_use_current_timezone_everywhere(settings, tz):
 
     from django.utils import timezone
 
-    from admin_api.encoders import encode_value
+    from admin_api_mcp.encoders import encode_value
 
     settings.TIME_ZONE = tz
     utc = datetime.datetime(2025, 4, 1, 9, 0, tzinfo=datetime.timezone.utc)

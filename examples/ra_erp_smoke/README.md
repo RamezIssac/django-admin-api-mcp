@@ -1,4 +1,4 @@
-# Smoke test: admin_api over ra_erp
+# Smoke test: admin_api_mcp over ra_erp
 
 End-to-end check against a real erp_framework project (ra_erp's store app: polymorphic
 `Sales` with `TransactionAdmin` and an `ItemMovementItem` inline). It uses a token, then calls

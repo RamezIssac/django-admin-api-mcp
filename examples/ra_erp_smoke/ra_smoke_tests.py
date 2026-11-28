@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from ra.erp.store.models import Client, ItemMovementItem, Product, Sales, Store
 
-from admin_api.models import ApiToken
+from admin_api_mcp.models import ApiToken
 
 
 class RaErpApiSmoke(TestCase):
@@ -119,8 +119,8 @@ class RaErpMcpSmoke(TestCase):
         from erp_framework.api import erp_mcp_site
         from mcp.client import Client as McpClient
 
-        from admin_api.mcp.server import build_server
-        from admin_api.mcp.stdio import StdioRequestFactory
+        from admin_api_mcp.mcp.server import build_server
+        from admin_api_mcp.mcp.stdio import StdioRequestFactory
 
         server = build_server(erp_mcp_site, StdioRequestFactory(erp_mcp_site, raw_token=self.raw))
         log = []

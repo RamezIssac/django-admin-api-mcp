@@ -4,9 +4,9 @@ from decimal import Decimal
 
 import pytest
 
-from admin_api import AdminApiSite, services
-from admin_api.errors import ApiError, NotFound, PermissionDeniedError
-from admin_api.writes import ValidationFailed
+from admin_api_mcp import AdminApiSite, services
+from admin_api_mcp.errors import ApiError, NotFound, PermissionDeniedError
+from admin_api_mcp.writes import ValidationFailed
 from tests.testapp.admin import site
 from tests.testapp.models import Client, Sales
 from tests.urls import api_site

@@ -10,8 +10,8 @@ from django.contrib.auth.hashers import identify_hasher
 from django.contrib.auth.models import Permission
 from django.test import Client as HttpClient
 
-from admin_api.models import ApiToken
-from admin_api.sensitive import REDACTED
+from admin_api_mcp.models import ApiToken
+from admin_api_mcp.sensitive import REDACTED
 from tests.testapp.admin import site
 from tests.urls import mcp_site
 

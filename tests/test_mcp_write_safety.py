@@ -11,8 +11,8 @@ from django.core import mail
 from django.db.models import QuerySet
 from django.db.models.signals import post_delete, post_save
 
-from admin_api.mcp import AdminMcpSite, confirm
-from admin_api.models import ApiToken
+from admin_api_mcp.mcp import AdminMcpSite, confirm
+from admin_api_mcp.models import ApiToken
 from tests.testapp import totals_admin
 from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site
@@ -90,7 +90,7 @@ def test_totals_are_omitted_when_the_admin_declares_none(call, ahmed):
 
 
 def test_rest_write_carries_totals_inside_the_object(rf, superuser, ahmed, header_signal):
-    from admin_api import services
+    from admin_api_mcp import services
 
     request = rf.post("/api/")
     request.user, request.is_api = superuser, True
@@ -298,7 +298,7 @@ def test_a_short_lived_site_does_not_expire_another_sites_tokens(call, gated, ah
 
 
 def test_binary_state_hashes_the_same_twice(rf, superuser):
-    from admin_api.mcp.confirm import fingerprint
+    from admin_api_mcp.mcp.confirm import fingerprint
 
     request = rf.post("/mcp/")
     request.user = superuser
@@ -307,7 +307,7 @@ def test_binary_state_hashes_the_same_twice(rf, superuser):
 
 
 def test_a_failed_write_leaves_the_token_unspent(call, gated, ahmed):
-    from admin_api.models import McpConfirmation
+    from admin_api_mcp.models import McpConfirmation
 
     other = Client.objects.create(name="Basma")
     sale = Sales.objects.create(slug="S-1", client=ahmed)
@@ -435,7 +435,7 @@ def test_gated_delete_selected_needs_the_token(call, gated, ahmed):
 
 
 def test_a_failed_action_leaves_the_token_unspent(call, gated, ahmed):
-    from admin_api.models import McpConfirmation
+    from admin_api_mcp.models import McpConfirmation
 
     sale = Sales.objects.create(slug="S-1", client=ahmed)
     args = {"model": "testapp.sales", "action": "boom", "ids": [sale.pk]}
@@ -603,7 +603,7 @@ def test_view_dry_run_validates_the_params(call, ahmed):
 
 
 def test_admin_validate_changeform_replaces_the_default_on_a_dry_run(call, ahmed, monkeypatch):
-    from admin_api.writes import validate_changeform
+    from admin_api_mcp.writes import validate_changeform
 
     def whole_document_check(self, request, obj, change):
         result = validate_changeform(self, request, obj, change)

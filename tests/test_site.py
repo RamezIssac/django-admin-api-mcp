@@ -74,8 +74,8 @@ class TestSessionCsrf:
         assert json.loads(resp.content)["error"] == "csrf_failed" and "help" not in json.loads(resp.content)
 
     def test_denial_without_mounted_urls_has_no_help(self, rf, superuser):
-        from admin_api import AdminApiSite
-        from admin_api.errors import PermissionDeniedError
+        from admin_api_mcp import AdminApiSite
+        from admin_api_mcp.errors import PermissionDeniedError
         from tests.testapp.admin import site
 
         def denied(request):

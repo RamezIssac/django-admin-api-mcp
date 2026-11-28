@@ -5,11 +5,11 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 
-from admin_api import AdminApiSite
-from admin_api.admin import ApiTokenAdmin, McpUserInstructionsAdmin
-from admin_api.mcp import AdminMcpSite
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS, TRIMMED_NOTE, USER_INSTRUCTIONS_HEADING
-from admin_api.models import ApiToken, McpUserInstructions
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.admin import ApiTokenAdmin, McpUserInstructionsAdmin
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS, TRIMMED_NOTE, USER_INSTRUCTIONS_HEADING
+from admin_api_mcp.models import ApiToken, McpUserInstructions
 from tests.testapp.admin import site as admin_site
 from tests.urls import api_site
 

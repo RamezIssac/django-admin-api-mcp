@@ -1,7 +1,7 @@
 from django.urls import path
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
 from tests.testapp.admin import site
 from tests.testapp.files_admin import files_api_site
 

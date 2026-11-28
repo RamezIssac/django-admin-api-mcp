@@ -194,7 +194,7 @@ class TestUpdate:
 class TestPipelineHooks:
     def test_admin_process_changeform_is_used(self, api, ahmed):
         """erp_framework hook point: an admin-defined process_changeform replaces the default."""
-        from admin_api.writes import default_process_changeform
+        from admin_api_mcp.writes import default_process_changeform
         from tests.testapp.admin import ClientAdmin
 
         calls = []
@@ -225,7 +225,7 @@ class TestPipelineHooks:
             del ClientAdmin.process_changeform
 
     def test_rejection_without_error_message_gets_generic_one(self, api, ahmed):
-        from admin_api.writes import default_process_changeform
+        from admin_api_mcp.writes import default_process_changeform
         from tests.testapp.admin import ClientAdmin
 
         def silent_reject(self, request, obj, change):
@@ -260,7 +260,7 @@ class TestPipelineHooks:
     def test_update_hooks_get_the_changeform_arguments(self, api, sale, monkeypatch):
         """On update, the admin's save hooks and process_changeform get the request, form, formsets and
         ``change=True``, as in the admin's changeform_view."""
-        from admin_api.writes import default_process_changeform
+        from admin_api_mcp.writes import default_process_changeform
         from tests.testapp.admin import SalesAdmin
 
         seen = {}
@@ -296,8 +296,8 @@ class TestPipelineHooks:
 
     def test_inlines_shown_on_change_only(self, api, rf, superuser, sale, monkeypatch):
         """Inlines the admin shows only for an existing object are validated, saved and logged on update and dry run."""
-        from admin_api import services
-        from admin_api.writes import ValidationFailed
+        from admin_api_mcp import services
+        from admin_api_mcp.writes import ValidationFailed
         from tests.testapp.admin import SalesAdmin
 
         monkeypatch.setattr(
@@ -319,8 +319,8 @@ class TestPipelineHooks:
 
     def test_admin_validate_changeform_gets_obj_and_change_on_dry_run(self, rf, superuser, sale, monkeypatch):
         """A dry-run update hands the admin's own validate_changeform the object and ``change=True``."""
-        from admin_api import services
-        from admin_api.writes import validate_changeform
+        from admin_api_mcp import services
+        from admin_api_mcp.writes import validate_changeform
         from tests.testapp.admin import SalesAdmin
 
         seen = []

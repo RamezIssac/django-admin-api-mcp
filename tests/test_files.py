@@ -9,8 +9,8 @@ from django.core.files.base import ContentFile
 from django.test import override_settings
 from PIL import Image
 
-from admin_api.mcp import AdminMcpSite
-from admin_api.writes import Uploads
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.writes import Uploads
 from tests.test_mcp_http import post, token  # noqa: F401 (fixture)
 from tests.testapp.files_admin import files_api_site, files_mcp
 from tests.testapp.models import Attachment, Document

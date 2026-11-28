@@ -1,7 +1,7 @@
 # How the MCP server is built on top of the API
 
 The MCP server does not call the REST endpoints over HTTP. The REST views and the MCP tools are two thin
-adapters over the same Python functions in `admin_api.services`, which call the `ModelAdmin` you
+adapters over the same Python functions in `admin_api_mcp.services`, which call the `ModelAdmin` you
 registered. A tool call and the matching REST request run the same permission checks, the same admin
 queryset, the same form validation and the same save. The design record is
 [DESIGN.md §2](DESIGN.md#2-architecture) and [§14.1](DESIGN.md#141-layers).
@@ -13,17 +13,17 @@ ModelAdmin (registered once on your AdminSite)
   │  AdminApiSite wraps the site; admins without ApiAdminMixin get a cached
   │  runtime subclass (ApiAdminMixin, YourAdmin) that routes getters to api_ twins
   ▼
-admin_api.services        (request, …) -> dict; no HTTP, no MCP
+admin_api_mcp.services        (request, …) -> dict; no HTTP, no MCP
   │  also: changelist, detail, writes, actions, deletion, custom_views, jsonschema
   ├──────────────────────────────────┐
   ▼                                  ▼
 REST views                         MCP handlers
-admin_api/views/*.py               admin_api/mcp/handlers.py
+admin_api_mcp/views/*.py               admin_api_mcp/mcp/handlers.py
 JsonResponse per endpoint          id/label keys, dry_run, confirm_token, previews, hints
   ▲                                  ▲
 AdminApiSite.api_view              AdminMcpSite.call_tool (tool lookup, site permission, audit log)
 auth: API token or session           ▲
-  ▲                                admin_api/mcp/server.py: the official MCP SDK Server
+  ▲                                admin_api_mcp/mcp/server.py: the official MCP SDK Server
 /api/v1/…                            ▲                         ▲
                                    mcp/views.py + bridge.py    mcp/stdio.py
                                    /mcp/ Streamable HTTP       manage.py mcp_serve
@@ -32,11 +32,11 @@ auth: API token or session           ▲
 | Layer | Module | What it does |
 |---|---|---|
 | Admin | your `admin.py` | Fields, fieldsets, inlines, filters, search, actions, `has_*_permission()`, `get_queryset()`, `save_model()` |
-| API admin | `admin_api.mixins.ApiAdminMixin`, `admin_api.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message |
-| Services | `admin_api.services` and the modules it calls | One function per operation, shared by REST and MCP |
-| REST | `admin_api.views`, `admin_api.sites.AdminApiSite` | Parses the HTTP request, calls a service, returns `JsonResponse` |
-| MCP tools | `admin_api.mcp.handlers`, `tools`, `sites`, `resolve`, `confirm` | Checks the tool arguments, calls a service, adds the MCP-only steps |
-| MCP transport | `admin_api.mcp.server`, `bridge`, `views`, `stdio` | The only modules that import the `mcp` SDK |
+| API admin | `admin_api_mcp.mixins.ApiAdminMixin`, `admin_api_mcp.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message |
+| Services | `admin_api_mcp.services` and the modules it calls | One function per operation, shared by REST and MCP |
+| REST | `admin_api_mcp.views`, `admin_api_mcp.sites.AdminApiSite` | Parses the HTTP request, calls a service, returns `JsonResponse` |
+| MCP tools | `admin_api_mcp.mcp.handlers`, `tools`, `sites`, `resolve`, `confirm` | Checks the tool arguments, calls a service, adds the MCP-only steps |
+| MCP transport | `admin_api_mcp.mcp.server`, `bridge`, `views`, `stdio` | The only modules that import the `mcp` SDK |
 
 `server.py` registers `AdminMcpSite.get_tools()` and `call_tool()` with the SDK's `Server`. The SDK
 runs async; each tool call goes back to Django's thread with `sync_to_async(thread_sensitive=True)`, on
@@ -70,7 +70,7 @@ behind the REST URL's `<app>/<model>/`.
 - `read_only` and `excluded_tools` on the site, and `mcp_enabled = False` on an admin.
 - `resolve_entities`, `list_max_rows` and the hints after an empty search.
 - The server instructions, `McpUserInstructions` and `get_language()` ([MCP guide](mcp.md)).
-- One INFO record per tool call on the `admin_api.mcp.audit` logger.
+- One INFO record per tool call on the `admin_api_mcp.mcp.audit` logger.
 
 ## Where permissions run
 
@@ -110,7 +110,7 @@ REST runs the same steps 4 and 5. Its transport is `AdminApiSite.api_view`: the 
   `save_model`, `save_related` and the LogEntry. A dry run stops after validation. Errors come back
   as `validation_failed` with `fields`, `non_field_errors` and `inlines`.
 - **Write schemas.** The JSON Schema in `describe_model` and `/schema/` is generated from the same
-  `get_form()` and inline formsets (`admin_api.jsonschema.input_schemas`).
+  `get_form()` and inline formsets (`admin_api_mcp.jsonschema.input_schemas`).
 - **Output.** `detail.serialize_object` redacts [sensitive fields](rest-api.md#sensitive-fields) for
   both REST and MCP.
 

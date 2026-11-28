@@ -1,4 +1,4 @@
-"""Mutation-test only the admin_api lines changed since BASE, then print a Markdown report.
+"""Mutation-test only the admin_api_mcp lines changed since BASE, then print a Markdown report.
 
     uv run --with mutmut==3.8.1 python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main
 
@@ -20,7 +20,7 @@ from mutmut.stats import status_by_exit_code
 
 base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
 diff = subprocess.run(
-    ["git", "diff", "-U0", "--merge-base", base, "--", "admin_api/*.py", ":!admin_api/migrations"],
+    ["git", "diff", "-U0", "--merge-base", base, "--", "admin_api_mcp/*.py", ":!admin_api_mcp/migrations"],
     capture_output=True,
     text=True,
     check=True,
@@ -47,7 +47,7 @@ def report(text):
 
 
 if not changed:
-    report(f"## Mutation testing\n\nNo Python source under admin_api/ changed since {base}.")
+    report(f"## Mutation testing\n\nNo Python source under admin_api_mcp/ changed since {base}.")
     sys.exit(0)
 
 # Re-test earlier survivors: an edited test is not a change mutmut's cache sees.

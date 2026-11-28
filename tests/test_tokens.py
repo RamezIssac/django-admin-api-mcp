@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.test import Client as HttpClient
 from django.utils import timezone
 
-from admin_api.models import ApiToken, hash_secret
+from admin_api_mcp.models import ApiToken, hash_secret
 from tests.testapp.models import Client
 
 
@@ -40,7 +40,7 @@ class TestTokenModel:
 
     def test_mcp_user_instructions_str_is_the_user(self, superuser):
         """MCP user instructions show as their user in the admin."""
-        from admin_api.models import McpUserInstructions
+        from admin_api_mcp.models import McpUserInstructions
 
         assert str(McpUserInstructions(user=superuser, instructions="Answer in Arabic.")) == "root"
 

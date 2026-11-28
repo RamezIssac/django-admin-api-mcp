@@ -2,9 +2,9 @@
 
 import pytest
 
-from admin_api.errors import NotFound
-from admin_api.nested import BadModelPath, ModelPath
-from admin_api.views.nested import parse_nested
+from admin_api_mcp.errors import NotFound
+from admin_api_mcp.nested import BadModelPath, ModelPath
+from admin_api_mcp.views.nested import parse_nested
 
 
 def test_model_path_parse():

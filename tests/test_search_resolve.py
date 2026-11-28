@@ -8,11 +8,11 @@ from django.contrib import admin
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 
-from admin_api import AdminApiSite
-from admin_api.contrib.search.backend import SearchEntityBackend
-from admin_api.contrib.search.indexer import Indexer, set_indexer
-from admin_api.mcp import AdminMcpSite
-from admin_api.mcp.resolve import LiveEntityBackend
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.contrib.search.backend import SearchEntityBackend
+from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.mcp.resolve import LiveEntityBackend
 from tests.search_site import PartyAdmin, api_site, mcp_site, picks
 from tests.testapp.models import Client, Holiday, Party, Sales, Ticket, Vendor, Voucher
 

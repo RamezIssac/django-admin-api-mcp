@@ -8,9 +8,9 @@ from django.core.management import CommandError, call_command
 from django.test import override_settings
 from mcp.client import Client
 
-from admin_api.mcp.server import build_server
-from admin_api.mcp.stdio import StdioRequestFactory
-from admin_api.models import ApiToken
+from admin_api_mcp.mcp.server import build_server
+from admin_api_mcp.mcp.stdio import StdioRequestFactory
+from admin_api_mcp.models import ApiToken
 from tests.testapp.models import Client as Customer
 from tests.testapp.models import Sales
 from tests.urls import mcp_site
@@ -124,7 +124,7 @@ def test_command_serves(superuser, monkeypatch):
     """With valid arguments the command hands the site and a token-backed factory to serve()."""
     _, raw = ApiToken.objects.create_token(superuser, "t")
     seen = {}
-    monkeypatch.setattr("admin_api.mcp.stdio.serve", lambda site, factory: seen.update(site=site, factory=factory))
+    monkeypatch.setattr("admin_api_mcp.mcp.stdio.serve", lambda site, factory: seen.update(site=site, factory=factory))
     monkeypatch.setenv("ADMIN_API_TOKEN", raw)
     call_command("mcp_serve", *SITE)
     assert seen["site"] is mcp_site
@@ -133,13 +133,13 @@ def test_command_serves(superuser, monkeypatch):
 
 
 def test_default_site_discovery(monkeypatch):
-    from admin_api.management.commands.mcp_serve import Command
+    from admin_api_mcp.management.commands.mcp_serve import Command
 
-    monkeypatch.setattr("admin_api.mcp.sites.all_mcp_sites", lambda: [mcp_site])
+    monkeypatch.setattr("admin_api_mcp.mcp.sites.all_mcp_sites", lambda: [mcp_site])
     assert Command().get_site(None) is mcp_site
-    monkeypatch.setattr("admin_api.mcp.sites.all_mcp_sites", lambda: [mcp_site, mcp_site])
+    monkeypatch.setattr("admin_api_mcp.mcp.sites.all_mcp_sites", lambda: [mcp_site, mcp_site])
     with pytest.raises(CommandError, match="Several AdminMcpSites"):
         Command().get_site(None)
-    monkeypatch.setattr("admin_api.mcp.sites.all_mcp_sites", list)
+    monkeypatch.setattr("admin_api_mcp.mcp.sites.all_mcp_sites", list)
     with pytest.raises(CommandError, match="No AdminMcpSite found"):
         Command().get_site(None)

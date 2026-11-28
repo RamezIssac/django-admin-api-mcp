@@ -8,11 +8,11 @@ from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.test import Client as HttpClient
 
-import admin_api
-from admin_api import AdminApiSite, services
-from admin_api.errors import PermissionDeniedError
-from admin_api.models import ApiToken
-from admin_api.scopes import normalize_scopes, scopes_allow
+import admin_api_mcp
+from admin_api_mcp import AdminApiSite, services
+from admin_api_mcp.errors import PermissionDeniedError
+from admin_api_mcp.models import ApiToken
+from admin_api_mcp.scopes import normalize_scopes, scopes_allow
 from tests.testapp.models import Client, Sales, SalesItem, Tag
 
 SALES = "/api/v1/testapp/sales/"
@@ -162,7 +162,7 @@ def test_unscoped_token_is_unrestricted(call, sale):
 # --------------------------------------------------------------------------------------------
 # defense in depth: an admin whose has_*_permission ignores super()
 # --------------------------------------------------------------------------------------------
-class BypassTagAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
+class BypassTagAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         return True
 

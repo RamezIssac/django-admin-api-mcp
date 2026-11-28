@@ -4,7 +4,7 @@
 # ///
 """List the public names of a package added, removed or changed since BASE, as the PR comment.
 
-    uv run scripts/api_surface.py [BASE] [--package admin_api]
+    uv run scripts/api_surface.py [BASE] [--package admin_api_mcp]
 
 Compares the merge base of BASE and HEAD against the working tree; writes api-surface/comment.md.
 Report only: exits 0 whatever changed, non-zero only when the tool fails. See CONTRIBUTING.md.
@@ -29,7 +29,7 @@ VALUE_KINDS = {
 
 parser = argparse.ArgumentParser()
 parser.add_argument("base", nargs="?", default="origin/main")
-parser.add_argument("--package", default="admin_api")
+parser.add_argument("--package", default="admin_api_mcp")
 args = parser.parse_args()
 
 
