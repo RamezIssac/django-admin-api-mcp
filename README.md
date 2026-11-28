@@ -17,7 +17,7 @@ forms, validation, actions and audit log.
   `list_filter`, `search_fields`, fieldsets, inlines, actions and `has_*_permission()`.
 - **Writes go through the admin pipeline.** JSON becomes change-form data and runs through the admin
   form, inline formsets, `save_model()`, `save_related()` and the LogEntry, as a save in the HTML admin does.
-- **Safe for agents.** Validate-only dry runs, an optional confirm token for every write, a delete
+- **Safe for agents.** Validate-only dry runs, an optional confirm token for creates, updates and write views, a delete
   preview, per-token scopes, and one audit record per tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
