@@ -381,6 +381,87 @@ def test_delete_and_read_tools_are_not_gated(call, gated, ahmed):
     assert not err and out["deleted"] is True
 
 
+def action_args(*sales, **extra):
+    return {"model": "testapp.sales", "action": "mark_posted", "ids": [s.pk for s in sales], **extra}
+
+
+def test_action_preview_token_unlocks_the_run_once(call, gated, ahmed):
+    """A gated action previews with a confirm_token; confirm=true runs only with it, and only once."""
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    preview, err = call(gated, "run_action", action_args(sale))
+    assert not err and preview["confirm_required"] and preview["objects"] == [{"id": sale.pk, "label": "S-1"}]
+    assert preview["note"] == "Nothing ran. To run it, call again with confirm=true and this confirm_token."
+    out, err = call(gated, "run_action", action_args(sale, confirm=True))
+    assert err and out["error"] == "dry_run_required"
+    assert Sales.objects.get(pk=sale.pk).status == "draft"
+    token = preview["confirm_token"]
+    out, err = call(gated, "run_action", action_args(sale, confirm=True, confirm_token=token))
+    assert not err and out["count"] == 1 and Sales.objects.get(pk=sale.pk).status == "posted"
+    out, err = call(gated, "run_action", action_args(sale, confirm=True, confirm_token=token))
+    assert err and out["error"] == "invalid_confirm_token" and "already used" in out["detail"]
+
+
+def test_action_token_is_bound_to_the_action_and_the_ids(call, gated, ahmed):
+    one, two = (Sales.objects.create(slug=f"S-{i}", client=ahmed) for i in (1, 2))
+    token = call(gated, "run_action", action_args(one))[0]["confirm_token"]
+    for args in (action_args(one, two), {**action_args(one), "action": "export_csv"}):
+        out, err = call(gated, "run_action", {**args, "confirm": True, "confirm_token": token})
+        assert err and out["error"] == "invalid_confirm_token", args
+    assert not Sales.objects.filter(status="posted").exists()
+    out, err = call(gated, "run_action", action_args(one, confirm=True, confirm_token=token))
+    assert not err, out
+
+
+def test_action_token_is_bound_to_the_selection(call, gated, ahmed):
+    """With all=true the token pins the records the filters select: a record joining them voids it."""
+    Sales.objects.create(slug="S-1", client=ahmed)
+    args = {"model": "testapp.sales", "action": "mark_posted", "all": True, "filters": {"status__exact": "draft"}}
+    token = call(gated, "run_action", args)[0]["confirm_token"]
+    Sales.objects.create(slug="S-2", client=ahmed)
+    out, err = call(gated, "run_action", {**args, "confirm": True, "confirm_token": token})
+    assert err and out["error"] == "invalid_confirm_token" and "changed" in out["detail"]
+    assert not Sales.objects.filter(status="posted").exists()
+
+
+def test_gated_delete_selected_needs_the_token(call, gated, ahmed):
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [sale.pk]}
+    preview, _ = call(gated, "run_action", args)
+    assert preview["preview"]["can_delete"] and preview["confirm_token"]
+    out, err = call(gated, "run_action", {**args, "confirm": True})
+    assert err and out["error"] == "dry_run_required" and Sales.objects.exists()
+    out, err = call(gated, "run_action", {**args, "confirm": True, "confirm_token": preview["confirm_token"]})
+    assert not err and not Sales.objects.exists()
+
+
+def test_a_failed_action_leaves_the_token_unspent(call, gated, ahmed):
+    from admin_api.models import McpConfirmation
+
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    args = {"model": "testapp.sales", "action": "boom", "ids": [sale.pk]}
+    token = call(gated, "run_action", args)[0]["confirm_token"]
+    out, err = call(gated, "run_action", {**args, "confirm": True, "confirm_token": token})
+    assert err and out["error"] == "permission_denied"
+    assert McpConfirmation.objects.get().used_at is None
+
+
+def test_action_permission_is_checked_before_the_confirm_token(call, gated, ahmed, sales_viewer):
+    """An action the user may not run answers 404, not the 409 that invites a preview."""
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    for extra in ({}, {"confirm": True}, {"confirm": True, "confirm_token": "bogus"}):
+        out, err = call(gated, "run_action", action_args(sale, **extra), user=sales_viewer)
+        assert err and out["status"] == 404, (extra, out)
+
+
+def test_ungated_action_preview_issues_no_token(call, ahmed):
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    site = AdminMcpSite(api_site)
+    preview, _ = call(site, "run_action", action_args(sale))
+    assert "confirm_token" not in preview and preview["note"] == "Nothing ran. Call again with confirm=true to run it."
+    _out, err = call(site, "run_action", action_args(sale, confirm=True))
+    assert not err and Sales.objects.get(pk=sale.pk).status == "posted"
+
+
 def test_default_site_needs_no_token_and_issues_none(call, ahmed):
     site = AdminMcpSite(api_site)
     dry, _ = call(site, "create_object", create_args(ahmed, dry_run=True))

@@ -29,6 +29,7 @@ from .encoders import encode_value
 from .errors import InvalidArguments, NotFound, PermissionDeniedError
 from .nested import BadParents, ModelPath, Target
 from .resolver import resolve
+from .sensitive import REDACTED, Redactor
 
 
 # --------------------------------------------------------------------------------------------
@@ -196,8 +197,12 @@ def changelist(api_site, model_admin, request) -> dict:
     cl = build_changelist(model_admin, request, columns, per_page=per_page)
 
     pk_name = model_admin.model._meta.pk.attname
+    redactor = Redactor(model_admin, request)
+    redacted = [redactor(c.key) for c in columns]
     rows = [
-        [encode_value(getattr(obj, pk_name))] + [c.value(obj, model_admin) for c in columns] for obj in cl.result_list
+        [encode_value(getattr(obj, pk_name))]
+        + [REDACTED if hide else c.value(obj, model_admin) for c, hide in zip(columns, redacted)]
+        for obj in cl.result_list
     ]
     keys = ["pk"] + [c.key for c in columns]
 
@@ -490,10 +495,9 @@ def run_view(model_admin, request, name: str, *, object_id=None, data=None, obj=
     return _run(model_admin, request, name, object_id=object_id, data=data, obj=obj)
 
 
-def run_action(model_admin, request, name: str, payload: dict, *, delete_preview=False) -> dict:
-    """Run an admin action on ``{"pks": [...]}`` or ``{"all": true}``; with ``all``, the
-    changelist filters in ``request.GET`` narrow the queryset. ``delete_preview``:
-    ``delete_selected`` without an ``api_`` twin lists what deleting the selection would remove and deletes nothing."""
+def run_action(model_admin, request, name: str, payload: dict) -> dict:
+    """Preview an admin action on ``{"pks": [...]}`` or ``{"all": true}``, or run it with ``"confirm": true``;
+    with ``all``, the changelist filters in ``request.GET`` narrow the queryset."""
     from .actions import run_action as _run
 
-    return _run(model_admin, request, name, payload, delete_preview=delete_preview)
+    return _run(model_admin, request, name, payload)

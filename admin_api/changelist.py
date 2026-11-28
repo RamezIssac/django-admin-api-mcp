@@ -17,6 +17,7 @@ from .decorators import is_api_display
 from .encoders import encode_field_value, encode_value, field_type
 from .errors import ApiError
 from .resolver import api_value, resolve
+from .sensitive import Redactor
 
 # Query parameters owned by the API. Removed from request.GET before ChangeList sees it,
 # because ChangeList treats every unknown key as a field lookup. Admin's own params
@@ -123,7 +124,7 @@ def lookup_fields(model_admin, request) -> set[str]:
 
 class ApiChangeList(ChangeList):
     """ChangeList that can skip fetching results (used by the schema endpoint) and refuses free-form
-    filter lookups on fields the API does not show."""
+    filter lookups on fields the API does not show or redacts."""
 
     def __init__(self, *args, schema_only=False, **kwargs):
         self._schema_only = schema_only
@@ -132,7 +133,10 @@ class ApiChangeList(ChangeList):
     def get_filters(self, request):
         filters = super().get_filters(request)  # runs the admin's own lookup_allowed
         allowed = None
+        redactor = Redactor(self.model_admin, request)
         for key in filters[2]:  # the lookups no list filter consumed
+            if any(redactor(part) for part in key.split(LOOKUP_SEP)):  # a redacted value is not a filter either
+                raise DisallowedModelAdminLookup(f"Filtering by {key} not allowed")
             field = _model_field(self.model, key.split(LOOKUP_SEP)[0])
             if field is None:
                 continue

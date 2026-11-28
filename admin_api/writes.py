@@ -37,6 +37,7 @@ from django.utils.dateparse import parse_datetime
 from .detail import inline_prefixes, inline_queryset
 from .encoders import encode_value
 from .errors import ApiError
+from .sensitive import REDACTED, Redactor
 from .sites import AdminApiSite
 
 IGNORED_KEYS = frozenset({"pk", "str"})
@@ -243,6 +244,15 @@ def _check_keys(payload: dict, allowed: set, errors: dict, where: str = ""):
             errors.setdefault(f"{where}{key}", []).append("Unknown or read-only field.")
 
 
+def _refuse_redacted(values: dict, base_fields, redactor, errors: dict):
+    """A sensitive field sent back with the :data:`~admin_api.sensitive.REDACTED` placeholder is an error."""
+    for key in base_fields:
+        if values.get(key) == REDACTED and redactor(key):
+            errors.setdefault(key, []).append(
+                "This is the redacted placeholder: send a new value or leave the field out."
+            )
+
+
 # --------------------------------------------------------------------------------------------
 # payload → POST data
 # --------------------------------------------------------------------------------------------
@@ -265,6 +275,7 @@ def build_post_data(model_admin, request, obj, payload: dict, *, change: bool, p
     form_class = model_admin.get_form(request, obj, change=change)
     base_fields = form_class.base_fields
     _check_keys(payload, set(base_fields) | IGNORED_KEYS | {INLINES_KEY}, errors)
+    _refuse_redacted(payload, base_fields, Redactor(model_admin, request), errors)
 
     initial = form_initial(form_class, obj if (change and partial) else None)
     _fill_form(
@@ -305,6 +316,7 @@ def _build_inline(data, files, prefix, FormSet, inline, request, obj, change, ro
         allowed.discard(fk.name)
 
     row_errors: list = []
+    redactor = Redactor(inline, request)
     existing = list(inline_queryset(FormSet, inline, request, obj).order_by("pk")) if change else []
     by_pk = {str(o.pk): o for o in existing}
     updates, new_rows = {}, []
@@ -316,6 +328,7 @@ def _build_inline(data, files, prefix, FormSet, inline, request, obj, change, ro
     for index, row in enumerate(rows):
         errs: dict = {}
         _check_keys(row, allowed, errs)
+        _refuse_redacted(row, base_fields, redactor, errs)
         if "pk" in row and row["pk"] is not None:
             if str(row["pk"]) not in by_pk:
                 errs.setdefault("pk", []).append("No such row in this inline.")

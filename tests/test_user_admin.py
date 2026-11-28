@@ -1,4 +1,5 @@
-"""The stock ``django.contrib.auth`` UserAdmin: the API shows the password the way the admin does."""
+"""The stock ``django.contrib.auth`` UserAdmin: the password is redacted, or with ``password`` excluded from the
+sensitive fields, shown the way the admin shows it."""
 
 import json
 
@@ -10,6 +11,7 @@ from django.contrib.auth.models import Permission
 from django.test import Client as HttpClient
 
 from admin_api.models import ApiToken
+from admin_api.sensitive import REDACTED
 from tests.testapp.admin import site
 from tests.urls import mcp_site
 
@@ -22,6 +24,12 @@ def user_admin(db):
     site.register(User, UserAdmin)
     yield
     site.unregister(User)
+
+
+@pytest.fixture
+def summary(monkeypatch):
+    """The UserAdmin shows the password: ``password`` is excluded from its sensitive fields."""
+    monkeypatch.setattr(UserAdmin, "api_sensitive_exclude", ("password",), raising=False)
 
 
 @pytest.fixture
@@ -68,44 +76,60 @@ def mcp_call(rf, reader, name, args):
     return result.data
 
 
-def test_rest_detail_masks_the_hash(user_admin, reader, superuser):
-    """REST detail returns the admin's masked summary, never the stored hash."""
+def test_rest_detail_redacts_the_password(user_admin, reader, superuser):
+    """REST detail returns the redacted placeholder, never the stored hash."""
     body = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/")
-    assert body["password"] == masked(superuser.password)
+    assert body["password"] == REDACTED
     assert body["username"] == "root"
     assert_no_hash(body, superuser.password)
 
 
-def test_mcp_get_object_masks_the_hash(user_admin, reader, superuser, rf):
-    """MCP ``get_object`` returns the admin's masked summary, never the stored hash."""
+def test_rest_detail_masks_the_hash_when_shown(user_admin, summary, reader, superuser):
+    """With ``password`` excluded, REST detail returns the admin's masked summary, never the stored hash."""
+    body = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/")
+    assert body["password"] == masked(superuser.password)
+    assert_no_hash(body, superuser.password)
+
+
+def test_mcp_get_object_redacts_the_password(user_admin, reader, superuser, rf):
+    """MCP ``get_object`` returns the redacted placeholder; shown, the admin's masked summary."""
+    data = mcp_call(rf, reader, "get_object", {"model": "auth.user", "pk": superuser.pk})
+    assert data["password"] == REDACTED
+    assert_no_hash(data, superuser.password)
+
+
+def test_mcp_get_object_masks_the_hash_when_shown(user_admin, summary, reader, superuser, rf):
     data = mcp_call(rf, reader, "get_object", {"model": "auth.user", "pk": superuser.pk})
     assert data["password"] == masked(superuser.password)
     assert_no_hash(data, superuser.password)
 
 
-def test_changelist_column_masks_the_hash(user_admin, reader, superuser, monkeypatch):
-    """A changelist column on the hash field shows the masked summary."""
+def test_changelist_column_redacts_the_password(user_admin, reader, superuser, monkeypatch):
+    """A changelist column on the hash field is redacted; shown, it carries the masked summary."""
     monkeypatch.setattr(UserAdmin, "list_display", ("username", "password"))
-    body = rest_get(reader, f"/api/v1/auth/user/?username={superuser.username}")
+    url = f"/api/v1/auth/user/?username={superuser.username}"
+    assert [row["password"] for row in rest_get(reader, url)["results"]] == [REDACTED]
+    monkeypatch.setattr(UserAdmin, "api_sensitive_exclude", ("password",), raising=False)
+    body = rest_get(reader, url)
     assert [row["password"] for row in body["results"]] == [masked(superuser.password)]
     assert_no_hash(body, superuser.password)
 
 
-def test_unusable_password_shows_none(user_admin, reader):
-    """An unusable hash (``!`` prefix) is returned as ``null``."""
+def test_unusable_password_shows_none(user_admin, summary, reader):
+    """Shown, an unusable hash (``!`` prefix) is returned as ``null``."""
     nobody = User.objects.create_user("nobody")
     assert not nobody.has_usable_password()
     body = rest_get(reader, f"/api/v1/auth/user/{nobody.pk}/")
     assert body["password"] is None
 
 
-def test_write_response_and_history_mask_the_hash(user_admin, reader, superuser, rf):
-    """An MCP update's response and the user's history (REST and MCP) never carry the stored hash."""
+def test_write_response_and_history_carry_no_hash(user_admin, reader, superuser, rf):
+    """An MCP update's response redacts the password, and the user's history (REST and MCP) never carries the hash."""
     writer = (superuser, *ApiToken.objects.create_token(superuser, "w"))
     args = {"model": "auth.user", "id": superuser.pk, "data": {"first_name": "Ro"}}
     saved = mcp_call(rf, writer, "update_object", args)
     assert saved["object"]["first_name"] == "Ro"
-    assert saved["object"]["password"] == masked(superuser.password)
+    assert saved["object"]["password"] == REDACTED
     assert_no_hash(saved, superuser.password)
 
     rest = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/history/")

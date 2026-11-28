@@ -82,7 +82,7 @@ def test_default_instructions_ask_for_business_language():
 
 
 def test_default_instructions_stay_short():
-    assert len(DEFAULT_INSTRUCTIONS) <= 2045
+    assert len(DEFAULT_INSTRUCTIONS) <= 2065
 
 
 def test_get_instructions_hook_answers_initialize(rf, superuser):

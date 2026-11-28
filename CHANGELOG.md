@@ -4,10 +4,29 @@
 
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
   detail, MCP `get_object`, write responses and changelist columns returned the full stored hash
-  of the user model's `password`, also to a view-only user. They now return the masked summary the
-  admin shows (`{"algorithm", "iterations", "salt", "hash"}` with salt and hash cut to their first
-  characters), or `null` for an unusable password. Upgrade if the stock `UserAdmin` (or any admin
-  of the user model) is registered on a site the API wraps.
+  of the user model's `password`, also to a view-only user. They now return `"[redacted]"` (the
+  sensitive-field list below); with `password` excluded from it, the masked summary the admin shows
+  (`{"algorithm", "iterations", "salt", "hash"}` with salt and hash cut to their first characters),
+  or `null` for an unusable password. Upgrade if the stock `UserAdmin` (or any admin of the user
+  model) is registered on a site the API wraps.
+- **Sensitive fields are redacted** in REST and MCP output: detail, list (both shapes), inline
+  rows, `totals` and write results return `"[redacted]"` and keep the key. Default list
+  (`admin_api.sensitive.DEFAULT_SENSITIVE_FIELDS`): `password`, `passwd`, `secret`, `token`,
+  `api_key`, `apikey`, `private_key`, `access_key`, `credential`, `credentials`, matched against
+  whole `_`-separated parts of the name. `settings.ADMIN_API_SENSITIVE_FIELDS` replaces the list;
+  an admin or inline adds exact keys with `api_sensitive_fields` and shows keys with
+  `api_sensitive_exclude` (or `get_api_sensitive_fields(request)` / `get_api_sensitive_exclude(request)`).
+  A free-form filter through a sensitive field answers `400 bad_lookup`, and a write that sends
+  `"[redacted]"` as a sensitive field's value answers `400 validation_failed`.
+- **Breaking: admin actions preview first.** REST `POST .../actions/<name>/` and MCP `run_action`
+  run nothing without `"confirm": true` / `confirm=true` and return a preview: `action`,
+  `description`, `count`, the first 20 `objects` (`more` counts the rest), `confirm_required`, and
+  for `delete_selected` without an API twin the admin's delete confirmation data as `preview`.
+  With `require_dry_run`, the MCP preview carries a `confirm_token` and the run needs it: single
+  use, bound to the user, API token, action, `ids` or `all` + `filters`, and the records the
+  selection holds (a record joining or leaving it voids the token). A failed run leaves the token
+  unspent. REST has no dry-run requirement and issues no token. `run_action` takes
+  `confirm_token`; `services.run_action` lost `delete_preview` and reads `confirm` from the payload.
 - The README quick start builds `api_site` before `admin.site.urls` and has its imports: the token
   admin registered after the admin URLs made `GET /admin/` answer 500 (`NoReverseMatch` for
   `app_list`).
@@ -36,7 +55,8 @@
   Line 6 now asks to list each ambiguous candidate's label and the kind of record, and to pass
   resolved IDs as describe_model's filter for that kind of record (e.g. `client`), not as `search`
   text.
-- The default MCP instructions are 2,035 characters (were 2,540 after the lines above), same rules.
+- The default MCP instructions are 2,062 characters (were 2,540 after the lines above), same rules;
+  line 4 says `delete_object` and `run_action` preview unless `confirm=true`.
   An `ambiguous` resolve now says to ask which one before running anything, not to run once per
   candidate.
 - MCP `list_objects` with a `search` that finds nothing adds `searched_fields` (the admin's search

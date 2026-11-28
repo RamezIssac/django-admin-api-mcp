@@ -294,6 +294,25 @@ FKs are encoded as `{"pk": …, "str": …}`. `str` needs the related row, so:
 the same marking rule as list callables. Inlines are included as nested lists, each read
 through the inline's `get_queryset` and permission checks.
 
+### 5.6 Sensitive fields (0.1.0a4)
+
+`admin_api/sensitive.py`. `Redactor(model_admin, request)` decides per output key: the patterns of
+`settings.ADMIN_API_SENSITIVE_FIELDS` (default `DEFAULT_SENSITIVE_FIELDS`: `password`, `passwd`,
+`secret`, `token`, `api_key`, `apikey`, `private_key`, `access_key`, `credential`, `credentials`)
+match whole `_`-separated parts of the key, case-insensitively; the admin's `api_sensitive_fields`
+adds exact keys and `api_sensitive_exclude` removes them (`get_api_sensitive_*(request)` win).
+Inlines use their own lists. A sensitive value becomes `REDACTED` (`"[redacted]"`), the key stays.
+
+- Applied in `detail.serialize_object` (detail, write results), `serialize_inlines`,
+  `serialize_totals` and `services.changelist` (both shapes; a redacted column's value is never
+  computed). History carries field names, not values, and needs no redaction.
+- `ApiChangeList.get_filters` refuses a free-form lookup with a sensitive part
+  (`?api_key__startswith=a`, `?client__api_key=…`).
+- `writes.build_post_data` refuses `REDACTED` sent as the value of a sensitive field (main form and
+  inline rows) with a field error.
+- The user model's `password` matches the default list. With it excluded, it shows the admin's
+  masked summary (`encoders.encode_field_value`).
+
 ---
 
 ## 6. Write side
@@ -429,6 +448,13 @@ PATCH /api/v1/store/sales/7/
 
 `POST /api/v1/<app>/<model>/actions/<name>/` with body `{"pks": [1, 2, 3]}` or `{"all": true}`.
 `all` honours the changelist filters passed as query params, e.g. `…/actions/post/?status__exact=draft`.
+The call returns a preview and runs nothing; `"confirm": true` in the body runs the action (0.1.0a4).
+
+- `actions.select` resolves the action, checks its permissions and builds the selection (404, 403
+  and `nothing_selected` come from here). `actions.preview` returns `{"action", "description",
+  "count", "objects": [first 20 as {"pk", "str"}], "more"?, "confirm_required": true}`, plus the
+  admin's delete confirmation data as `preview` for `delete_selected` without an API twin.
+  `actions.execute` runs it.
 
 - The action set comes from `get_api_actions(request)` → `api_actions` → `get_actions(request)`.
   Permissions come through `allowed_permissions`, exactly as in the admin. An unknown or
@@ -677,7 +703,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
 | `create_object` | `model`, `data`, `dry_run` | `services.create` |
 | `update_object` | `model`, `id`, `data`, `dry_run` | `services.update(partial=True)` |
 | `delete_object` | `model`, `id`, `confirm` | preview unless `confirm` |
-| `run_action` | `model`, `action`, `ids[]` or `all` + `filters{}`, `confirm` | `services.run_action` (no dry run; `delete_selected` without `confirm` returns `deletion.deletion_summary` of the selection) |
+| `run_action` | `model`, `action`, `ids[]` or `all` + `filters{}`, `confirm`, `confirm_token` | `actions.select` + `actions.preview` without `confirm` (with `require_dry_run`, plus a `confirm_token`), `actions.execute` with it |
 | `run_view` | `model`, `view`, `id?`, `params{}`, `dry_run` | `services.run_view` (§16) |
 | *view tools* | `id?`, the view's params, `dry_run?` | views with `mcp_tool=` (§16) |
 
@@ -768,10 +794,10 @@ admin's queryset after the save, inside the transaction, so values written by si
 
 **`require_dry_run`.** `AdminMcpSite(api_site, require_dry_run=True)` (default `False`); an admin
 overrides it with `mcp_require_dry_run = True | False`. The gate covers `create_object`,
-`update_object`, and `run_view` / promoted view tools of views with `writes=True`. A valid dry
-run returns `confirm_token`; the real write must pass it, or fails with 409 `dry_run_required`
-(no token) or 409 `invalid_confirm_token` (expired, forged, already used, for other arguments,
-or the object changed).
+`update_object`, `run_action` and `run_view` / promoted view tools of views with `writes=True`. A
+valid dry run (for `run_action`: its preview) returns `confirm_token`; the real write must pass
+it, or fails with 409 `dry_run_required` (no token) or 409 `invalid_confirm_token` (expired,
+forged, already used, for other arguments, or the object changed).
 
 - The token is a `TimestampSigner` signature (salt `admin_api.mcp.confirm.<site name>`) over a
   random `jti`, stored in `McpConfirmation` (0.1.0a3) with a SHA-256 fingerprint of the user pk,
@@ -788,8 +814,11 @@ or the object changed).
 - 404 and 403 come before the 409: the handlers load the object and run the write's permission
   and scope checks (`services.check_add_permission` / `check_change_permission`,
   `custom_views.check_view_permission`) before `confirm.verify`.
-- An invalid dry run returns no token. `delete_object` and `run_action`'s `delete_selected` (both
-  have `confirm`), other actions (no dry run) and read tools are not gated.
+- An action's token is bound to the action, the sorted `ids` (or `all`), the `filters` and, as
+  state, the sorted pks the selection holds when the preview ran and when the run starts: a
+  record that joins or leaves the selection voids it. Selected rows are not locked.
+- An invalid dry run returns no token. `delete_object` (it has `confirm`) and read tools are not
+  gated.
 
 **Audit log.** `AdminMcpSite.call_tool` logs one INFO record per call to `admin_api.mcp.audit`
 (`extra={"mcp_audit": {...}}`): tool, user pk, token prefix, `REMOTE_ADDR`, model, pk, view,

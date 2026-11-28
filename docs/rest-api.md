@@ -11,12 +11,12 @@
 | `GET /api/v1/<app>/<model>/` | changelist: admin filters (`?status__exact=`), search `?q=`, ordering `?o=`, page `?p=`, `_per_page`, `_shape=columnar`; free-form lookups only on fields the API shows (`api_lookup_fields` to widen or narrow) |
 | `GET /api/v1/<app>/<model>/schema/` | columns, filters with their params, search, ordering, pagination, actions, `input_schema` (JSON Schema for create/update) |
 | `POST /api/v1/<app>/<model>/` | create, through the admin form + inline formsets |
-| `GET /api/v1/<app>/<model>/<pk>/` | detail: fieldsets (or `api_detail_fields`) + inlines |
+| `GET /api/v1/<app>/<model>/<pk>/` | detail: fieldsets (or `api_detail_fields`) + inlines; [sensitive fields](#sensitive-fields) redacted here and in lists |
 | `PATCH`/`PUT /api/v1/<app>/<model>/<pk>/` | update; `{"inlines": {"items": [{"pk": 1, "quantity": 2}, {"pk": 2, "_delete": true}, {...new}]}}` |
 | `DELETE /api/v1/<app>/<model>/<pk>/` | `delete_model` + LogEntry; 409 when protected |
 | `GET /api/v1/<app>/<model>/<pk>/delete-preview/` | the admin's delete confirmation data as JSON |
 | `GET /api/v1/<app>/<model>/<pk>/history/` | the admin history (LogEntry), newest first; `?limit=` (default 20, max 100) |
-| `POST /api/v1/<app>/<model>/actions/<name>/` | run an admin action on `{"pks": [...]}` or `{"all": true}` (+ filters); `api_<name>` twin for actions that return files/pages |
+| `POST /api/v1/<app>/<model>/actions/<name>/` | preview an admin action on `{"pks": [...]}` or `{"all": true}` (+ filters); `"confirm": true` runs it ([actions](#actions)); `api_<name>` twin for actions that return files/pages |
 | `GET`/`POST /api/v1/<app>/<model>/views/<name>/` | run a custom view ([custom views](custom-views.md)) |
 | `GET`/`POST /api/v1/<app>/<model>/<pk>/views/<name>/` | run a custom view on one object |
 
@@ -30,6 +30,53 @@ passed to `process_changeform(request, obj, change)` when the admin defines it (
 django-erp-framework uses for its `whole_changeform_validation`, `pre_save` and `post_save`), or to a
 default that mirrors `ModelAdmin._changeform_view`. LogEntry, reversion (`VersionAdmin`) and
 `message_user` work as in the HTML admin. Design: [DESIGN.md §6](DESIGN.md#6-write-side).
+
+## Actions
+
+`POST .../actions/<name>/` without `"confirm": true` runs nothing and returns a preview:
+
+```json
+{"action": "mark_posted", "description": "Mark as posted", "count": 2,
+ "objects": [{"pk": 1, "str": "S-1"}, {"pk": 2, "str": "S-2"}], "confirm_required": true}
+```
+
+`objects` names the first 20 records; `more` counts the rest. `delete_selected` without an API twin adds the
+admin's delete confirmation data as `preview` (`to_delete`, `model_count`, `perms_needed`, `protected`,
+`can_delete`). The same body with `"confirm": true` runs the action and returns
+`{"action", "count", "messages", "result"}`. REST issues no `confirm_token`: the token gate is MCP's
+`require_dry_run` ([MCP guide](mcp.md#safer-writes)).
+
+## Sensitive fields
+
+Detail, list (both shapes), inline rows, `totals` and write results return `"[redacted]"`
+(`admin_api.sensitive.REDACTED`) as the value of a sensitive field and keep the key. MCP returns the same.
+A field is sensitive when a whole `_`-separated part of its name, or a run of parts, is in the list,
+case-insensitively (`token` covers `access_token` and `client__token`, not `tokens`). The default list is
+`password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `private_key`, `access_key`, `credential`,
+`credentials`.
+
+```python
+# settings.py: replaces the default list
+ADMIN_API_SENSITIVE_FIELDS = ["password", "secret", "token", "api_key", "iban"]
+
+# admin.py, on a ModelAdmin or an inline: exact output keys
+class ClientAdmin(admin.ModelAdmin):
+    api_sensitive_fields = ["tax_number"]   # redacted too
+    api_sensitive_exclude = ["token_count"]  # shown
+```
+
+`get_api_sensitive_fields(request)` and `get_api_sensitive_exclude(request)` win over the attributes. The
+user model's `password` is redacted by the default list; excluded, it shows the admin's masked summary
+(`{"algorithm", "iterations", "salt", "hash"}` cut short, `null` when unusable).
+
+- A free-form filter through a sensitive field (`?api_key__startswith=a`, `?client__token=…`) answers
+  `400 bad_lookup`.
+- A write that sends `"[redacted]"` as the value of a sensitive field answers `400 validation_failed` on that
+  field.
+- History (`history/`, MCP `get_history`) carries field names, not values.
+
+Note: keep sensitive fields out of `search_fields` and `list_filter` and not only out of the output, because a
+search or a filter choice answers questions about the value.
 
 ## File uploads
 

@@ -8,6 +8,7 @@ from django.core.exceptions import FieldDoesNotExist
 from .decorators import is_api_display
 from .encoders import encode_field_value, encode_value
 from .resolver import resolve
+from .sensitive import Redactor
 
 
 def _model_field(model, name):
@@ -104,8 +105,10 @@ def serialize_inlines(model_admin, request, obj) -> dict:
             qs = qs.prefetch_related(*many)
         if not qs.query.order_by and not qs.ordered:
             qs = qs.order_by("pk")
+        redactor = Redactor(inline, request)
         out[prefix] = [
-            {"pk": encode_value(row.pk), **serialize_values(inline, row, names, explicit=False)} for row in qs
+            {"pk": encode_value(row.pk), **redactor.redact(serialize_values(inline, row, names, explicit=False))}
+            for row in qs
         ]
     return out
 
@@ -114,13 +117,15 @@ def serialize_totals(model_admin, request, obj) -> dict:
     """The header totals named by ``api_totals`` (field names, admin methods or model attributes)."""
     getter = getattr(model_admin, "get_api_totals", None)
     names = getter(request, obj) if getter else getattr(model_admin, "api_totals", None)
-    return serialize_values(model_admin, obj, names, explicit=True) if names else {}
+    if not names:
+        return {}
+    return Redactor(model_admin, request).redact(serialize_values(model_admin, obj, names, explicit=True))
 
 
 def serialize_object(model_admin, request, obj) -> dict:
     names, explicit = detail_fields(model_admin, request, obj)
     payload = {"pk": encode_value(obj.pk), "str": str(obj)}
-    payload.update(serialize_values(model_admin, obj, names, explicit))
+    payload.update(Redactor(model_admin, request).redact(serialize_values(model_admin, obj, names, explicit)))
     inlines = serialize_inlines(model_admin, request, obj)
     if inlines:
         payload["inlines"] = inlines
