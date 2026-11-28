@@ -14,7 +14,7 @@ from django.db.models.constants import LOOKUP_SEP
 from django.http import QueryDict
 
 from .decorators import is_api_display
-from .encoders import encode_value, field_type
+from .encoders import encode_field_value, encode_value, field_type
 from .errors import ApiError
 from .resolver import api_value, resolve
 
@@ -47,8 +47,8 @@ class Column:
     def value(self, obj, model_admin):
         if self.kind == "str":
             return str(obj)
-        _f, _attr, value = lookup_field(self.name, obj, model_admin)
-        return encode_value(value)
+        field, _attr, value = lookup_field(self.name, obj, model_admin)
+        return encode_field_value(field, value)
 
 
 def _list_display_is_explicit(model_admin) -> bool:
