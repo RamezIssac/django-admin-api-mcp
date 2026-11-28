@@ -170,6 +170,13 @@
 - `server.json` for the MCP Registry and the `mcp-name` line in the README. The release workflow
   checks that its versions equal the tag.
 - The nox matrix runs Python 3.11 (Django 5.2, latest MCP SDK), matching the 3.11 classifier.
+- **Docs:** `docs/confirmation.md` (dry runs, the confirm token and what voids it, delete and action
+  previews, REST vs MCP, the settings) and `docs/architecture.md` (the layers from `ModelAdmin` through
+  `admin_api.services` to the REST views and MCP tools, what each tool calls, where permissions and
+  validation run), both linked from the README; the dry-run and safer-writes text of `docs/mcp.md` moved
+  to the first. The README comparison puts django-admin-fastmcp second, adds a lines-of-code row
+  (cloc, latest PyPI wheels) and states that the code is written by coding agents and the design
+  decisions by the author.
 
 ## 0.1.0a3 (2026-11-19)
 
