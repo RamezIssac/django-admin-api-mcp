@@ -44,7 +44,7 @@ default that mirrors `ModelAdmin._changeform_view`. LogEntry, reversion (`Versio
 admin's delete confirmation data as `preview` (`to_delete`, `model_count`, `perms_needed`, `protected`,
 `can_delete`). The same body with `"confirm": true` runs the action and returns
 `{"action", "count", "messages", "result"}`. REST issues no `confirm_token`: the token gate is MCP's
-`require_dry_run` ([MCP guide](mcp.md#safer-writes)).
+`require_dry_run` ([how confirmation works](confirmation.md)).
 
 ## Sensitive fields
 

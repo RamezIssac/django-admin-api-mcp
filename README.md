@@ -21,7 +21,8 @@ forms, validation, actions and audit log.
   preview, per-token scopes, and one audit record per tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
-Status: **alpha** (`0.1.0a4`). Import name: `admin_api`.
+Status: **alpha** (`0.1.0a4`). Import name: `admin_api`. Written by coding agents; the design decisions are
+the author's ([design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md), [decision index](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)).
 
 ## Quick start
 
@@ -85,6 +86,8 @@ Note: install `django-admin-api-mcp` and not `django-admin-api`, because the old
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
 and takes file uploads as base64:
 [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md).
+Each MCP tool calls the same service function as its REST endpoint, with the same permission checks and
+admin validation: [how the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md).
 
 ## Security model
 
@@ -97,10 +100,8 @@ and takes file uploads as base64:
   checked. OAuth sign-in can be added in front with django-oauth-toolkit
   ([guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)).
   `ADMIN_API_MCP_ENABLED = False` turns MCP off.
-- **Writes.** A dry run validates and saves nothing. `AdminMcpSite(api_site, require_dry_run=True)` refuses a
-  real write without the single-use `confirm_token` of a dry run of the same write. `delete_object` and
-  `run_action` preview unless `confirm=true`; with `require_dry_run`, an action runs only with the
-  `confirm_token` of its preview, bound to the same selection.
+- **Writes.** Dry runs, previews and the single-use `confirm_token` of `require_dry_run`:
+  [how confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md).
 - **Audit.** Writes record the admin's standard LogEntry, marked "Via MCP.". Every tool call logs one INFO record
   to `admin_api.mcp.audit`, without the submitted data.
 - **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
@@ -113,29 +114,42 @@ Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/mai
 ## Choosing a library
 
 Four packages put the Django admin behind MCP, each with different trade-offs. The table is from each
-project's README as of 2026-11-28; "No" means the README does not describe it.
+project's README as of 2026-11-28, except the lines of code; "No" means the README does not describe it.
 
-| | django-admin-api-mcp | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) |
+| | django-admin-api-mcp | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) |
 |---|---|---|---|---|
-| Opt-in | Every admin on the site; `mcp_enabled = False` hides one | Mixin plus `mcp_expose = True` per admin | Every admin; allowlist and denylist settings | Every admin |
-| MCP tools | 11 generic | 12 per model, plus `find_models` | 11 generic | 18 generic |
+| Opt-in | Every admin on the site; `mcp_enabled = False` hides one | Every admin; allowlist and denylist settings | Mixin plus `mcp_expose = True` per admin | Every admin |
+| MCP tools | 11 generic | 11 generic | 12 per model, plus `find_models` | 18 generic |
 | REST API from the same admins | Yes | No | No | Yes, with django-admin-rest-api |
-| Auth | Bearer tokens with per-token scopes; OAuth documented with django-oauth-toolkit | Tokens with their own permissions and groups | OAuth built in (login and consent in the admin) | Django session |
+| Auth | Bearer tokens with per-token scopes; OAuth documented with django-oauth-toolkit | OAuth built in (login and consent in the admin) | Tokens with their own permissions and groups | Django session |
 | Dry run of create and update | Yes, optional confirm token | No | No | No |
-| Delete preview | Yes | No | Yes | Yes |
-| Name lookup | `resolve_entities`, across models | Autocomplete per model | Autocomplete | Autocomplete |
-| Custom views as tools | `@admin_api.view` | No | `@mcp_tool` | Panels |
+| Delete preview | Yes | Yes | No | Yes |
+| Name lookup | `resolve_entities`, across models | Autocomplete | Autocomplete per model | Autocomplete |
+| Custom views as tools | `@admin_api.view` | `@mcp_tool` | No | Panels |
 | Nested admins (django-subadmin) | Yes | No | No | No |
 | Change history tool | Yes | Yes | Yes | Yes |
-| File uploads | Yes, base64 | Yes | No | No |
-| Bulk writes | No | Yes | No | Yes |
-| MCP implementation | Official Python SDK | Own JSON-RPC | FastMCP | Own JSON-RPC |
-| Transports | Streamable HTTP, stdio | HTTP, stdio | Streamable HTTP | HTTP |
-| Django | 4.2, 5.2, 6.1 | 3.2 to 6.0 | 5.2 to 6.1 | 5.0 to 6.0 |
+| File uploads | Yes, base64 | No | Yes | No |
+| Bulk writes | No | No | Yes | Yes |
+| MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC |
+| Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP |
+| Django | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 5.0 to 6.0 |
+| Lines of code (Python, tests excluded) | 3,749 (0.1.0a3) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
+
+Lines of code: measured on 2026-11-28 with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import
+package of each project's latest wheel on PyPI (version in brackets), Python only, the `code` column (blank
+lines, comments and docstrings not counted), test files excluded. To refresh a column:
+
+```bash
+pip download --no-deps --pre --only-binary :all: -d wheels django-admin-fastmcp
+unzip -q wheels/django_admin_fastmcp-*.whl -d src
+cloc --include-lang=Python --exclude-dir=tests,test --not-match-f='^test_|_test\.py$' src/django_admin_fastmcp
+```
 
 ## How this library is verified
 
-Most of the code is written by AI coding agents, working to a design and to checks the maintainer sets.
+The code is written by AI coding agents. The design decisions are taken by the author: each one is in
+[docs/DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md) with the options it rejected, and
+[docs/DECISIONS.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md) maps it to the tests that enforce it.
 All of the checks below are in this repository.
 
 **On every pull request and every push to `main`**
@@ -162,15 +176,13 @@ jobs (with the job that lists them) to pass.
 - Public API changes: every public name the PR adds, removes or changes, with its signature
   ([api-surface.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/api-surface.yml)).
 
-**Design and review.** A behaviour change starts as a numbered decision in
-[docs/DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md), with the
-options it rejected. [docs/DECISIONS.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)
-maps each decision to the tests that enforce it. Pull requests written by an agent open with
-"As Ramez's Agent:" and list what was checked; the maintainer reviews them against the decision and merges.
+**Design and review.** A behaviour change starts as a numbered decision in DESIGN.md, taken by the author
+before an agent writes the code. Pull requests written by an agent open with "As Ramez's Agent:" and list
+what was checked; the author reviews them against the decision and merges.
 
 **On release** ([release.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/release.yml)):
 the tag must equal the package version, the full CI runs again, and the package is published with PyPI trusted
-publishing (no stored token) after the maintainer approves the deployment.
+publishing (no stored token) after the author approves the deployment.
 
 ## Shaping the API from the admin
 
@@ -201,7 +213,9 @@ Admins nested with django-subadmin work with no configuration:
 
 - [Connect Claude Code](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/connect-claude-code.md)
 - [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md): endpoints, writes, file uploads, authentication
-- [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, dry runs, safer writes, audit, name resolution, search index
+- [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, audit, business wording, per-user instructions, name resolution, search index
+- [How confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md): dry runs, the confirm token, delete and action previews, REST vs MCP
+- [How the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md): layers, what each tool calls, where permissions and validation run
 - [OAuth in front of the MCP endpoint](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)
 - [Custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md)
 - [Nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md)

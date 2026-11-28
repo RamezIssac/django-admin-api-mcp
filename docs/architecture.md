@@ -1,0 +1,118 @@
+# How the MCP server is built on top of the API
+
+The MCP server does not call the REST endpoints over HTTP. The REST views and the MCP tools are two thin
+adapters over the same Python functions in `admin_api.services`, which call the `ModelAdmin` you
+registered. A tool call and the matching REST request run the same permission checks, the same admin
+queryset, the same form validation and the same save. The design record is
+[DESIGN.md §2](DESIGN.md#2-architecture) and [§14.1](DESIGN.md#141-layers).
+
+## Layers
+
+```text
+ModelAdmin (registered once on your AdminSite)
+  │  AdminApiSite wraps the site; admins without ApiAdminMixin get a cached
+  │  runtime subclass (ApiAdminMixin, YourAdmin) that routes getters to api_ twins
+  ▼
+admin_api.services        (request, …) -> dict; no HTTP, no MCP
+  │  also: changelist, detail, writes, actions, deletion, custom_views, jsonschema
+  ├──────────────────────────────────┐
+  ▼                                  ▼
+REST views                         MCP handlers
+admin_api/views/*.py               admin_api/mcp/handlers.py
+JsonResponse per endpoint          id/label keys, dry_run, confirm_token, previews, hints
+  ▲                                  ▲
+AdminApiSite.api_view              AdminMcpSite.call_tool (tool lookup, site permission, audit log)
+auth: API token or session           ▲
+  ▲                                admin_api/mcp/server.py: the official MCP SDK Server
+/api/v1/…                            ▲                         ▲
+                                   mcp/views.py + bridge.py    mcp/stdio.py
+                                   /mcp/ Streamable HTTP       manage.py mcp_serve
+```
+
+| Layer | Module | What it does |
+|---|---|---|
+| Admin | your `admin.py` | Fields, fieldsets, inlines, filters, search, actions, `has_*_permission()`, `get_queryset()`, `save_model()` |
+| API admin | `admin_api.mixins.ApiAdminMixin`, `admin_api.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message |
+| Services | `admin_api.services` and the modules it calls | One function per operation, shared by REST and MCP |
+| REST | `admin_api.views`, `admin_api.sites.AdminApiSite` | Parses the HTTP request, calls a service, returns `JsonResponse` |
+| MCP tools | `admin_api.mcp.handlers`, `tools`, `sites`, `resolve`, `confirm` | Checks the tool arguments, calls a service, adds the MCP-only steps |
+| MCP transport | `admin_api.mcp.server`, `bridge`, `views`, `stdio` | The only modules that import the `mcp` SDK |
+
+`server.py` registers `AdminMcpSite.get_tools()` and `call_tool()` with the SDK's `Server`. The SDK
+runs async; each tool call goes back to Django's thread with `sync_to_async(thread_sensitive=True)`, on
+the request's database connection. The HTTP endpoint builds one stateless SDK server per request.
+`mcp_serve` builds one Django request per message.
+
+## What each tool calls
+
+| MCP tool | Calls | REST equivalent |
+|---|---|---|
+| `list_models` | `services.registry` | `GET /api/v1/` |
+| `describe_model` | `services.schema`, `jsonschema.input_schemas`; with `id`, `services.get_object` and `check_view_permission` | `GET <app>/<model>/schema/` |
+| `list_objects` | `services.changelist`, always `_shape=columnar` | `GET <app>/<model>/` |
+| `get_object` | `services.detail` | `GET <app>/<model>/<pk>/` |
+| `get_history` | `services.history` | `GET <app>/<model>/<pk>/history/` |
+| `resolve_entities` | `mcp.resolve`: each admin's `get_search_results` over its `get_queryset`, through `AdminMcpSite.get_entity_backend()` | none |
+| `create_object` | `services.check_add_permission`, `services.create` | `POST <app>/<model>/` |
+| `update_object` | `services.get_object`, `services.check_change_permission`, `services.update(partial=True)` | `PATCH <app>/<model>/<pk>/` |
+| `delete_object` | `services.delete_preview`; with `confirm=true`, `services.delete` | `GET <pk>/delete-preview/`, `DELETE <pk>/` |
+| `run_action` | `actions.select`, then `actions.preview` or, with `confirm=true`, `actions.execute` | `POST <app>/<model>/actions/<name>/` (`services.run_action`, the same three functions) |
+| `run_view`, view tools | `custom_views.get_view`, `view_object`, `check_view_permission`, `services.run_view` | `GET`/`POST <app>/<model>/[<pk>/]views/<name>/` |
+
+Every tool first resolves its `model` argument with `services.get_model_admin_by_label`, the function
+behind the REST URL's `<app>/<model>/`.
+
+## What MCP adds on top of the services
+
+- Keys: `id` and `label` where REST says `pk` and `str` (`handlers.mcp_keys`).
+- Write safety: `dry_run`, the delete and action previews, and the `confirm_token` of `require_dry_run`
+  ([how confirmation works](confirmation.md)).
+- `read_only` and `excluded_tools` on the site, and `mcp_enabled = False` on an admin.
+- `resolve_entities`, `list_max_rows` and the hints after an empty search.
+- The server instructions, `McpUserInstructions` and `get_language()` ([MCP guide](mcp.md)).
+- One INFO record per tool call on the `admin_api.mcp.audit` logger.
+
+## Where permissions run
+
+In order, for an MCP tool call:
+
+1. **Transport.** HTTP (`mcp/views.py`): `ADMIN_API_MCP_ENABLED`, POST only, the `Origin` check, the
+   site's authenticators (a bearer API token; sessions are refused), then `api_site.has_permission`
+   (the admin site's own: an active staff user). stdio (`mcp/stdio.py`): the token is looked up again
+   for every message: a revoked or expired token stops at once.
+2. **Tool list.** `AdminMcpSite.get_tools(request)` leaves out write tools on a `read_only` site, the
+   `excluded_tools`, and view tools the user may not run.
+3. **Tool call.** `AdminMcpSite.call_tool` checks `api_site.has_permission` again; a write handler
+   refuses on a `read_only` site.
+4. **Model.** `services.get_model_admin`: the admin must be exposed (`api_enabled`, and for MCP
+   `mcp_enabled`, on the admin and on every parent of a nested one), the user must have view or change
+   permission, and the token's scopes must allow `view`. Every parent record of a nested admin must be
+   viewable.
+5. **Operation.** `services.check_add_permission`, `check_change_permission`, `check_delete_permission`
+   and `check_view_permission` call the admin's `has_*_permission(request, obj)` and check the token scope
+   again. Records load through `ModelAdmin.get_object`, which uses the admin's `get_queryset(request)`: a
+   record the user cannot see answers 404. Actions come from `get_actions(request)` (filtered by
+   `allowed_permissions`); custom views check their declared `permissions`.
+6. **Confirmation.** With `require_dry_run`, the `confirm_token` is checked after the steps above: 404
+   and 403 come before 409.
+
+REST runs the same steps 4 and 5. Its transport is `AdminApiSite.api_view`: the API token or the session
+(with CSRF), then `has_permission`. Token scopes only narrow the user's permissions
+([security model](../README.md#security-model)).
+
+## Where validation runs
+
+- **Arguments.** Each tool checks its own arguments (`handlers._arg`) and answers `invalid_arguments`.
+  The `inputSchema` it publishes is advice to the client; the handler checks again.
+- **Writes.** `writes.save_from_payload` turns the JSON into change-form POST data
+  (`build_post_data`), then runs the admin's `process_changeform(request, obj, change)` when it has one,
+  or a default that mirrors `ModelAdmin._changeform_view`: `get_form`, the inline formsets, `is_valid()`,
+  `save_model`, `save_related` and the LogEntry. A dry run stops after validation. Errors come back
+  as `validation_failed` with `fields`, `non_field_errors` and `inlines`.
+- **Write schemas.** The JSON Schema in `describe_model` and `/schema/` is generated from the same
+  `get_form()` and inline formsets (`admin_api.jsonschema.input_schemas`).
+- **Output.** `detail.serialize_object` redacts [sensitive fields](rest-api.md#sensitive-fields) for
+  both REST and MCP.
+
+An MCP error is an `isError` tool result with the REST error envelope (`error`, `detail`, `fields`,
+`non_field_errors`, `inlines`) plus `status`.
