@@ -11,6 +11,7 @@ from __future__ import annotations
 from django.apps import apps
 from django.contrib.admin.utils import unquote
 from django.urls import NoReverseMatch, reverse
+from django.utils.translation import gettext
 
 from . import scopes
 from .changelist import (
@@ -25,7 +26,7 @@ from .changelist import (
     split_api_params,
 )
 from .encoders import encode_value
-from .errors import NotFound, PermissionDeniedError
+from .errors import InvalidArguments, NotFound, PermissionDeniedError
 from .nested import BadParents, ModelPath, Target
 from .resolver import resolve
 
@@ -44,7 +45,7 @@ def get_model_admin(api_site, request, app_label: str, model_name: str, *, segme
     path = ModelPath(app_label, model_name, tuple(segments))
     chain = api_site.get_admin_chain(path)
     if chain is None:
-        raise NotFound(f"No API for {path.label}.")
+        raise NotFound()
     model_admin = chain[-1]
     parents = list(parents or ())
     if len(parents) != path.depth:
@@ -56,7 +57,7 @@ def get_model_admin(api_site, request, app_label: str, model_name: str, *, segme
     if path.depth:
         api_site.prepare_nested_request(model_admin, request, parents)
     if not model_admin.has_view_or_change_permission(request):
-        raise PermissionDeniedError()
+        raise PermissionDeniedError(_denied(gettext("You may not view %(models)s."), model_admin))
     # Second line of defense: also enforced in ApiAdminMixin.has_*_permission, but an admin may
     # override those without calling super().
     scopes.check(request, model_admin.opts, "view")
@@ -74,8 +75,16 @@ def get_model_admin_by_label(api_site, request, label: str, parents=()):
 def get_object(model_admin, request, object_id):
     obj = model_admin.get_object(request, unquote(str(object_id)))
     if obj is None:
-        raise NotFound(f"{model_admin.model._meta.verbose_name} with pk {object_id!r} does not exist.")
+        raise NotFound(
+            gettext("No %(model)s with ID %(id)s.") % {"model": model_admin.opts.verbose_name, "id": object_id}
+        )
     return obj
+
+
+def _denied(message: str, model_admin) -> str:
+    """``message`` with the model's verbose names: ``%(model)s`` and ``%(models)s``."""
+    opts = model_admin.opts
+    return message % {"model": opts.verbose_name, "models": opts.verbose_name_plural}
 
 
 # --------------------------------------------------------------------------------------------
@@ -181,12 +190,7 @@ def changelist(api_site, model_admin, request) -> dict:
         raise BadLookup(f"{SHAPE_PARAM} must be one of: {', '.join(SHAPES)}.")
     per_page = None
     if PER_PAGE_PARAM in api_params:
-        try:
-            per_page = int(api_params[PER_PAGE_PARAM])
-        except (TypeError, ValueError):
-            per_page = 0
-        if not 1 <= per_page <= api_site.max_page_size:
-            raise BadLookup(f"{PER_PAGE_PARAM} must be between 1 and {api_site.max_page_size}.")
+        per_page = _bounded_int(api_params[PER_PAGE_PARAM], PER_PAGE_PARAM, api_site.max_page_size, BadLookup)
 
     columns = get_columns(model_admin, request)
     cl = build_changelist(model_admin, request, columns, per_page=per_page)
@@ -214,6 +218,17 @@ def changelist(api_site, model_admin, request) -> dict:
     else:
         payload["results"] = [dict(zip(keys, row)) for row in rows]
     return payload
+
+
+def _bounded_int(value, name, maximum, error) -> int:
+    """``value`` (an int or a query-string value) as an int from 1 to ``maximum``, else ``error``."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        number = 0
+    if not 1 <= number <= maximum:
+        raise error(f"{name} must be between 1 and {maximum}.")
+    return number
 
 
 def _page_url(request, page):
@@ -323,8 +338,7 @@ def detail(model_admin, request, object_id) -> dict:
     from .detail import serialize_object
 
     obj = get_object(model_admin, request, object_id)
-    if not model_admin.has_view_or_change_permission(request, obj):
-        raise PermissionDeniedError()
+    check_view_permission(model_admin, request, obj)
     payload = serialize_object(model_admin, request, obj)
     children = child_links(request, model_admin, payload["pk"])
     if children:
@@ -333,6 +347,45 @@ def detail(model_admin, request, object_id) -> dict:
     if views and "views" not in payload:  # a model field named "views" wins
         base = _changelist_url(request)
         payload["views"] = {spec.name: view_url(spec, base, obj.pk) for spec in views}
+    return payload
+
+
+HISTORY_LIMIT = 20
+HISTORY_MAX_LIMIT = 100
+
+
+def history(model_admin, request, object_id, limit=None) -> dict:
+    """The admin history (LogEntry) of one object, newest first, as the admin's history page shows
+    it: on the same permission, with the same change messages."""
+    from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
+    from django.contrib.admin.options import get_content_type_for_model
+
+    actions = {ADDITION: "added", CHANGE: "changed", DELETION: "deleted"}
+    limit = _bounded_int(HISTORY_LIMIT if limit is None else limit, "'limit'", HISTORY_MAX_LIMIT, InvalidArguments)
+    obj = get_object(model_admin, request, object_id)
+    check_view_permission(model_admin, request, obj)
+    entries = list(
+        LogEntry.objects.filter(object_id=str(obj.pk), content_type=get_content_type_for_model(obj))
+        .select_related("user")
+        .order_by("-action_time", "-pk")[: limit + 1]
+    )
+    payload = {
+        "object": encode_value(obj),
+        "history": [
+            {
+                "when": encode_value(entry.action_time),
+                "user": entry.user.get_username(),
+                "action": actions.get(entry.action_flag),
+                "message": entry.get_change_message(),
+            }
+            for entry in entries[:limit]
+        ],
+    }
+    if len(entries) > limit:
+        payload["hint"] = gettext("Only the newest %(limit)s entries are shown; limit goes up to %(max)s.") % {
+            "limit": limit,
+            "max": HISTORY_MAX_LIMIT,
+        }
     return payload
 
 
@@ -367,44 +420,58 @@ def _load(payload):
     return payload() if callable(payload) else payload
 
 
+def check_view_permission(model_admin, request, obj) -> None:
+    if not model_admin.has_view_or_change_permission(request, obj):
+        raise PermissionDeniedError(_denied(gettext("You may not view this %(model)s."), model_admin))
+
+
+def check_delete_permission(model_admin, request, obj) -> None:
+    if not model_admin.has_delete_permission(request, obj):
+        raise PermissionDeniedError(_denied(gettext("You may not delete this %(model)s."), model_admin))
+    scopes.check(request, model_admin.opts, "delete")
+
+
 def check_add_permission(model_admin, request) -> None:
     if not model_admin.has_add_permission(request):
-        raise PermissionDeniedError()
+        raise PermissionDeniedError(_denied(gettext("You may not add %(models)s."), model_admin))
     scopes.check(request, model_admin.opts, "add")
 
 
 def check_change_permission(model_admin, request, obj) -> None:
     if not model_admin.has_change_permission(request, obj):
-        raise PermissionDeniedError()
+        raise PermissionDeniedError(_denied(gettext("You may not change this %(model)s."), model_admin))
     scopes.check(request, model_admin.opts, "change")
 
 
-def create(model_admin, request, payload) -> dict:
+def create(model_admin, request, payload, *, dry_run=False) -> dict:
+    """``dry_run``: validate only and return ``{}``; raises ``ValidationFailed`` like the real write."""
     from .writes import save_from_payload
 
     check_add_permission(model_admin, request)
-    result, messages = save_from_payload(model_admin, request, None, _load(payload), change=False, partial=False)
-    return _saved(model_admin, request, result, messages)
+    result, messages = save_from_payload(
+        model_admin, request, None, _load(payload), change=False, partial=False, dry_run=dry_run
+    )
+    return {} if dry_run else _saved(model_admin, request, result, messages)
 
 
-def update(model_admin, request, object_id, payload, *, partial: bool, obj=None) -> dict:
-    """``obj``: the object of ``object_id`` when the caller has already loaded it."""
+def update(model_admin, request, object_id, payload, *, partial: bool, obj=None, dry_run=False) -> dict:
+    """``obj``: the object of ``object_id`` when the caller has already loaded it. ``dry_run``: as in :func:`create`."""
     from .writes import save_from_payload
 
     if obj is None:
         obj = get_object(model_admin, request, object_id)
     check_change_permission(model_admin, request, obj)
-    result, messages = save_from_payload(model_admin, request, obj, _load(payload), change=True, partial=partial)
-    return _saved(model_admin, request, result, messages)
+    result, messages = save_from_payload(
+        model_admin, request, obj, _load(payload), change=True, partial=partial, dry_run=dry_run
+    )
+    return {} if dry_run else _saved(model_admin, request, result, messages)
 
 
 def delete(model_admin, request, object_id) -> dict:
     from .deletion import delete_object
 
     obj = get_object(model_admin, request, object_id)
-    if not model_admin.has_delete_permission(request, obj):
-        raise PermissionDeniedError()
-    scopes.check(request, model_admin.opts, "delete")
+    check_delete_permission(model_admin, request, obj)
     return {"deleted": delete_object(model_admin, request, obj)}
 
 
@@ -412,9 +479,7 @@ def delete_preview(model_admin, request, object_id) -> dict:
     from .deletion import delete_preview as _preview
 
     obj = get_object(model_admin, request, object_id)
-    if not model_admin.has_delete_permission(request, obj):
-        raise PermissionDeniedError()
-    scopes.check(request, model_admin.opts, "delete")
+    check_delete_permission(model_admin, request, obj)
     return _preview(model_admin, request, obj)
 
 
@@ -425,9 +490,10 @@ def run_view(model_admin, request, name: str, *, object_id=None, data=None, obj=
     return _run(model_admin, request, name, object_id=object_id, data=data, obj=obj)
 
 
-def run_action(model_admin, request, name: str, payload: dict) -> dict:
+def run_action(model_admin, request, name: str, payload: dict, *, delete_preview=False) -> dict:
     """Run an admin action on ``{"pks": [...]}`` or ``{"all": true}``; with ``all``, the
-    changelist filters in ``request.GET`` narrow the queryset."""
+    changelist filters in ``request.GET`` narrow the queryset. ``delete_preview``:
+    ``delete_selected`` without an ``api_`` twin lists what deleting the selection would remove and deletes nothing."""
     from .actions import run_action as _run
 
-    return _run(model_admin, request, name, payload)
+    return _run(model_admin, request, name, payload, delete_preview=delete_preview)

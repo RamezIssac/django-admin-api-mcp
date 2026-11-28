@@ -54,7 +54,9 @@ def test_tools_catalogue(mcp):
         "list_models",
         "describe_model",
         "list_objects",
+        "resolve_entities",
         "get_object",
+        "get_history",
         "create_object",
         "update_object",
         "delete_object",
@@ -68,7 +70,9 @@ def test_tools_catalogue(mcp):
         "list_models",
         "describe_model",
         "list_objects",
+        "resolve_entities",
         "get_object",
+        "get_history",
         "run_view",
         "client_statement",  # post_sale writes: hidden
     ]
@@ -110,7 +114,7 @@ def test_list_models_read_only_perms(call, data):
 def test_describe_model(call, data):
     out, err = call("describe_model", {"model": "testapp.sales"})
     assert not err
-    assert out["model"] == "testapp.sales" and out["pk_field"] == "id"
+    assert out["model"] == "testapp.sales" and out["id_field"] == "id"
     assert {c["name"] for c in out["columns"]} >= {"slug", "status", "doubled"}
     status_filter = next(f for f in out["filters"] if f["title"] == "status")
     assert {"display": "Posted", "params": {"status__exact": "posted"}} in status_filter["choices"]
@@ -135,12 +139,46 @@ def test_list_objects_columnar_filters_ordering(call, data, django_assert_num_qu
         )
     assert not err, out
     assert out["count"] == 3 and out["pages"] == 2 and out["per_page"] == 2
-    assert out["columns"][:2] == ["pk", "slug"]
+    assert out["columns"][:2] == ["id", "slug"]
     assert [row[1] for row in out["rows"]] == ["S-5", "S-3"]
     assert "next" not in out
 
     out, _ = call("list_objects", {"model": "testapp.sales", "ordering": "-slug", "per_page": 2, "page": 2})
     assert [row[1] for row in out["rows"]] == ["S-3", "S-2"]
+
+
+ROW_CAP_HINT = (
+    "list_objects pages through the first 3 records of a query. For totals, counts or groupings run a report "
+    "(a view under 'views' in list_models); to find records, add filters or search."
+)
+
+
+def test_list_objects_caps_paging_of_a_large_query(call, data, mcp):
+    """Past list_max_rows a query reports only the reachable pages, adds a hint, and refuses deeper pages."""
+    assert AdminMcpSite.list_max_rows == 1000
+    mcp.list_max_rows = 3
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": "slug", "per_page": 2})
+    assert not err, out
+    assert (out["count"], out["pages"], out["hint"]) == (5, 2, ROW_CAP_HINT)
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": "slug", "per_page": 2, "page": 2})
+    assert not err and [row[1] for row in out["rows"]] == ["S-3", "S-4"]
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert err and out["error"] == "invalid_arguments" and out["detail"] == ROW_CAP_HINT
+
+    mcp.list_max_rows = 4
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert err and out["error"] == "invalid_arguments"
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 4})
+    assert not err and (out["pages"], len(out["rows"])) == (1, 4)
+
+
+def test_list_objects_under_the_row_cap_or_without_one_pages_everything(call, data, mcp):
+    mcp.list_max_rows = 5
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert not err and (out["count"], out["pages"], len(out["rows"])) == (5, 3, 1) and "hint" not in out
+    mcp.list_max_rows = None
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 1, "page": 5})
+    assert not err and out["pages"] == 5 and "hint" not in out
 
 
 def test_list_objects_search_and_bad_args(call, data):
@@ -211,7 +249,7 @@ def test_create_and_update(call, data):
     out, err = call("create_object", {"model": "testapp.sales", "data": payload})
     assert not err, out
     assert out["object"]["slug"] == "S-9" and out["messages"] == [{"level": "info", "text": "Saved S-9"}]
-    pk = out["object"]["pk"]
+    pk = out["object"]["id"]
     assert LogEntry.objects.filter(object_id=str(pk)).count() == 1
 
     out, err = call("update_object", {"model": "testapp.sales", "pk": pk, "data": {"status": "posted"}})
@@ -225,17 +263,17 @@ def test_validation_error_envelope(call, data):
     assert out["non_field_errors"] == ["Slug must start with S-."]
 
 
-def test_dry_run_create_rolls_back_everything(call, data, django_capture_on_commit_callbacks):
+def test_dry_run_create_validates_and_saves_nothing(call, data, django_capture_on_commit_callbacks):
     payload = {"slug": "S-9", "client": data["client"].pk, "inlines": {"items": [{"product": "Milk", "price": "7"}]}}
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         out, err = call("create_object", {"model": "testapp.sales", "data": payload, "dry_run": True})
     assert not err, out
-    assert out["dry_run"] is True and out["valid"] is True and out["object"]["slug"] == "S-9"
+    assert out == {"dry_run": True, "valid": True, "note": "Valid. Nothing was saved; totals come with the real write."}
     assert not Sales.objects.filter(slug="S-9").exists()
     assert not SalesItem.objects.filter(product="Milk").exists()
     assert not LogEntry.objects.exists()
-    assert testadmin.SAVE_LOG == [("S-9", True)]  # hooks ran and could see the dry run
-    assert callbacks == [] and testadmin.ON_COMMIT_LOG == []  # on_commit side effects discarded
+    assert testadmin.SAVE_LOG == []  # save_model is not called
+    assert callbacks == [] and testadmin.ON_COMMIT_LOG == []
 
 
 def test_dry_run_invalid_is_not_an_error(call, data):
@@ -252,7 +290,7 @@ def test_dry_run_update(call, data):
     out, err = call(
         "update_object", {"model": "testapp.sales", "pk": sale.pk, "data": {"status": "draft"}, "dry_run": True}
     )
-    assert not err and out["valid"] and out["object"]["status"] == "draft"
+    assert not err and out["valid"] and "object" not in out
     sale.refresh_from_db()
     assert sale.status == "posted"
 
@@ -264,8 +302,38 @@ def test_delete_needs_confirm(call, data):
     assert out["preview"]["can_delete"] is True
     assert Sales.objects.filter(pk=sale.pk).exists()
     out, err = call("delete_object", {"model": "testapp.sales", "pk": sale.pk, "confirm": True})
-    assert not err and out == {"deleted": True, "object": {"pk": sale.pk, "str": "S-2"}}
+    assert not err and out == {"deleted": True, "object": {"id": sale.pk, "label": "S-2"}}
     assert not Sales.objects.filter(pk=sale.pk).exists()
+
+
+def test_delete_selected_needs_confirm(call, data, mcp):
+    assert mcp.get_tool("run_action").input_schema["properties"]["confirm"]["default"] is False
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [s.pk for s in data["sales"][:2]]}
+    out, err = call("run_action", args)
+    assert not err and out["confirm_required"] is True and out["count"] == 2
+    assert out["note"] == "Nothing was deleted. Call again with confirm=true to delete."
+    assert out["preview"]["model_count"] == {"sales": 2, "sales items": 1} and out["preview"]["can_delete"] is True
+    assert Sales.objects.count() == 5
+    out, err = call("run_action", {**args, "confirm": True})
+    assert not err and out["count"] == 2 and "confirm_required" not in out
+    assert sorted(Sales.objects.values_list("slug", flat=True)) == ["S-3", "S-4", "S-5"]
+
+
+def test_delete_selected_twin_runs_without_preview(call, data, monkeypatch):
+    def api_delete_selected(request, queryset):
+        return {"kept": queryset.count()}
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "api_delete_selected", staticmethod(api_delete_selected), raising=False)
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [data["sales"][0].pk]}
+    out, err = call("run_action", args)
+    assert not err and out["result"] == {"kept": 1} and "confirm_required" not in out
+
+
+def test_delete_selected_preview_follows_filters(call, data):
+    args = {"model": "testapp.sales", "action": "delete_selected", "all": True, "filters": {"status__exact": "draft"}}
+    out, err = call("run_action", args)
+    assert not err and out["count"] == 2 and out["preview"]["model_count"] == {"sales": 2}
+    assert Sales.objects.count() == 5
 
 
 def test_run_action(call, data):

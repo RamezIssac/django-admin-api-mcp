@@ -52,13 +52,14 @@ class AdminApiSite:
         _all_sites.add(self)
 
     def register_token_admin(self):
-        """Register the API token admin on the wrapped admin site (once)."""
-        from .admin import ApiTokenAdmin
+        """Register the API token and MCP user instructions admins on the wrapped admin site (once)."""
+        from .admin import ApiTokenAdmin, McpUserInstructionsAdmin
         from .auth import get_token_model
+        from .models import McpUserInstructions
 
-        model = get_token_model()
-        if not self.admin_site.is_registered(model):
-            self.admin_site.register(model, ApiTokenAdmin)
+        for model, model_admin in ((get_token_model(), ApiTokenAdmin), (McpUserInstructions, McpUserInstructionsAdmin)):
+            if not self.admin_site.is_registered(model):
+                self.admin_site.register(model, model_admin)
 
     # --- policy hooks -----------------------------------------------------------------------
     def is_exposed(self, model_admin) -> bool:
@@ -173,7 +174,7 @@ class AdminApiSite:
     def get_urls(self):
         from .views.changelist import ActionView, ChangeListView, SchemaView
         from .views.custom import CustomViewView
-        from .views.detail import DeletePreviewView, ObjectView
+        from .views.detail import DeletePreviewView, HistoryView, ObjectView
         from .views.nested import NESTED_METHODS, nested_view
         from .views.registry import RegistryView
 
@@ -212,6 +213,7 @@ class AdminApiSite:
                 self.api_view(DeletePreviewView.as_view(api_site=self)),
                 name="delete_preview",
             ),
+            path(f"{model}<str:object_id>/history/", self.api_view(HistoryView.as_view(api_site=self)), name="history"),
             # nested admins: <pk>/<child>/[<pk>/<child>/…] then the same tails as above
             path(
                 f"{model}<path:nested>/",
