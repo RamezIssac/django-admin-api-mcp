@@ -97,3 +97,19 @@ def test_unusable_password_shows_none(user_admin, reader):
     assert not nobody.has_usable_password()
     body = rest_get(reader, f"/api/v1/auth/user/{nobody.pk}/")
     assert body["password"] is None
+
+
+def test_write_response_and_history_mask_the_hash(user_admin, reader, superuser, rf):
+    """An MCP update's response and the user's history (REST and MCP) never carry the stored hash."""
+    writer = (superuser, *ApiToken.objects.create_token(superuser, "w"))
+    args = {"model": "auth.user", "id": superuser.pk, "data": {"first_name": "Ro"}}
+    saved = mcp_call(rf, writer, "update_object", args)
+    assert saved["object"]["first_name"] == "Ro"
+    assert saved["object"]["password"] == masked(superuser.password)
+    assert_no_hash(saved, superuser.password)
+
+    rest = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/history/")
+    mcp = mcp_call(rf, reader, "get_history", {"model": "auth.user", "id": superuser.pk})
+    for body in (rest, mcp):
+        assert [entry["action"] for entry in body["history"]] == ["changed"]
+        assert_no_hash(body, superuser.password)
