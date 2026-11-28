@@ -390,7 +390,7 @@ def test_run_action_confirm_must_be_a_boolean(call, data):
     assert Sales.objects.count() == 5
 
 
-def test_delete_selected_twin_runs_without_preview(call, data, monkeypatch):
+def test_delete_selected_twin_previews_without_delete_data(call, data, monkeypatch):
     def api_delete_selected(request, queryset):
         return {"kept": queryset.count()}
 

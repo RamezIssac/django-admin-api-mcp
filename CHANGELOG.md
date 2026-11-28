@@ -55,8 +55,9 @@
   Line 6 now asks to list each ambiguous candidate's label and the kind of record, and to pass
   resolved IDs as describe_model's filter for that kind of record (e.g. `client`), not as `search`
   text.
-- The default MCP instructions are 2,062 characters (were 2,540 after the lines above), same rules;
-  line 4 says `delete_object` and `run_action` preview unless `confirm=true`.
+- The default MCP instructions are 2,081 characters (were 2,540 after the lines above), same rules;
+  line 4 says `delete_object` and `run_action` preview unless `confirm=true` and a required
+  `confirm_token` comes with `run_action`'s preview.
   An `ambiguous` resolve now says to ask which one before running anything, not to run once per
   candidate.
 - MCP `list_objects` with a `search` that finds nothing adds `searched_fields` (the admin's search

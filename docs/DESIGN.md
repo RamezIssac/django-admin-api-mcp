@@ -179,7 +179,7 @@ All URLs are under `<mount>/v1/`. The version comes from `AdminApiSite.version`.
 | DELETE | `/<app>/<model>/<pk>/` | delete | `has_delete_permission(obj)` |
 | GET | `/<app>/<model>/<pk>/delete-preview/` | cascade preview | `has_delete_permission(obj)` |
 | GET | `/<app>/<model>/<pk>/history/` | admin history, newest first, `?limit=` | `has_view_or_change_permission(obj)` |
-| POST | `/<app>/<model>/actions/<name>/` | run an action | action's `allowed_permissions` |
+| POST | `/<app>/<model>/actions/<name>/` | preview an action; `"confirm": true` runs it | action's `allowed_permissions` |
 | any | `/<app>/<model>/<pk>/<child>/[<pk>/<child>/…]` + any tail above | nested admins (§15) | same, plus view on every ancestor |
 | GET/POST | `/<app>/<model>/views/<name>/` | custom view (§16) | the view's `permissions` |
 | GET/POST | `/<app>/<model>/<pk>/views/<name>/` | custom view on one object (§16) | the view's `permissions`, with `obj` |

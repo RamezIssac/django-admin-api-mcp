@@ -155,6 +155,14 @@ def test_redaction_adds_no_queries(mcp, sale, hidden, django_assert_num_queries)
     assert out["value"] == REDACTED
 
 
+def test_describe_model_and_schema_carry_no_values(api, mcp, sale, hidden):
+    out, err = mcp("describe_model", {"model": "testapp.sales", "id": sale.pk})
+    assert not err, out
+    status, body = api("get", f"{SALES}schema/")
+    assert status == 200
+    assert_hidden([out, body], "4321", "987")
+
+
 # --------------------------------------------------------------------------------------------
 # filters and writes
 # --------------------------------------------------------------------------------------------
