@@ -10,6 +10,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "admin_api",
+    "admin_api.contrib.search",
     "tests.testapp",
 ]
 MIDDLEWARE = [
@@ -34,3 +35,5 @@ TEMPLATES = [
 ]
 DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 STATIC_URL = "/static/"
+# Django 6.1+ reads MAILERS (the test runner swaps it to locmem); older versions ignore it.
+MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}

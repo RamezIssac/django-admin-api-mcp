@@ -7,6 +7,7 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 
+from admin_api import services
 from admin_api.mcp import AdminMcpSite
 from admin_api.models import ApiToken
 from tests.testapp import admin as testadmin
@@ -54,7 +55,9 @@ def test_tools_catalogue(mcp):
         "list_models",
         "describe_model",
         "list_objects",
+        "resolve_entities",
         "get_object",
+        "get_history",
         "create_object",
         "update_object",
         "delete_object",
@@ -68,7 +71,9 @@ def test_tools_catalogue(mcp):
         "list_models",
         "describe_model",
         "list_objects",
+        "resolve_entities",
         "get_object",
+        "get_history",
         "run_view",
         "client_statement",  # post_sale writes: hidden
     ]
@@ -103,20 +108,61 @@ def test_mcp_description_attribute_still_works(rf, superuser):
 
 def test_list_models_read_only_perms(call, data):
     out, _ = call("list_models", site=AdminMcpSite(api_site, read_only=True))
-    perms = {m["model"]: m["perms"] for m in out["models"]}["testapp.sales"]
-    assert perms == {"add": False, "change": False, "delete": False, "view": True}
+    sales = {m["model"]: m for m in out["models"]}["testapp.sales"]
+    assert sales["can"] == ["view"] and "actions" not in sales
+
+
+def test_list_models_says_what_the_user_may_do(call, data):
+    out, _ = call("list_models")
+    sales = {m["model"]: m for m in out["models"]}["testapp.sales"]
+    assert sales["can"] == ["view", "add", "change", "delete"]
+    assert sales["actions"] == ["delete_selected", "mark_posted", "export_csv", "boom"]
+
+    clerk = get_user_model().objects.create_user("clerk", "c@x.io", "pw", is_staff=True)
+    clerk.user_permissions.add(*Permission.objects.filter(codename__in=["view_sales", "add_client"]))
+    out, _ = call("list_models", user=clerk)
+    models = {m["model"]: m for m in out["models"]}
+    assert models["testapp.sales"]["can"] == ["view"]
+    assert models["testapp.sales"]["actions"] == ["export_csv", "boom"]  # mark_posted needs change
+    assert models["testapp.client"]["can"] == ["add"] and "actions" not in models["testapp.client"]
+    clerk.user_permissions.add(Permission.objects.get(codename="view_client"))
+    clerk = get_user_model().objects.get(pk=clerk.pk)  # drop the permission cache
+    out, _ = call("list_models", user=clerk)
+    assert "actions" not in {m["model"]: m for m in out["models"]}["testapp.client"]  # no action allowed
+
+    out, _ = call("list_models", scopes=["testapp.sales:view", "testapp.sales:change"])
+    sales = {m["model"]: m for m in out["models"]}["testapp.sales"]
+    assert sales["can"] == ["view", "change"] and "delete_selected" not in sales["actions"]
+    out, _ = call("describe_model", {"model": "testapp.sales"}, scopes=["testapp.sales:view"])
+    assert out["can"] == ["view"]
 
 
 def test_describe_model(call, data):
     out, err = call("describe_model", {"model": "testapp.sales"})
     assert not err
-    assert out["model"] == "testapp.sales" and out["pk_field"] == "id"
+    assert out["model"] == "testapp.sales" and out["id_field"] == "id"
     assert {c["name"] for c in out["columns"]} >= {"slug", "status", "doubled"}
     status_filter = next(f for f in out["filters"] if f["title"] == "status")
     assert {"display": "Posted", "params": {"status__exact": "posted"}} in status_filter["choices"]
     assert out["input_schema"]["create"]["required"] == ["slug", "client"]
     assert {a["name"] for a in out["actions"]} >= {"mark_posted", "delete_selected"}
     assert out["per_page"] == {"default": 25, "max": 500}
+
+
+def test_describe_model_with_an_id_describes_that_record(call, data, monkeypatch):
+    """With an id, input_schema is the update schema of that record (its per-object read-only
+    fields), and no create schema."""
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["badge", "doubled", *(["status"] if obj is not None and obj.status == "posted" else [])]
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "get_readonly_fields", get_readonly_fields)
+    posted, draft = data["sales"][0], data["sales"][1]
+    out, err = call("describe_model", {"model": "testapp.sales", "id": posted.pk})
+    assert not err and out["input_schema"]["create"] is None
+    assert "status" not in out["input_schema"]["update"]["properties"]
+    out, _ = call("describe_model", {"model": "testapp.sales", "id": draft.pk})
+    assert "status" in out["input_schema"]["update"]["properties"]
 
 
 def test_describe_hidden_model(call, data):
@@ -135,12 +181,46 @@ def test_list_objects_columnar_filters_ordering(call, data, django_assert_num_qu
         )
     assert not err, out
     assert out["count"] == 3 and out["pages"] == 2 and out["per_page"] == 2
-    assert out["columns"][:2] == ["pk", "slug"]
+    assert out["columns"][:2] == ["id", "slug"]
     assert [row[1] for row in out["rows"]] == ["S-5", "S-3"]
     assert "next" not in out
 
     out, _ = call("list_objects", {"model": "testapp.sales", "ordering": "-slug", "per_page": 2, "page": 2})
     assert [row[1] for row in out["rows"]] == ["S-3", "S-2"]
+
+
+ROW_CAP_HINT = (
+    "list_objects pages through the first 3 records of a query. For totals, counts or groupings run a report "
+    "(a view under 'views' in list_models); to find records, add filters or search."
+)
+
+
+def test_list_objects_caps_paging_of_a_large_query(call, data, mcp):
+    """Past list_max_rows a query reports only the reachable pages, adds a hint, and refuses deeper pages."""
+    assert AdminMcpSite.list_max_rows == 1000
+    mcp.list_max_rows = 3
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": "slug", "per_page": 2})
+    assert not err, out
+    assert (out["count"], out["pages"], out["hint"]) == (5, 2, ROW_CAP_HINT)
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": "slug", "per_page": 2, "page": 2})
+    assert not err and [row[1] for row in out["rows"]] == ["S-3", "S-4"]
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert err and out["error"] == "invalid_arguments" and out["detail"] == ROW_CAP_HINT
+
+    mcp.list_max_rows = 4
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert err and out["error"] == "invalid_arguments"
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 4})
+    assert not err and (out["pages"], len(out["rows"])) == (1, 4)
+
+
+def test_list_objects_under_the_row_cap_or_without_one_pages_everything(call, data, mcp):
+    mcp.list_max_rows = 5
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 2, "page": 3})
+    assert not err and (out["count"], out["pages"], len(out["rows"])) == (5, 3, 1) and "hint" not in out
+    mcp.list_max_rows = None
+    out, err = call("list_objects", {"model": "testapp.sales", "per_page": 1, "page": 5})
+    assert not err and out["pages"] == 5 and "hint" not in out
 
 
 def test_list_objects_search_and_bad_args(call, data):
@@ -211,11 +291,32 @@ def test_create_and_update(call, data):
     out, err = call("create_object", {"model": "testapp.sales", "data": payload})
     assert not err, out
     assert out["object"]["slug"] == "S-9" and out["messages"] == [{"level": "info", "text": "Saved S-9"}]
-    pk = out["object"]["pk"]
+    pk = out["object"]["id"]
     assert LogEntry.objects.filter(object_id=str(pk)).count() == 1
 
     out, err = call("update_object", {"model": "testapp.sales", "pk": pk, "data": {"status": "posted"}})
     assert not err and out["object"]["status"] == "posted"
+
+
+def test_update_and_detail_view_load_the_object_once(call, data, monkeypatch):
+    """update_object and a detail run_view hand the object they loaded and checked to the service,
+    which does not fetch it again."""
+    loaded = []
+    get_object = services.get_object
+
+    def counting(model_admin, request, object_id):
+        loaded.append(str(object_id))
+        return get_object(model_admin, request, object_id)
+
+    monkeypatch.setattr(services, "get_object", counting)
+    sale, client = data["sales"][0], data["client"]
+    out, err = call("update_object", {"model": "testapp.sales", "id": sale.pk, "data": {"status": "draft"}})
+    assert not err and out["object"]["status"] == "draft"
+    assert loaded == [str(sale.pk)]
+    loaded.clear()
+    out, err = call("run_view", {"model": "testapp.client", "view": "statement", "id": client.pk})
+    assert not err and out["id"] == client.pk and out["result"]["total"] == "1500.00"
+    assert loaded == [str(client.pk)]
 
 
 def test_validation_error_envelope(call, data):
@@ -225,17 +326,17 @@ def test_validation_error_envelope(call, data):
     assert out["non_field_errors"] == ["Slug must start with S-."]
 
 
-def test_dry_run_create_rolls_back_everything(call, data, django_capture_on_commit_callbacks):
+def test_dry_run_create_validates_and_saves_nothing(call, data, django_capture_on_commit_callbacks):
     payload = {"slug": "S-9", "client": data["client"].pk, "inlines": {"items": [{"product": "Milk", "price": "7"}]}}
     with django_capture_on_commit_callbacks(execute=True) as callbacks:
         out, err = call("create_object", {"model": "testapp.sales", "data": payload, "dry_run": True})
     assert not err, out
-    assert out["dry_run"] is True and out["valid"] is True and out["object"]["slug"] == "S-9"
+    assert out == {"dry_run": True, "valid": True, "note": "Valid. Nothing was saved; totals come with the real write."}
     assert not Sales.objects.filter(slug="S-9").exists()
     assert not SalesItem.objects.filter(product="Milk").exists()
     assert not LogEntry.objects.exists()
-    assert testadmin.SAVE_LOG == [("S-9", True)]  # hooks ran and could see the dry run
-    assert callbacks == [] and testadmin.ON_COMMIT_LOG == []  # on_commit side effects discarded
+    assert testadmin.SAVE_LOG == []  # save_model is not called
+    assert callbacks == [] and testadmin.ON_COMMIT_LOG == []
 
 
 def test_dry_run_invalid_is_not_an_error(call, data):
@@ -252,7 +353,7 @@ def test_dry_run_update(call, data):
     out, err = call(
         "update_object", {"model": "testapp.sales", "pk": sale.pk, "data": {"status": "draft"}, "dry_run": True}
     )
-    assert not err and out["valid"] and out["object"]["status"] == "draft"
+    assert not err and out["valid"] and "object" not in out
     sale.refresh_from_db()
     assert sale.status == "posted"
 
@@ -264,8 +365,46 @@ def test_delete_needs_confirm(call, data):
     assert out["preview"]["can_delete"] is True
     assert Sales.objects.filter(pk=sale.pk).exists()
     out, err = call("delete_object", {"model": "testapp.sales", "pk": sale.pk, "confirm": True})
-    assert not err and out == {"deleted": True, "object": {"pk": sale.pk, "str": "S-2"}}
+    assert not err and out == {"deleted": True, "object": {"id": sale.pk, "label": "S-2"}}
     assert not Sales.objects.filter(pk=sale.pk).exists()
+
+
+def test_delete_selected_needs_confirm(call, data, mcp):
+    assert mcp.get_tool("run_action").input_schema["properties"]["confirm"]["default"] is False
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [s.pk for s in data["sales"][:2]]}
+    out, err = call("run_action", args)
+    assert not err and out["confirm_required"] is True and out["count"] == 2
+    assert out["note"] == "Nothing was deleted. Call again with confirm=true to delete."
+    assert out["preview"]["model_count"] == {"sales": 2, "sales items": 1} and out["preview"]["can_delete"] is True
+    assert Sales.objects.count() == 5
+    out, err = call("run_action", {**args, "confirm": True})
+    assert not err and out["count"] == 2 and "confirm_required" not in out
+    assert sorted(Sales.objects.values_list("slug", flat=True)) == ["S-3", "S-4", "S-5"]
+
+
+def test_run_action_confirm_must_be_a_boolean(call, data):
+    """A non-boolean confirm (the string "true") is refused, not read as a truthy yes to delete."""
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [data["sales"][0].pk], "confirm": "true"}
+    out, err = call("run_action", args)
+    assert err and out["error"] == "invalid_arguments" and out["detail"] == "'confirm' has the wrong type."
+    assert Sales.objects.count() == 5
+
+
+def test_delete_selected_twin_runs_without_preview(call, data, monkeypatch):
+    def api_delete_selected(request, queryset):
+        return {"kept": queryset.count()}
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "api_delete_selected", staticmethod(api_delete_selected), raising=False)
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [data["sales"][0].pk]}
+    out, err = call("run_action", args)
+    assert not err and out["result"] == {"kept": 1} and "confirm_required" not in out
+
+
+def test_delete_selected_preview_follows_filters(call, data):
+    args = {"model": "testapp.sales", "action": "delete_selected", "all": True, "filters": {"status__exact": "draft"}}
+    out, err = call("run_action", args)
+    assert not err and out["count"] == 2 and out["preview"]["model_count"] == {"sales": 2}
+    assert Sales.objects.count() == 5
 
 
 def test_run_action(call, data):
@@ -291,6 +430,20 @@ def test_read_only_site_rejects_writes(call, data):
     assert out["actions"] == [] and out["input_schema"] == {"create": None, "update": None}
 
 
+def test_excluded_tools_profile(call, data):
+    qa = AdminMcpSite(api_site, read_only=True, excluded_tools=["get_history", "client_statement"])
+    assert [t.name for t in qa.get_tools()] == [
+        "list_models",
+        "describe_model",
+        "list_objects",
+        "resolve_entities",
+        "get_object",
+        "run_view",
+    ]
+    out, err = call("get_history", {"model": "testapp.sales", "id": data["sales"][0].pk}, site=qa)
+    assert err and out["error"] == "unknown_tool"
+
+
 # --------------------------------------------------------------------------------------------
 # permissions
 # --------------------------------------------------------------------------------------------
@@ -310,11 +463,16 @@ def test_permissions_and_scopes(call, data, superuser):
     assert err and out["error"] == "permission_denied"
     out, err = call("list_objects", {"model": "testapp.client"}, scopes=["testapp.sales:view"])
     assert err and out["error"] == "permission_denied"
+    assert out["help"] == "Call list_models to see what you may do on each model."
+    out, err = call("run_action", {"model": "testapp.sales", "action": "mark_posted", "all": True}, user=clerk)
+    assert err and out["error"] == "not_found" and out["help"].startswith("Call list_models")
+    out, err = call("get_object", {"model": "testapp.sales", "pk": 404}, user=clerk)
+    assert err and out["error"] == "not_found" and "help" not in out
 
 
 def test_non_staff_rejected(call, data, plain_user):
     out, err = call("list_models", user=plain_user)
-    assert err and out["error"] == "permission_denied"
+    assert err and out["error"] == "permission_denied" and "help" not in out  # list_models refuses too
 
 
 def test_request_flags_and_unexpected_errors(rf, superuser, data):

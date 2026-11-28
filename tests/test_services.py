@@ -84,3 +84,11 @@ def test_action_payload_must_be_object(req):
     with pytest.raises(ApiError) as exc:
         services.run_action(admin, req(), "delete_selected", ["not", "an", "object"])
     assert exc.value.code == "invalid_json"
+
+
+def test_bad_per_page_names_the_parameter(req):
+    """An out-of-range ``_per_page`` is refused with a message naming the parameter and its bounds."""
+    admin = services.get_model_admin(api_site, req(), "testapp", "sales")
+    with pytest.raises(ApiError) as exc:
+        services.changelist(api_site, admin, req(query="_per_page=0"))
+    assert exc.value.detail == "_per_page must be between 1 and 500."

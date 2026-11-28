@@ -18,7 +18,7 @@ env:
 jobs:
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       UV_PYTHON: "3.13"
       BASE: origin/${{ github.base_ref }}

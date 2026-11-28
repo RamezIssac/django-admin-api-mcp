@@ -115,3 +115,24 @@ class TestActions:
         actions = {a["name"]: a for a in body["actions"]}
         assert {"delete_selected", "mark_posted", "export_csv", "boom"} <= set(actions)
         assert actions["export_csv"]["api_twin"] is True and actions["mark_posted"]["api_twin"] is False
+        assert actions["delete_selected"]["description"] == "Delete selected sales"
+
+
+@pytest.mark.django_db
+def test_unknown_action_is_named_in_the_error(api, sales):
+    """The 404 for an action the user may not run names it."""
+    status, body = api("nope", {"pks": [sales[0].pk]})
+    assert status == 404 and body["detail"] == "No action 'nope' (or no permission)."
+
+
+def test_delete_preview_names_the_action_and_deletes_nothing(rf, superuser, sales):
+    """``delete_selected`` with ``delete_preview`` returns the action, the count and the preview, and deletes nothing."""
+    from admin_api import services
+    from tests.urls import api_site
+
+    request = rf.post("/")
+    request.user, request.is_api = superuser, True
+    admin = api_site.get_model_admin("testapp", "sales")
+    out = services.run_action(admin, request, "delete_selected", {"pks": [sales[0].pk]}, delete_preview=True)
+    assert (out["action"], out["count"]) == ("delete_selected", 1) and "preview" in out
+    assert Sales.objects.count() == 3

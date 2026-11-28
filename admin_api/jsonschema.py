@@ -8,8 +8,10 @@ Two variants:
 
 * ``create``: required = the form's required fields without an initial value (the API fills
   missing fields from the add form's initial values, given as ``default``); inline rows are new.
-* ``update``: PATCH semantics, nothing is required; inline rows may carry ``pk`` (update that
-  row) and ``"_delete": true``. Rows without ``pk`` are new rows.
+* ``update``: PATCH semantics, nothing is required; inline rows may carry ``pk`` (``id`` on MCP:
+  update that row) and ``"_delete": true``. Rows without it are new rows.
+
+File fields take ``{"filename", "content_base64"}``; ``null`` clears an optional file.
 
 Vendor keywords: ``x-related-model`` (``"app_label.model_name"``) on relation fields.
 """
@@ -23,7 +25,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .detail import inline_prefixes
 from .encoders import encode_value
-from .writes import INLINES_KEY, ROW_DELETE_KEY, form_initial
+from .writes import INLINES_KEY, ROW_DELETE_KEY, UPLOAD_KEYS, form_initial
 
 # ModelAdmin.formfield_for_manytomany appends this widget hint to M2M help texts
 _M2M_WIDGET_HINT = _("Hold down “Control”, or “Command” on a Mac, to select more than one.")
@@ -51,12 +53,22 @@ def _pk_schema(model, to_field_name=None) -> dict:
     return {"type": "string"}
 
 
-def field_schema(form_field) -> dict | None:
-    """JSON Schema for one form field, or ``None`` if the JSON API cannot set it (files)."""
+def field_schema(form_field) -> dict:
+    """JSON Schema for one form field."""
     f = form_field
     if isinstance(f, forms.FileField):
-        return None
-    if isinstance(f, forms.ModelMultipleChoiceField):
+        filename, content = UPLOAD_KEYS
+        schema = {
+            "type": "object",
+            "properties": {
+                filename: {"type": "string", "minLength": 1},
+                content: {"type": "string", "contentEncoding": "base64"},
+            },
+            "required": list(UPLOAD_KEYS),
+            "additionalProperties": False,
+            "description": "Upload: the file name and the content in base64. Leave the field out to keep the file.",
+        }
+    elif isinstance(f, forms.ModelMultipleChoiceField):
         model = f.queryset.model
         schema = {"type": "array", "items": _pk_schema(model, f.to_field_name), "uniqueItems": True}
         schema["x-related-model"] = f"{model._meta.app_label}.{model._meta.model_name}"
@@ -141,8 +153,6 @@ def form_object_schema(form_class, *, required: bool, exclude=()) -> dict:
         if name in exclude:
             continue
         schema = field_schema(f)
-        if schema is None:
-            continue
         if required and _has_value(initial.get(name)):
             default = encode_value(initial[name])
             if isinstance(default, (str, int, float, bool, list)) or default is None:
@@ -156,7 +166,7 @@ def form_object_schema(form_class, *, required: bool, exclude=()) -> dict:
     return out
 
 
-def _inline_schemas(model_admin, request, obj, *, change: bool) -> dict:
+def _inline_schemas(model_admin, request, obj, *, change: bool, row_id: str) -> dict:
     out = {}
     for prefix, FormSet, inline in inline_prefixes(model_admin, request, obj, change):
         fk = getattr(FormSet, "fk", None)
@@ -166,8 +176,8 @@ def _inline_schemas(model_admin, request, obj, *, change: bool) -> dict:
         description = f"Rows of {opts.verbose_name_plural}."
         if change:
             row["properties"] = {
-                "pk": {**_pk_schema(FormSet.model), "description": "Existing row to update; omit for a new row."},
-                ROW_DELETE_KEY: {"type": "boolean", "description": "Delete the existing row given by pk."},
+                row_id: {**_pk_schema(FormSet.model), "description": "Existing row to update; omit for a new row."},
+                ROW_DELETE_KEY: {"type": "boolean", "description": f"Delete the existing row given by {row_id}."},
                 **row["properties"],
             }
             initial = form_initial(FormSet.form, None)
@@ -178,7 +188,7 @@ def _inline_schemas(model_admin, request, obj, *, change: bool) -> dict:
             ]
             description += " Rows not mentioned are kept unchanged."
             if required:
-                description += f" New rows (without pk) need: {', '.join(required)}."
+                description += f" New rows (without {row_id}) need: {', '.join(required)}."
         schema = {"type": "array", "items": row, "description": description}
         if not change and FormSet.max_num is not None:
             schema["maxItems"] = FormSet.max_num
@@ -189,11 +199,11 @@ def _inline_schemas(model_admin, request, obj, *, change: bool) -> dict:
     return out
 
 
-def payload_schema(model_admin, request, obj=None, *, change: bool) -> dict:
+def payload_schema(model_admin, request, obj=None, *, change: bool, row_id: str = "pk") -> dict:
     """Schema of the JSON body for create (``change=False``) or update (``change=True``)."""
     form_class = model_admin.get_form(request, obj, change=change)
     schema = {"$schema": SCHEMA_DIALECT, **form_object_schema(form_class, required=not change)}
-    inlines = _inline_schemas(model_admin, request, obj, change=change)
+    inlines = _inline_schemas(model_admin, request, obj, change=change, row_id=row_id)
     if inlines:
         schema["properties"][INLINES_KEY] = {
             "type": "object",
@@ -204,13 +214,13 @@ def payload_schema(model_admin, request, obj=None, *, change: bool) -> dict:
     return schema
 
 
-def input_schemas(model_admin, request, obj=None) -> dict:
+def input_schemas(model_admin, request, obj=None, *, row_id: str = "pk") -> dict:
     """``{"create": schema | None, "update": schema | None}`` for what ``request.user`` may do."""
     return {
         "create": payload_schema(model_admin, request, None, change=False)
         if obj is None and model_admin.has_add_permission(request)
         else None,
-        "update": payload_schema(model_admin, request, obj, change=True)
+        "update": payload_schema(model_admin, request, obj, change=True, row_id=row_id)
         if model_admin.has_change_permission(request, obj)
         else None,
     }

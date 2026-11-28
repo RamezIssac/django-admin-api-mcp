@@ -38,6 +38,12 @@ class TestTokenModel:
         obj, _raw = token
         assert ApiToken.objects.get_for_raw(f"aapi_{obj.prefix}_wrong") is None
 
+    def test_mcp_user_instructions_str_is_the_user(self, superuser):
+        """MCP user instructions show as their user in the admin."""
+        from admin_api.models import McpUserInstructions
+
+        assert str(McpUserInstructions(user=superuser, instructions="Answer in Arabic.")) == "root"
+
 
 @pytest.mark.django_db
 class TestTokenAuth:
