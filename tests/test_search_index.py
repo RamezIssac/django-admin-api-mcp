@@ -30,7 +30,7 @@ from admin_api.contrib.search.models import SearchEntry, SearchIndexState
 from admin_api.mcp import AdminMcpSite
 from tests.search_site import PartyAdmin, mcp_site
 from tests.testapp import admin as testadmin
-from tests.testapp.models import Client, Party, Payment, Sales, Vendor
+from tests.testapp.models import Client, Party, Payment, Sales, Tag, Vendor
 
 
 def rows(model=None, kind="object"):
@@ -289,6 +289,12 @@ def test_polymorphic_ctype_of_a_removed_model(indexer):
     party = Party(pk=5, name="Leaf")
     party.polymorphic_ctype_id = stale.pk
     assert indexer.row_target(party) == (None, None)
+
+
+def test_a_model_without_an_indexed_admin_has_no_row_target(indexer):
+    """An object whose model has no admin in the index (nor any ancestor) gets no rows, not an error."""
+    assert Tag not in indexer.admins
+    assert indexer.row_target(Tag(pk=1)) == (None, None)
 
 
 def test_object_rows_skip_empty_fields_and_keep_the_raw_text(indexed):
