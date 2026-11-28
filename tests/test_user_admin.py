@@ -69,6 +69,7 @@ def mcp_call(rf, reader, name, args):
 
 
 def test_rest_detail_masks_the_hash(user_admin, reader, superuser):
+    """REST detail returns the admin's masked summary, never the stored hash."""
     body = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/")
     assert body["password"] == masked(superuser.password)
     assert body["username"] == "root"
@@ -76,12 +77,14 @@ def test_rest_detail_masks_the_hash(user_admin, reader, superuser):
 
 
 def test_mcp_get_object_masks_the_hash(user_admin, reader, superuser, rf):
+    """MCP ``get_object`` returns the admin's masked summary, never the stored hash."""
     data = mcp_call(rf, reader, "get_object", {"model": "auth.user", "pk": superuser.pk})
     assert data["password"] == masked(superuser.password)
     assert_no_hash(data, superuser.password)
 
 
 def test_changelist_column_masks_the_hash(user_admin, reader, superuser, monkeypatch):
+    """A changelist column on the hash field shows the masked summary."""
     monkeypatch.setattr(UserAdmin, "list_display", ("username", "password"))
     body = rest_get(reader, f"/api/v1/auth/user/?username={superuser.username}")
     assert [row["password"] for row in body["results"]] == [masked(superuser.password)]
@@ -89,6 +92,7 @@ def test_changelist_column_masks_the_hash(user_admin, reader, superuser, monkeyp
 
 
 def test_unusable_password_shows_none(user_admin, reader):
+    """An unusable hash (``!`` prefix) is returned as ``null``."""
     nobody = User.objects.create_user("nobody")
     assert not nobody.has_usable_password()
     body = rest_get(reader, f"/api/v1/auth/user/{nobody.pk}/")
