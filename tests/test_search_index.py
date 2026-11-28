@@ -435,7 +435,7 @@ def test_get_indexer_builds_one_default_indexer():
 
 def test_batch_size_defaults_to_1000(indexer):
     """Both commands and the Indexer API flush every 1000 objects unless told otherwise
-    (README: ``--batch-size 1000``). A model without index fields processes 0 objects."""
+    (docs/mcp.md: ``--batch-size 1000``). A model without index fields processes 0 objects."""
     Party.objects.bulk_create(Party(name=f"P{i}") for i in range(1001))  # bulk_create sends no post_save
     runs = [
         lambda out: call_command("search_index", "ensure", stdout=out),
