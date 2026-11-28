@@ -55,7 +55,7 @@ jobs:
           cache-dependency-glob: |
             pyproject.toml
             noxfile.py
-      # uv downloads the Python each session asks for (3.10 / 3.12 / 3.13).
+      # uv downloads the Python each session asks for (3.10 to 3.13).
       - run: uvx nox -s "${{ matrix.session }}"
 
   # admin_api.contrib.search on Postgres: pg_trgm, the GIN index and the trigram pass.

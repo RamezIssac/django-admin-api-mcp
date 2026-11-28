@@ -11,10 +11,11 @@ generated code is controlled.
 3. **Tests tie the code to the decision.** Each decision row names the test module that
    enforces it. A change without its test is unfinished.
 4. **CHANGELOG entry** citing the decision ids ([CHANGELOG.md](CHANGELOG.md)).
-5. **Bump `version`** in `pyproject.toml` (PEP 440; alphas look like `0.1.0a2`).
+5. **Bump `version`** in `pyproject.toml` (PEP 440; alphas look like `0.1.0a2`), and both
+   `version` keys of `server.json` (the MCP Registry entry) to the same value.
 6. **PR merged to `main`** with CI green (lint + the Django × MCP matrix).
 7. **Tag on main:** `git tag vX.Y.Z <merge-commit> && git push origin vX.Y.Z` — the tag must
-   equal the pyproject version (the workflow checks). The
+   equal the pyproject and `server.json` versions (the workflow checks). The
    [release workflow](.github/workflows/release.yml) re-runs the full CI, builds the
    sdist + wheel and publishes to PyPI with trusted publishing. No API token is stored
    anywhere.

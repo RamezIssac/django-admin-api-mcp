@@ -27,6 +27,14 @@ jobs:
             echo "tag v$tag does not match pyproject version $version"
             exit 1
           fi
+      - name: server.json versions must match the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          versions=$(jq -r '.version, .packages[].version' server.json | sort -u)
+          if [ "$versions" != "$tag" ]; then
+            echo "server.json versions ($versions) do not match tag v$tag"
+            exit 1
+          fi
 
   publish:
     needs: [ci, check-tag]

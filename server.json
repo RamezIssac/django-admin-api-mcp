@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.RamezIssac/django-admin-api-mcp",
+  "title": "Django Admin API MCP",
+  "description": "Your Django admin for AI agents: its permissions, forms, validation, actions and audit log.",
+  "repository": {
+    "url": "https://github.com/RamezIssac/django-admin-api-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0a4",
+  "websiteUrl": "https://github.com/RamezIssac/django-admin-api-mcp#readme",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "django-admin-api-mcp",
+      "version": "0.1.0a4",
+      "transport": {
+        "type": "streamable-http",
+        "url": "https://{host}/mcp/",
+        "headers": [
+          {
+            "name": "Authorization",
+            "description": "Bearer aapi_ token created in the Django admin (API tokens) or with manage.py create_api_token",
+            "isRequired": true,
+            "isSecret": true
+          }
+        ]
+      },
+      "environmentVariables": [
+        {
+          "name": "host",
+          "description": "Host of your Django project that mounts AdminMcpSite at /mcp/ (e.g. admin.example.com)",
+          "isRequired": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

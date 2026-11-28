@@ -40,6 +40,9 @@ MATRIX = [
     nox.param(python, django, mcp, id=f"django={django}, mcp={mcp}")
     for django, (python, _subadmin) in DJANGOS.items()
     for mcp in MCPS
+] + [
+    # Python 3.11 lies between the rows' Pythons (3.10, 3.12, 3.13); one extra row covers it.
+    nox.param("3.11", "5.2", "latest", id="django=5.2, mcp=latest, python=3.11"),
 ]
 
 

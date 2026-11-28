@@ -142,6 +142,13 @@
   nothing more (was: offer the unfiltered answer).
 - `AdminMcpSite.excluded_tools` (and `excluded_tools=`): tool names left out of `tools/list`. With
   `read_only=True, excluded_tools=["get_history"]` a question-answering client gets 6 generic tools.
+- **Docs:** the README is the front door (quick start, tool table, security model, a comparison with
+  the other admin-to-MCP packages, how the library is verified). The reference moved to
+  `docs/rest-api.md`, `docs/mcp.md`, `docs/custom-views.md` and `docs/nested-admins.md`. README
+  links are absolute GitHub URLs and work on PyPI.
+- `server.json` for the MCP Registry and the `mcp-name` line in the README. The release workflow
+  checks that its versions equal the tag.
+- The nox matrix runs Python 3.11 (Django 5.2, latest MCP SDK), matching the 3.11 classifier.
 
 ## 0.1.0a3 (2026-11-19)
 
