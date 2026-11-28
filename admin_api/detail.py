@@ -6,7 +6,7 @@ from django.contrib.admin.utils import flatten_fieldsets, lookup_field
 from django.core.exceptions import FieldDoesNotExist
 
 from .decorators import is_api_display
-from .encoders import encode_value
+from .encoders import encode_field_value, encode_value
 from .resolver import resolve
 
 
@@ -24,7 +24,7 @@ def field_value(obj, field):
         return [encode_value(o) for o in getattr(obj, field.name).all()]
     if field.is_relation and (field.many_to_one or field.one_to_one) and field.concrete:
         return encode_value(getattr(obj, field.name))
-    return encode_value(field.value_from_object(obj))
+    return encode_field_value(field, field.value_from_object(obj))
 
 
 def _name_key(name):

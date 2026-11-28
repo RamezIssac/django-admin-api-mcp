@@ -5,7 +5,7 @@
 > the API differs from the HTML admin only where you write an `api_` twin.
 
 Status: REST API built (milestones 1–8), MCP add-on built (milestones 9–15, §14).
-Package: `admin_api`. Repo: `django-admin-api/`.
+Package: `admin_api`. Repo: `django-admin-api-mcp/`.
 
 ---
 

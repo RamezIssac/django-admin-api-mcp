@@ -2,7 +2,7 @@
 # Published as "django-admin-api-mcp": "django-admin-api" is taken on PyPI by an unrelated,
 # inactive package. The import package stays `admin_api` (see the README).
 name = "django-admin-api-mcp"
-version = "0.1.0a3"
+version = "0.1.0a4"
 description = "MCP-ready Django admin: a REST API and an MCP server for AI agents from your existing ModelAdmins, driven by api_ twins."
 readme = "README.md"
 license = "MIT"
@@ -28,10 +28,10 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/RamezIssac/django-admin-api"
-Documentation = "https://github.com/RamezIssac/django-admin-api#readme"
-Repository = "https://github.com/RamezIssac/django-admin-api"
-Issues = "https://github.com/RamezIssac/django-admin-api/issues"
+Homepage = "https://github.com/RamezIssac/django-admin-api-mcp"
+Documentation = "https://github.com/RamezIssac/django-admin-api-mcp#readme"
+Repository = "https://github.com/RamezIssac/django-admin-api-mcp"
+Issues = "https://github.com/RamezIssac/django-admin-api-mcp/issues"
 
 [build-system]
 requires = ["hatchling"]

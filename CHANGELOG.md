@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.1.0a3 (unreleased)
+## 0.1.0a4 (unreleased)
+
+- **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
+  detail, MCP `get_object`, write responses and changelist columns returned the full stored hash
+  of the user model's `password`, also to a view-only user. They now return the masked summary the
+  admin shows (`{"algorithm", "iterations", "salt", "hash"}` with salt and hash cut to their first
+  characters), or `null` for an unusable password. Upgrade if the stock `UserAdmin` (or any admin
+  of the user model) is registered on a site the API wraps.
+- The README quick start builds `api_site` before `admin.site.urls` and has its imports: the token
+  admin registered after the admin URLs made `GET /admin/` answer 500 (`NoReverseMatch` for
+  `app_list`).
+- `LICENSE` file (MIT), shipped in the wheel and the sdist.
+- The GitHub repository is renamed to `RamezIssac/django-admin-api-mcp`; project URLs point to it
+  (old URLs redirect).
+
+## 0.1.0a3 (2026-11-19)
 
 - **The MCP `confirm_token` is single-use and bound to the object's state.** It was a stateless
   signature, valid 15 minutes for any number of writes: one dry run allowed repeated writes, from

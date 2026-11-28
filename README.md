@@ -1,6 +1,6 @@
 # django-admin-api-mcp (import name: `admin_api`)
 
-[![CI](https://github.com/RamezIssac/django-admin-api/actions/workflows/ci.yml/badge.svg)](https://github.com/RamezIssac/django-admin-api/actions/workflows/ci.yml)
+[![CI](https://github.com/RamezIssac/django-admin-api-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/RamezIssac/django-admin-api-mcp/actions/workflows/ci.yml)
 
 **[Design doc](docs/DESIGN.md)** · **[Decision index](docs/DECISIONS.md)** · [Changelog](CHANGELOG.md) · [Releasing](RELEASING.md)
 
@@ -57,11 +57,19 @@ INSTALLED_APPS += ["admin_api"]
 MIDDLEWARE += ["admin_api.middleware.ApiRequestMiddleware"]
 
 # urls.py
-api_site = AdminApiSite(admin_site=admin.site)
-urlpatterns += [path("api/", api_site.urls)]  # → /api/v1/
+from django.contrib import admin
+from django.urls import path
+
+from admin_api import AdminApiSite
+
+api_site = AdminApiSite(admin_site=admin.site)  # before admin.site.urls: it registers the token admin
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", api_site.urls),  # → /api/v1/
+]
 ```
 
-Status: **alpha** (`0.1.0a2`): REST API (milestones 1–8), MCP add-on (9–15) and custom admin
+Status: **alpha** (`0.1.0a4`): REST API (milestones 1–8), MCP add-on (9–15) and custom admin
 views (17–18). Tested on Django 4.2, 5.2 and 6.1.
 The mixin is optional: admins without it are wrapped at runtime for API requests.
 

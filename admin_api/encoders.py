@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import identify_hasher
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models.fields.files import FieldFile
@@ -32,6 +34,17 @@ def encode_value(value):
         return _encoder.default(value)
     except TypeError:
         return str(value)
+
+
+def encode_field_value(field, value):
+    """``value`` of the model ``field`` as JSON. The user's password becomes the masked summary
+    the admin shows (Django's ``display_for_field`` rule), ``None`` when unusable."""
+    if field is not None and field.name == "password" and field.model == get_user_model():
+        try:
+            value = identify_hasher(value).safe_summary(value)
+        except ValueError:
+            value = None
+    return encode_value(value)
 
 
 _FIELD_TYPES = [

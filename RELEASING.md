@@ -27,7 +27,7 @@ so there is no API token to leak. A pending publisher is bound to a project name
 
 1. On PyPI: https://pypi.org/manage/account/publishing/ → *Add a new pending publisher* (GitHub tab):
    - PyPI project name: `django-admin-api-mcp`
-   - Owner: `RamezIssac` · Repository: `django-admin-api`
+   - Owner: `RamezIssac` · Repository: `django-admin-api-mcp` (the publisher of an existing project is edited under *Manage project → Publishing*)
    - Workflow name: `release.yml` · Environment name: `pypi`
 2. On GitHub: Settings → Environments -> confirm `pypi` exists (optionally with required
    reviewers, so a pushed tag alone cannot publish).
