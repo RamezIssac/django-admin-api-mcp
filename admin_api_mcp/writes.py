@@ -38,7 +38,7 @@ from django.utils.dateparse import parse_datetime
 from .detail import inline_prefixes, inline_queryset
 from .encoders import encode_value
 from .errors import ApiError
-from .sensitive import REDACTED, Redactor
+from .sensitive import Redactor
 from .sites import AdminApiSite
 
 IGNORED_KEYS = frozenset({"pk", "str"})
@@ -242,9 +242,10 @@ def _check_keys(payload: dict, allowed: set, errors: dict, where: str = ""):
 
 
 def _refuse_redacted(values: dict, base_fields, redactor, errors: dict):
-    """A sensitive field sent back with the :data:`~admin_api_mcp.sensitive.REDACTED` placeholder is an error."""
+    """A sensitive field, or a sensitive key inside a JSON value, sent back with the
+    :data:`~admin_api_mcp.sensitive.REDACTED` placeholder is an error."""
     for key in base_fields:
-        if values.get(key) == REDACTED and redactor(key):
+        if key in values and redactor.holds_placeholder(values[key], key):
             errors.setdefault(key, []).append(
                 "This is the redacted placeholder: send a new value or leave the field out."
             )

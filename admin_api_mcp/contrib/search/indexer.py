@@ -21,6 +21,7 @@ from django.db import DEFAULT_DB_ALIAS, models, transaction
 from django.utils import timezone, translation
 
 from ...mcp.resolve import _languages, is_excluded
+from ...sensitive import Redactor
 from .conf import get_engine, search_settings
 from .engines.base import MODEL, OBJECT, Entry
 from .fold import fold
@@ -108,16 +109,18 @@ class Indexer:
 
     def index_fields(self, model) -> tuple[str, ...]:
         """Union over the model's admins of ``get_search_index_fields()``, else the local fields of
-        ``search_fields`` and ``api_search_fields``."""
+        ``search_fields`` and ``api_search_fields``, minus the fields any of those admins redacts."""
         names: list = []
-        for model_admin in self.admins.get(model, ()):
+        model_admins = self.admins.get(model, ())
+        for model_admin in model_admins:
             hook = getattr(model_admin, "get_search_index_fields", None)
             if hook is not None:
                 names.extend(hook())
             else:
                 names.extend(getattr(model_admin, "search_fields", None) or ())
                 names.extend(getattr(model_admin, "api_search_fields", None) or ())
-        return local_fields(model, names)
+        redactors = [Redactor(model_admin, None) for model_admin in model_admins]
+        return tuple(f for f in local_fields(model, names) if not any(redact(f) for redact in redactors))
 
     def admin_model(self, model):
         return nearest_model(model, self.admins)

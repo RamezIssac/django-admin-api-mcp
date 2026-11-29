@@ -200,7 +200,7 @@ def changelist(api_site, model_admin, request) -> dict:
     redacted = [redactor(c.key) for c in columns]
     rows = [
         [encode_value(getattr(obj, pk_name))]
-        + [REDACTED if hide else c.value(obj, model_admin) for c, hide in zip(columns, redacted)]
+        + [REDACTED if hide else redactor.redact(c.value(obj, model_admin)) for c, hide in zip(columns, redacted)]
         for obj in cl.result_list
     ]
     keys = ["pk"] + [c.key for c in columns]

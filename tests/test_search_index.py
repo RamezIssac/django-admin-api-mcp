@@ -460,3 +460,15 @@ def test_proxy_models_get_their_own_content_type(db):
             app_label = "testapp"
 
     assert content_type_of(PartyProxy).model == "partyproxy"
+
+
+def test_sensitive_fields_stay_out_of_the_index(indexer, indexed, monkeypatch, settings):
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_search_fields", ["name", "notes"], raising=False)
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_sensitive_fields", ["notes"], raising=False)
+    assert indexer.index_fields(Client) == ("name",)
+    with indexed():
+        client = Client.objects.create(name="Acme", notes="hunter2")
+    assert rows(Client) == [(str(client.pk), "name", "acme")]
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_sensitive_fields", [], raising=False)
+    settings.ADMIN_API_SENSITIVE_FIELDS = ["notes"]
+    assert indexer.index_fields(Client) == ("name",)

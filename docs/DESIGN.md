@@ -303,6 +303,8 @@ through the inline's `get_queryset` and permission checks.
 match whole `_`-separated parts of the key, case-insensitively; the admin's `api_sensitive_fields`
 adds exact keys and `api_sensitive_exclude` removes them (`get_api_sensitive_*(request)` win).
 Inlines use their own lists. A sensitive value becomes `REDACTED` (`"[redacted]"`), the key stays.
+`Redactor.redact` walks dicts and lists, so keys inside a JSON value follow the same rule. Without a
+request (`Redactor(model_admin, None)`) only the `api_sensitive_*` attributes count.
 
 - Applied in `detail.serialize_object` (detail, write results), `serialize_inlines`,
   `serialize_totals` and `services.changelist` (both shapes; a redacted column's value is never
@@ -310,8 +312,10 @@ Inlines use their own lists. A sensitive value becomes `REDACTED` (`"[redacted]"
 - `ApiChangeList.get_filters` refuses a free-form lookup with a sensitive part
   (`?api_key__startswith=a`, `?client__api_key=…`), and `get_ordering_field` refuses `?o=` on a
   sensitive column or order field; `describe_columns` marks those columns not sortable.
-- `writes.build_post_data` refuses `REDACTED` sent as the value of a sensitive field (main form and
-  inline rows) with a field error.
+- `writes.build_post_data` refuses `REDACTED` sent as the value of a sensitive field, or of a sensitive
+  key inside a JSON value (`Redactor.holds_placeholder`), in the main form and inline rows, with a field error.
+- `contrib.search.indexer.Indexer.index_fields` drops a field any of the model's admins redacts; the
+  fingerprint follows, and `search_index ensure` prunes the old rows.
 - The user model's `password` matches the default list. With it excluded, it shows the admin's
   masked summary (`encoders.encode_field_value`).
 
