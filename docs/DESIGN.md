@@ -706,7 +706,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
 | `get_history` | `model`, `id`, `limit` | `services.history`: the object's LogEntry rows (`when`, `user`, `action`, `message` as rendered by `get_change_message`), newest first, 20 by default, at most 100, a `hint` when older rows exist |
 | `create_object` | `model`, `data`, `dry_run` | `services.create` |
 | `update_object` | `model`, `id`, `data`, `dry_run` | `services.update(partial=True)` |
-| `delete_object` | `model`, `id`, `confirm` | preview unless `confirm` |
+| `delete_object` | `model`, `id`, `confirm`, `confirm_token` | preview unless `confirm` (with `require_dry_run`, plus a `confirm_token`) |
 | `run_action` | `model`, `action`, `ids[]` or `all` + `filters{}`, `confirm`, `confirm_token` | `actions.select` + `actions.preview` without `confirm` (with `require_dry_run`, plus a `confirm_token`), `actions.execute` with it |
 | `run_view` | `model`, `view`, `id?`, `params{}`, `dry_run` | `services.run_view` (§16) |
 | *view tools* | `id?`, the view's params, `dry_run?` | views with `mcp_tool=` (§16) |
@@ -798,8 +798,8 @@ admin's queryset after the save, inside the transaction, so values written by si
 
 **`require_dry_run`.** `AdminMcpSite(api_site, require_dry_run=True)` (default `False`); an admin
 overrides it with `mcp_require_dry_run = True | False`. The gate covers `create_object`,
-`update_object`, `run_action` and `run_view` / promoted view tools of views with `writes=True`. A
-valid dry run (for `run_action`: its preview) returns `confirm_token`; the real write must pass
+`update_object`, `run_action`, `delete_object` and `run_view` / promoted view tools of views with
+`writes=True`. A valid dry run (for `run_action` and `delete_object`: its preview) returns `confirm_token`; the real write must pass
 it, or fails with 409 `dry_run_required` (no token) or 409 `invalid_confirm_token` (expired,
 forged, already used, for other arguments, or the object changed).
 
@@ -816,13 +816,14 @@ forged, already used, for other arguments, or the object changed).
   token and saves in one transaction: a failed write leaves the token unspent. Each row has
   `expires_at`; issuing a token deletes expired rows.
 - 404 and 403 come before the 409: the handlers load the object and run the write's permission
-  and scope checks (`services.check_add_permission` / `check_change_permission`,
+  and scope checks (`services.check_add_permission` / `check_change_permission` / `check_delete_permission`,
   `custom_views.check_view_permission`) before `confirm.verify`.
 - An action's token is bound to the action, the sorted `ids` (or `all`), the `filters` and, as
   state, the sorted pks the selection holds when the preview ran and when the run starts: a
   record that joins or leaves the selection voids it. Selected rows are not locked.
-- An invalid dry run returns no token. `delete_object` (it has `confirm`) and read tools are not
-  gated.
+- A delete's token is bound to the `id` and, as state, the row, `get_mcp_confirm_state` and the
+  deletion summary of the preview: a cascade row added or removed voids it.
+- An invalid dry run returns no token. Read tools are not gated.
 
 **Audit log.** `AdminMcpSite.call_tool` logs one INFO record per call to `admin_api_mcp.mcp.audit`
 (`extra={"mcp_audit": {...}}`): tool, user pk, token prefix, `REMOTE_ADDR`, model, pk, view,

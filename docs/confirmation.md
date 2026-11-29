@@ -1,8 +1,8 @@
 # How confirmation works
 
 A write can be checked before it runs: a dry run for creates, updates and write views, a preview for
-deletes and admin actions. With `require_dry_run`, an MCP write also needs the single-use `confirm_token`
-of that check. This page covers each step, what voids a token, and how REST differs from MCP. The design
+deletes and admin actions. With `require_dry_run`, an MCP write or delete also needs the single-use
+`confirm_token` of that check. This page covers each step, what voids a token, and how REST differs from MCP. The design
 record is [DESIGN.md §14.7](DESIGN.md#147-write-safety-010a2).
 
 ## At a glance
@@ -12,7 +12,7 @@ record is [DESIGN.md §14.7](DESIGN.md#147-write-safety-010a2).
 | `create_object`, `update_object` | `dry_run=true` validates and saves nothing; without it the write runs at once | The real write needs the `confirm_token` of a valid dry run of the same write |
 | `run_view` and view tools of a write view | `dry_run=true` checks permissions and params; the view does not run | The real run needs the `confirm_token` of a valid dry run |
 | `run_action` | A preview unless `confirm=true` | The preview returns a `confirm_token`; `confirm=true` also needs it |
-| `delete_object` | A preview unless `confirm=true` | The same: deletes are not token-gated |
+| `delete_object` | A preview unless `confirm=true` | The preview returns a `confirm_token`; `confirm=true` also needs it |
 | Read tools | No confirmation | No confirmation |
 
 ## Dry run of create and update
@@ -55,7 +55,7 @@ create_object(model="store.client", data={"name": "Zeta"}, confirm_token="aBc…
 The token is a signed random id. The server stores it in `McpConfirmation` with a SHA-256 fingerprint of
 what it allows: the user, the API token, the operation, the model path and parents, the exact arguments
 (`data`, `id`, `params`; for an action its name, `ids` or `all`, and `filters`), and the state the write
-depends on.
+depends on. A delete's token also pins the deletion summary of its preview.
 
 **What voids a token**
 
@@ -67,14 +67,16 @@ depends on.
 - The object's stored row changed since the dry run (every concrete field, read fresh from the database).
 - The admin's `get_mcp_confirm_state(request, obj)` returns something else (see below).
 - For an action: a record joined or left the selection between the preview and the run.
+- For a delete: what it removes changed since the preview (a cascade row added or removed, a new
+  protected object).
 - It was issued by another `AdminMcpSite` (the signature salt carries the site name), or it was altered.
 
 **What does not void a token**
 
 - A call that fails verification leaves the token unspent: a mismatched token can still be used for the
   write it was issued for.
-- A write that fails (validation, a database error) rolls back in the same transaction as the token, which
-  stays unspent.
+- A write that fails (validation, a database error, a protected delete) rolls back in the same transaction as
+  the token, which stays unspent.
 - Inline rows are not part of the row state. Pin them with `get_mcp_confirm_state` when the write depends
   on them.
 - An action's selected rows are not locked between the preview and the run.
@@ -102,7 +104,16 @@ bound to the selection (the sorted IDs it holds, or `all` with its `filters`), a
 it answers 409 `dry_run_required`.
 
 `delete_object` without `confirm=true` returns `{"deleted": false, "confirm_required": true, "preview": …}`
-with the same delete confirmation data (cascades, protected objects) and deletes nothing.
+with the same delete confirmation data (cascades, protected objects) and deletes nothing. With
+`require_dry_run` it adds a `confirm_token` bound to the record, its row and that deletion summary, and
+`confirm=true` without it answers 409 `dry_run_required`:
+
+```text
+delete_object(model="store.client", id=41)
+  -> {"deleted": false, "confirm_required": true, "preview": {…}, "confirm_token": "aBc…:1t2…", …}
+delete_object(model="store.client", id=41, confirm=true, confirm_token="aBc…:1t2…")
+  -> {"deleted": true, "object": {"id": 41, "label": "Zeta"}}
+```
 
 ## REST and MCP
 
@@ -111,14 +122,14 @@ with the same delete confirmation data (cascades, protected objects) and deletes
 | Create, update | Writes at once; no dry run | `dry_run=true`; optional token gate |
 | Write views | Run at once | `dry_run=true`; optional token gate |
 | Admin actions | Preview unless `"confirm": true` ([REST actions](rest-api.md#actions)) | Preview unless `confirm=true`; optional token gate |
-| Delete | `DELETE` deletes at once; `GET <pk>/delete-preview/` is a separate call | Preview unless `confirm=true` |
+| Delete | `DELETE` deletes at once; `GET <pk>/delete-preview/` is a separate call | Preview unless `confirm=true`; optional token gate |
 | `confirm_token` | Never issued | Issued with `require_dry_run` |
 
 ## Settings
 
 | Setting | Where | Default | Effect |
 |---|---|---|---|
-| `require_dry_run=True` | `AdminMcpSite(api_site, …)` | `False` | Token gate on creates, updates, write views and actions |
+| `require_dry_run=True` | `AdminMcpSite(api_site, …)` | `False` | Token gate on creates, updates, write views, actions and deletes |
 | `mcp_require_dry_run = True` / `False` | `ModelAdmin` | `None` (follow the site) | Turns the gate on or off for one admin |
 | `confirm_token_max_age` | `AdminMcpSite` subclass | `900` | Seconds a token stays valid |
 | `get_mcp_confirm_state(self, request, obj)` | `ModelAdmin` (`ApiAdminMixin`) | `None` | Extra state the token is bound to, such as the ID of a status log's last row; plain values; `obj` is `None` for a create |

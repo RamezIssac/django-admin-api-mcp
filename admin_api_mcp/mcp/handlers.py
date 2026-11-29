@@ -17,7 +17,7 @@ from django.db import router, transaction
 from django.http import QueryDict
 from django.utils.translation import gettext
 
-from .. import actions, custom_views, services
+from .. import actions, custom_views, deletion, services
 from ..changelist import PER_PAGE_PARAM, SHAPE_PARAM, describe_columns, get_columns
 from ..errors import InvalidArguments, NotFound, PermissionDeniedError
 from ..nested import ModelPath
@@ -487,19 +487,51 @@ def _not_deleted_note() -> str:
     return gettext("Nothing was deleted. Call again with confirm=true to delete.")
 
 
+def _preview_required() -> confirm.DryRunRequired:
+    """The 409 for a gated delete or action called with confirm=true and no confirm_token."""
+    return confirm.DryRunRequired(
+        gettext(
+            "This server requires a preview first. Call again without confirm, then repeat the call "
+            "with confirm=true and the confirm_token the preview returned."
+        )
+    )
+
+
+def _delete_state(model_admin, request, obj, *, lock=False, preview=None) -> dict:
+    """What a delete's confirm token pins: the object's row, the admin's extra state and what the
+    delete would remove (cascades, protected objects)."""
+    state = confirm.write_state(model_admin, request, obj, lock=lock)
+    return {**state, "preview": preview or deletion.delete_preview(model_admin, request, obj)}
+
+
 def delete_object(site, request, args) -> dict:
+    """A preview of the delete; with confirm=true, the delete. With ``require_dry_run`` the preview
+    issues a confirm_token bound to the object and its cascades, and the delete needs it."""
     _ensure_writable(site)
     model_admin, _label = _model_admin(site, request, args)
     pk = _id_arg(args)
+    obj = services.get_object(model_admin, request, pk)
+    services.check_delete_permission(model_admin, request, obj)
+    scope = _write_scope(request, pk=str(pk))
+    gated = site.requires_dry_run(model_admin)
     if not _arg(args, "confirm", bool, required=False, default=False):
-        preview = services.delete_preview(model_admin, request, pk)
-        return {
-            "deleted": False,
-            "confirm_required": True,
-            "preview": mcp_keys(preview),
-            "note": _not_deleted_note(),
-        }
-    return {"deleted": True, "object": mcp_keys(services.delete(model_admin, request, pk)["deleted"])}
+        preview = deletion.delete_preview(model_admin, request, obj)
+        out = {"deleted": False, "confirm_required": True, "preview": mcp_keys(preview), "note": _not_deleted_note()}
+        if gated:
+            state = _delete_state(model_admin, request, obj, preview=preview)
+            out["confirm_token"] = confirm.issue(site, request, "delete_object", scope, state)
+            out["note"] = gettext(
+                "Nothing was deleted. To delete, call again with confirm=true and this confirm_token."
+            )
+        return out
+    run = partial(deletion.delete_object, model_admin, request, obj)
+    if gated:
+        token = args.get("confirm_token")
+        if not token:
+            raise _preview_required()
+        state = partial(_delete_state, model_admin, request, obj, lock=True)
+        run = partial(_confirmed_write, site, request, model_admin, token, "delete_object", scope, state, run)
+    return {"deleted": True, "object": mcp_keys(run())}
 
 
 def run_action(site, request, args) -> dict:
@@ -533,12 +565,7 @@ def run_action(site, request, args) -> dict:
     if gated:
         token = args.get("confirm_token")
         if not token:
-            raise confirm.DryRunRequired(
-                gettext(
-                    "This server requires a preview first. Call again without confirm, then repeat the call "
-                    "with confirm=true and the confirm_token the preview returned."
-                )
-            )
+            raise _preview_required()
         return mcp_keys(_confirmed_write(site, request, model_admin, token, "run_action", scope, selection.state, run))
     return mcp_keys(run())
 
@@ -718,7 +745,17 @@ TOOLS = [
         "Delete an object",
         "Without confirm: returns what would be deleted (cascades, protected objects) and deletes "
         "nothing. With confirm=true: deletes the object.",
-        _model_args({**_RECORD, "confirm": {"type": "boolean", "default": False, "description": "Actually delete."}}),
+        _model_args(
+            {
+                **_RECORD,
+                "confirm": {"type": "boolean", "default": False, "description": "Actually delete."},
+                "confirm_token": {
+                    **CONFIRM_TOKEN_ARG,
+                    "description": "Only when the server requires a dry run first: the confirm_token returned "
+                    "by the preview of this delete.",
+                },
+            }
+        ),
         _IDEMPOTENT_WRITE,
         writes=True,
     ),
