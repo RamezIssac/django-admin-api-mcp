@@ -71,6 +71,8 @@ user model's `password` is redacted by the default list; excluded, it shows the 
 
 - A free-form filter through a sensitive field (`?api_key__startswith=a`, `?client__token=…`) answers
   `400 bad_lookup`.
+- A sensitive column is `"sortable": false` in `schema/`, and `?o=` on it (or on a column whose
+  `admin_order_field` is sensitive) answers `400 bad_lookup`.
 - A write that sends `"[redacted]"` as the value of a sensitive field answers `400 validation_failed` on that
   field.
 - History (`history/`, MCP `get_history`) carries field names, not values.

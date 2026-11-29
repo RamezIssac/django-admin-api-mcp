@@ -126,12 +126,13 @@ def lookup_fields(model_admin, request) -> set[str]:
 
 
 class ApiChangeList(ChangeList):
-    """ChangeList that can skip fetching results (used by the schema endpoint) and refuses free-form
-    filter lookups on fields the API does not show or redacts."""
+    """ChangeList that can skip fetching results (used by the schema endpoint), refuses free-form
+    filter lookups on fields the API does not show or redacts, and refuses a sort on a redacted column."""
 
-    def __init__(self, *args, schema_only=False, **kwargs):
+    def __init__(self, request, *args, schema_only=False, **kwargs):
         self._schema_only = schema_only
-        super().__init__(*args, **kwargs)
+        self._request = request
+        super().__init__(request, *args, **kwargs)
 
     def get_filters(self, request):
         filters = super().get_filters(request)  # runs the admin's own lookup_allowed
@@ -148,6 +149,14 @@ class ApiChangeList(ChangeList):
             if field.name not in allowed:
                 raise DisallowedModelAdminLookup(f"Filtering by {key} not allowed")
         return filters
+
+    def get_ordering_field(self, field_name):
+        """The field ``?o=`` sorts ``field_name`` on; a redacted column or order field is refused."""
+        order_field = super().get_ordering_field(field_name)
+        key = _name_key(field_name)
+        if sorts_on_redacted(Redactor(self.model_admin, self._request), key, order_field):
+            raise DisallowedModelAdminLookup(f"Ordering by {key} not allowed")
+        return order_field
 
     def get_results(self, request):
         if self._schema_only:
@@ -198,8 +207,10 @@ def build_changelist(model_admin, request, columns, *, per_page=None, schema_onl
             model_admin.search_help_text,
             schema_only=schema_only,
         )
-    except (IncorrectLookupParameters, SuspiciousOperation) as exc:
-        raise BadLookup(str(exc) or "Invalid filter, ordering or page parameter.") from exc
+    except DisallowedModelAdminLookup as exc:
+        raise BadLookup(str(exc)) from exc
+    except (IncorrectLookupParameters, SuspiciousOperation) as exc:  # ORM text names the model's fields
+        raise BadLookup("Invalid filter, ordering or page parameter.") from exc
 
 
 def describe_filters(cl: ApiChangeList) -> list[dict]:
@@ -220,8 +231,15 @@ def describe_filters(cl: ApiChangeList) -> list[dict]:
     return out
 
 
+def sorts_on_redacted(redactor, key, order_field) -> bool:
+    """True when sorting column ``key`` on ``order_field`` would order rows by a redacted value."""
+    parts = order_field.lstrip("-").split(LOOKUP_SEP) if isinstance(order_field, str) else ()
+    return redactor(key) or any(redactor(part) for part in parts)
+
+
 def describe_columns(columns, model_admin, request) -> list[dict]:
     sortable = set(model_admin.get_sortable_by(request) or ())
+    redactor = Redactor(model_admin, request)
     out = []
     for index, col in enumerate(columns):
         entry = {"name": col.key, "label": col.label(model_admin), "kind": col.kind, "type": None}
@@ -229,12 +247,16 @@ def describe_columns(columns, model_admin, request) -> list[dict]:
             entry["type"] = field_type(col.field)
             if getattr(col.field, "choices", None):
                 entry["choices"] = [{"value": encode_value(v), "display": str(d)} for v, d in col.field.flatchoices]
-        entry["sortable"] = col.name in sortable and (col.kind == "field" or _has_ordering(col, model_admin))
+        order_field = col.name if col.kind == "field" else _order_field(col, model_admin)
+        entry["sortable"] = (
+            col.name in sortable and bool(order_field) and not sorts_on_redacted(redactor, col.key, order_field)
+        )
         entry["order_index"] = index  # value to use in ?o=
         out.append(entry)
     return out
 
 
-def _has_ordering(col, model_admin) -> bool:
+def _order_field(col, model_admin):
+    """The ``admin_order_field`` of a callable column, or ``None``."""
     func = col.name if callable(col.name) else getattr(model_admin, col.name, None)
-    return bool(getattr(func, "admin_order_field", None))
+    return getattr(func, "admin_order_field", None)

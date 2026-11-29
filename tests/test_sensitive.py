@@ -168,7 +168,7 @@ def test_describe_model_and_schema_carry_no_values(api, mcp, sale, hidden):
 # --------------------------------------------------------------------------------------------
 def test_a_redacted_field_is_no_filter(api, sale, hidden, settings):
     status, body = api("get", f"{SALES}?value__gte=4000")
-    assert status == 400 and body["error"] == "bad_lookup"
+    assert status == 400 and body["detail"] == "Filtering by value__gte not allowed"
     settings.ADMIN_API_SENSITIVE_FIELDS = ["notes"]
     status, body = api("get", f"{SALES}?client__notes__startswith=x")
     assert status == 400 and body["error"] == "bad_lookup"
@@ -186,3 +186,15 @@ def test_the_placeholder_is_refused_as_a_value(api, sale, monkeypatch):
     assert body["inlines"]["items"]["rows"][0]["errors"]["product"]
     sale.refresh_from_db()
     assert sale.slug == "S-1"
+
+
+def test_a_redacted_column_is_no_sort(api, mcp, sale, hidden):
+    for o in ("4", "-4", "0.5"):  # value, and doubled whose admin_order_field is value
+        status, body = api("get", f"{SALES}?o={o}")
+        assert status == 400 and body["detail"].startswith("Ordering by "), (o, body)
+    _, schema = api("get", f"{SALES}schema/")
+    sortable = {c["name"]: c["sortable"] for c in schema["columns"]}
+    assert sortable["value"] is False and sortable["doubled"] is False and sortable["slug"] is True
+    out, err = mcp("list_objects", {"model": "testapp.sales", "ordering": "value"})
+    assert err and out["detail"].endswith("Sortable columns: client, date, slug, status."), out
+    assert api("get", f"{SALES}?o=-0")[0] == 200

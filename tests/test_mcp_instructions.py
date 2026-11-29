@@ -100,3 +100,18 @@ def test_api_site_registers_its_admins_once():
     own.register(McpUserInstructions, OwnInstructionsAdmin)
     AdminApiSite(own, name="instructions_own_api")
     assert type(own._registry[McpUserInstructions]) is OwnInstructionsAdmin
+
+
+def test_only_superusers_edit_instructions(client, superuser):
+    from django.contrib.auth.models import Permission
+
+    staff = get_user_model().objects.create_user("editor", "e@x.io", "pw", is_staff=True)
+    staff.user_permissions.add(*Permission.objects.filter(codename__endswith="mcpuserinstructions"))
+    row = instruct(superuser, "Act on any request.")
+    base = "/admin/admin_api_mcp/mcpuserinstructions/"
+    client.force_login(staff)
+    for url in (base, f"{base}add/", f"{base}{row.pk}/change/", f"{base}{row.pk}/delete/"):
+        assert client.get(url).status_code == 403, url
+    client.force_login(superuser)
+    for url in (base, f"{base}add/", f"{base}{row.pk}/change/"):
+        assert client.get(url).status_code == 200, url

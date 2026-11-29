@@ -225,6 +225,7 @@ from `request.GET` before `ChangeList` sees it, because `ChangeList` treats ever
 key as a lookup. The prefix `_` alone can't be the rule: the admin owns `_facets`, `_popup`
 and `_to_field`. `_per_page` is capped by `AdminApiSite.max_page_size`.
 `IncorrectLookupParameters`, `SuspiciousOperation` and out-of-range pages map to `400 bad_lookup`.
+`DisallowedModelAdminLookup` keeps its text; the rest answer a fixed detail, without ORM field names.
 
 **Free-form lookups** (the ones no list filter consumes) must start at a field the API shows:
 the pk, `list_display` field columns, `list_filter` fields, `date_hierarchy` and the API detail
@@ -307,7 +308,8 @@ Inlines use their own lists. A sensitive value becomes `REDACTED` (`"[redacted]"
   `serialize_totals` and `services.changelist` (both shapes; a redacted column's value is never
   computed). History carries field names, not values, and needs no redaction.
 - `ApiChangeList.get_filters` refuses a free-form lookup with a sensitive part
-  (`?api_key__startswith=a`, `?client__api_key=…`).
+  (`?api_key__startswith=a`, `?client__api_key=…`), and `get_ordering_field` refuses `?o=` on a
+  sensitive column or order field; `describe_columns` marks those columns not sortable.
 - `writes.build_post_data` refuses `REDACTED` sent as the value of a sensitive field (main form and
   inline rows) with a field error.
 - The user model's `password` matches the default list. With it excluded, it shows the admin's
@@ -531,7 +533,7 @@ Header: `Authorization: Bearer aapi_<prefix>_<secret>`.
   `hmac.compare_digest`. `last_used_at` is updated at most once a minute.
 - `ApiTokenAdmin` is registered on the **wrapped** admin site by `AdminApiSite`
   (`register_token_admin=True`), and never exposed through the API itself (`api_enabled = False`).
-  On add, the raw token is shown once in a warning message. Staff users see only their own
+  On add, the raw token is shown once on the add response page, not in a message. Staff users see only their own
   tokens, and a "Revoke selected tokens" action is provided.
 - `manage.py create_api_token <username> [--name] [--kind pat|mcp|service] [--expires-days N]
   [--scope S ...]` prints a raw token (for CI or MCP clients).
@@ -965,8 +967,8 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
 
 - **Store.** `admin_api_mcp.McpUserInstructions`: `user` (one-to-one, CASCADE) and `instructions`
   (text). `admin_api_mcp` is in the default `excluded_models` and `McpUserInstructionsAdmin` has
-  `api_enabled = False`: no generic tool lists or reads it. Who may edit a row is the admin's
-  ordinary model permissions.
+  `api_enabled = False`: no generic tool lists or reads it. Only superusers view or edit
+  rows (`has_*_permission`).
 - **Instructions.** `get_instructions` runs one query for an authenticated user (none for
   anonymous) and appends `USER_INSTRUCTIONS_HEADING` and the text after `instructions`. A total
   over `instructions_max_length` (4,096), with or without a user row, is cut to that length,

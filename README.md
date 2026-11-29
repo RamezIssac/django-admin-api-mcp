@@ -110,7 +110,7 @@ admin validation: [how the MCP is built on top of the API](https://github.com/Ra
   to `admin_api_mcp.mcp.audit`, without the submitted data.
 - **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
   Sensitive fields (`password`, `secret`, `token`, `api_key` and similar) come back as `"[redacted]"` in REST and
-  MCP, and cannot be filtered on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
+  MCP, and cannot be filtered or sorted on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
   `api_sensitive_exclude` adjust it per admin ([sensitive fields](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#sensitive-fields)).
 
 Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md).

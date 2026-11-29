@@ -227,7 +227,7 @@ def test_admin_form_scopes(client, superuser):
     resp = client.post(
         url, {"user": superuser.pk, "name": "ui", "kind": "pat", "scopes_text": "testapp.sales:view\ncash.*:*"}
     )
-    assert resp.status_code == 302
+    assert resp.status_code == 200 and resp.context["raw_token"]
     token = ApiToken.objects.get(name="ui")
     assert token.scopes == ["testapp.sales:view", "cash.*:*"]
     change = client.get(f"/admin/admin_api_mcp/apitoken/{token.pk}/change/").content.decode()
