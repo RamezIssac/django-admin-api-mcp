@@ -373,12 +373,105 @@ def test_write_views_are_gated(call, gated, ahmed):
     assert sale.status == "posted"
 
 
-def test_delete_and_read_tools_are_not_gated(call, gated, ahmed):
-    out, err = call(gated, "list_objects", {"model": "testapp.client"})
+def test_read_tools_are_not_gated(call, gated, ahmed):
+    _out, err = call(gated, "list_objects", {"model": "testapp.client"})
     assert not err
+
+
+def delete_args(sale, **extra):
+    return {"model": "testapp.sales", "id": sale.pk, **extra}
+
+
+def test_delete_preview_token_unlocks_the_delete_once(call, gated, ahmed):
+    """A gated delete previews with a confirm_token; confirm=true deletes only with it, and only once."""
     sale = Sales.objects.create(slug="S-1", client=ahmed)
-    out, err = call(gated, "delete_object", {"model": "testapp.sales", "pk": sale.pk, "confirm": True})
+    out, err = call(gated, "delete_object", delete_args(sale, confirm=True))
+    assert err and out["error"] == "dry_run_required" and "Call again without confirm" in out["detail"]
+    preview, err = call(gated, "delete_object", delete_args(sale))
+    assert not err and preview["deleted"] is False and preview["confirm_token"]
+    assert preview["note"] == "Nothing was deleted. To delete, call again with confirm=true and this confirm_token."
+    token = preview["confirm_token"]
+    out, err = call(gated, "delete_object", delete_args(sale, confirm=True, confirm_token=token))
     assert not err and out["deleted"] is True
+    assert not Sales.objects.filter(pk=sale.pk).exists()
+    Sales.objects.create(pk=sale.pk, slug="S-1", client=ahmed)  # the same row again
+    out, err = call(gated, "delete_object", delete_args(sale, confirm=True, confirm_token=token))
+    assert err and out["error"] == "invalid_confirm_token" and "already used" in out["detail"]
+    assert Sales.objects.filter(pk=sale.pk).exists()
+
+
+def test_delete_token_is_bound_to_the_object(call, gated, ahmed):
+    one, two = Sales.objects.create(slug="S-1", client=ahmed), Sales.objects.create(slug="S-2", client=ahmed)
+    preview, _ = call(gated, "delete_object", delete_args(one))
+    out, err = call(gated, "delete_object", delete_args(two, confirm=True, confirm_token=preview["confirm_token"]))
+    assert err and out["error"] == "invalid_confirm_token"
+    out, err = call(gated, "delete_object", delete_args(one, confirm=True, confirm_token=preview["confirm_token"]))
+    assert not err, out  # the mismatch left the token unspent
+    assert list(Sales.objects.values_list("slug", flat=True)) == ["S-2"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda sale: Sales.objects.filter(pk=sale.pk).update(value=Decimal(99)),
+        lambda sale: SalesItem.objects.create(sales=sale, product="Milk"),  # a new cascade
+    ],
+    ids=["row", "cascade"],
+)
+def test_delete_token_is_bound_to_the_row_and_the_cascades(call, gated, ahmed, change):
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    preview, _ = call(gated, "delete_object", delete_args(sale))
+    change(sale)
+    out, err = call(gated, "delete_object", delete_args(sale, confirm=True, confirm_token=preview["confirm_token"]))
+    assert err and out["error"] == "invalid_confirm_token" and "changed" in out["detail"]
+    assert Sales.objects.filter(pk=sale.pk).exists()
+
+
+def test_a_refused_delete_leaves_the_token_unspent(call, gated, ahmed):
+    """Protected related objects refuse the delete after the token check; the rollback restores the token."""
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    preview, _ = call(gated, "delete_object", {"model": "testapp.client", "id": ahmed.pk})
+    assert preview["preview"]["protected"] == ["Sales: S-1"]
+    args = {"model": "testapp.client", "id": ahmed.pk, "confirm": True, "confirm_token": preview["confirm_token"]}
+    out, err = call(gated, "delete_object", args)
+    assert err and out["error"] == "protected"
+    assert confirm._model().objects.get().used_at is None
+    assert Client.objects.filter(pk=ahmed.pk).exists() and Sales.objects.filter(pk=sale.pk).exists()
+
+
+def test_delete_gate_follows_the_admin_override(call, gated, ahmed, monkeypatch):
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    monkeypatch.setattr(type(api_site.get_model_admin("testapp", "sales")), "mcp_require_dry_run", False, raising=False)
+    preview, _ = call(gated, "delete_object", delete_args(sale))
+    assert "confirm_token" not in preview
+    out, err = call(gated, "delete_object", delete_args(sale, confirm=True))
+    assert not err and out["deleted"] is True
+
+
+def test_ungated_delete_needs_no_token_and_issues_none(call, ahmed):
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    site = AdminMcpSite(api_site)
+    preview, _ = call(site, "delete_object", delete_args(sale))
+    assert (
+        "confirm_token" not in preview
+        and preview["note"] == "Nothing was deleted. Call again with confirm=true to delete."
+    )
+    out, err = call(site, "delete_object", delete_args(sale, confirm=True))
+    assert not err and out["deleted"] is True
+
+
+def test_rest_delete_stays_one_call_on_a_gated_site(client, superuser, ahmed, monkeypatch):
+    """require_dry_run gates the MCP site only: REST issues no token and DELETE deletes at once."""
+    from tests.urls import mcp_site
+
+    monkeypatch.setattr(mcp_site, "require_dry_run", True)
+    client.force_login(superuser)
+    sale = Sales.objects.create(slug="S-1", client=ahmed)
+    url = f"/api/v1/testapp/sales/{sale.pk}/"
+    preview = client.get(f"{url}delete-preview/")
+    assert preview.status_code == 200 and "confirm_token" not in preview.json()
+    assert client.delete(url).status_code == 200
+    assert not Sales.objects.filter(pk=sale.pk).exists()
 
 
 def action_args(*sales, **extra):
