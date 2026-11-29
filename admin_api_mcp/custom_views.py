@@ -224,12 +224,8 @@ def has_view_permission(model_admin, request, spec: ViewSpec, obj=None) -> bool:
 
 
 def scope_ops(spec: ViewSpec) -> set:
-    """Token scope operations a view needs: its built-in permissions; ``change`` for a write view
-    that only names custom ones (a view-only token never runs a write)."""
-    ops = {p for p in spec.permissions if p in scopes.OPS}
-    if spec.writes and not ops - {"view"}:
-        ops.add("change")
-    return ops
+    """Token scope operations a view needs (:func:`admin_api_mcp.scopes.required_ops`)."""
+    return scopes.required_ops(spec.permissions, writes=spec.writes)
 
 
 def _enabled(spec: ViewSpec, mcp: bool, read_only: bool) -> bool:

@@ -84,6 +84,15 @@ def request_allows(request, opts, op: str) -> bool:
     return scopes_allow(scopes, opts.app_label, opts.model_name, op)
 
 
+def required_ops(permissions, *, writes: bool) -> set[str]:
+    """The built-in operations an admin action or custom view needs: the ones it declares, plus
+    ``change`` for a write that declares none of ``add``, ``change`` or ``delete``."""
+    ops = {perm for perm in permissions if perm in OPS}
+    if writes and not ops - {"view"}:
+        ops.add("change")
+    return ops
+
+
 VERBS = {
     "view": gettext_lazy("view"),
     "add": gettext_lazy("add"),

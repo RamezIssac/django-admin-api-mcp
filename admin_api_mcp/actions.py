@@ -5,9 +5,9 @@
 ``"confirm": true`` runs the action.
 
 The action runs exactly like in the admin: same ``get_actions()`` (or the ``api_actions`` /
-``get_api_actions`` twin), same permission filtering, same queryset (changelist filters +
-selection), and a POST request carrying ``action``, ``_selected_action`` and ``post`` so
-confirmation-style actions such as ``delete_selected`` complete.
+``get_api_actions`` twin), same queryset (changelist filters + selection), and a POST request
+carrying ``action``, ``_selected_action`` and ``post`` so confirmation-style actions such as
+``delete_selected`` complete. Permissions are stricter than the admin's: see :func:`available_actions`.
 
 An action that returns an ``HttpResponse`` (file export, intermediate page) cannot be
 represented in JSON: its transaction is rolled back and ``400 action_not_supported`` is
@@ -61,10 +61,30 @@ def api_twin(model_admin, name):
     return twin if callable(twin) else None
 
 
+def available_actions(model_admin, request) -> dict:
+    """``get_actions()`` less the actions the request may not run. Every operation in
+    :func:`scopes.required_ops` needs a scope; an action that declares no built-in permission also
+    needs the user's change permission (``get_actions()`` already checked the declared ones)."""
+    out = {}
+    can_change = None
+    for name, action in model_admin.get_actions(request).items():
+        declared = getattr(action_parts(action)[0], "allowed_permissions", ())
+        ops = scopes.required_ops(declared, writes="view" not in declared)
+        if not all(scopes.request_allows(request, model_admin.opts, op) for op in ops):
+            continue
+        if ops.isdisjoint(declared):  # nothing built-in declared: ops is the implied {"change"}
+            if can_change is None:
+                can_change = model_admin.has_change_permission(request)
+            if not can_change:
+                continue
+        out[name] = action
+    return out
+
+
 def describe_actions(model_admin, request) -> list[dict]:
     out = []
     names = model_format_dict(model_admin.opts)
-    for action in model_admin.get_actions(request).values():
+    for action in available_actions(model_admin, request).values():
         _func, name, description = action_parts(action)
         out.append(
             {
@@ -101,13 +121,10 @@ def select(model_admin, request, name, payload: dict) -> Selection:
     changelist filters in ``request.GET``). Raises before anything runs."""
     if not isinstance(payload, dict):
         raise InvalidJson("The action payload must be an object.")
-    actions = model_admin.get_actions(request)
+    actions = available_actions(model_admin, request)
     if name not in actions:
         raise UnknownAction(f"No action {name!r} (or no permission).")
     func, name, description = action_parts(actions[name])
-    for perm in getattr(func, "allowed_permissions", ()):
-        if perm in scopes.OPS:  # custom permissions are left to has_<perm>_permission
-            scopes.check(request, model_admin.opts, perm)
 
     select_all = bool(payload.get("all"))
     pks = payload.get("pks") or []

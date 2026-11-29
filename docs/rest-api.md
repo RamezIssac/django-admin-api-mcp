@@ -46,6 +46,11 @@ admin's delete confirmation data as `preview` (`to_delete`, `model_count`, `perm
 `{"action", "count", "messages", "result"}`. REST issues no `confirm_token`: the token gate is MCP's
 `require_dry_run` ([how confirmation works](confirmation.md)).
 
+An action runs when the user holds one of the permissions it declares (`@admin.action(permissions=[...])`),
+as in the admin, and the token has a scope for each built-in one. An action that declares none needs `change`.
+Note: declare `permissions=["view"]` on an action that only reads, not an empty list, because an action
+without declared permissions is refused to view-only users and `:view` tokens.
+
 ## Sensitive fields
 
 Detail, list (both shapes), inline rows, `totals` and write results return `"[redacted]"`

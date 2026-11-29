@@ -131,14 +131,18 @@ class SalesAdmin(admin.ModelAdmin):  # plain admin, no mixin
     date_hierarchy = "date"
     ordering = ["slug"]
     api_list_per_page = 2
-    actions = ["mark_posted", "export_csv", "boom"]
+    actions = ["mark_posted", "export_csv", "boom", "reopen"]
 
     @admin.action(description="Mark as posted", permissions=["change"])
     def mark_posted(self, request, queryset):
         updated = queryset.update(status="posted")
         self.message_user(request, f"{updated} posted.")
 
-    @admin.action(description="Export CSV")
+    @admin.action(description="Reopen")  # declares no permissions: the API requires change
+    def reopen(self, request, queryset):
+        queryset.update(status="draft")
+
+    @admin.action(description="Export CSV", permissions=["view"])
     def export_csv(self, request, queryset):
         from django.http import HttpResponse
 
