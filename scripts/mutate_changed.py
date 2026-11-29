@@ -19,8 +19,10 @@ from mutmut.mutation.diff_apply import get_diff_for_mutant
 from mutmut.stats import status_by_exit_code
 
 base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
+# The old package path lets git pair the files renamed from admin_api/, keeping only their real hunks.
+paths = ["admin_api_mcp/*.py", ":!admin_api_mcp/migrations", "admin_api/*.py", ":!admin_api/migrations"]
 diff = subprocess.run(
-    ["git", "diff", "-U0", "--merge-base", base, "--", "admin_api_mcp/*.py", ":!admin_api_mcp/migrations"],
+    ["git", "diff", "-U0", "--merge-base", base, "--", *paths],
     capture_output=True,
     text=True,
     check=True,

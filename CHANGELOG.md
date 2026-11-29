@@ -14,7 +14,9 @@
     `app_label.model` names in REST and MCP, and check ids (`admin_api_mcp.E001`,
     `admin_api_mcp_search.W001`) follow. Unchanged: the `ADMIN_API_*` settings names and the
     default URL namespace `admin_api`.
-  - Upgrade an existing database: after the code and settings change, run
+  - Upgrade an existing database: after the code and settings change (including project
+    migrations that name `admin_api`, such as `("admin_api", "0002_mcp_confirmation")` or
+    `to="admin_api.apitoken"`), run
     `manage.py migrate_from_admin_api --dry-run`, then `manage.py migrate_from_admin_api`, then
     `manage.py migrate`. The command migrates the new apps as far as the old ones were, copies
     the rows of the `admin_api` tables (same primary keys), copies content types and permissions with their
