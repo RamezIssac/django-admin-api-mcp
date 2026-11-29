@@ -19,6 +19,8 @@ from mutmut.mutation.diff_apply import get_diff_for_mutant
 from mutmut.stats import status_by_exit_code
 
 base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
+# CI passes the PR head; its checkout HEAD is a merge commit the reader never sees.
+commit = os.environ.get("HEAD_SHA") or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 # The old package path lets git pair the files renamed from admin_api/, keeping only their real hunks.
 paths = ["admin_api_mcp/*.py", ":!admin_api_mcp/migrations", "admin_api/*.py", ":!admin_api/migrations"]
 diff = subprocess.run(
@@ -49,7 +51,7 @@ def report(text):
 
 
 if not changed:
-    report(f"## Mutation testing\n\nNo Python source under admin_api_mcp/ changed since {base}.")
+    report(f"## Mutation testing\n\nCommit: `{commit}`. No Python source under admin_api_mcp/ changed since {base}.")
     sys.exit(0)
 
 # Re-test earlier survivors: an edited test is not a change mutmut's cache sees.
@@ -85,7 +87,7 @@ survived = counts["survived"] + counts["no tests"]
 out = [
     "## Mutation testing (changed lines only)",
     "",
-    f"Base: `{base}`. Files: {len(changed)}. Changed lines: {sum(map(len, changed.values()))}.",
+    f"Commit: `{commit}`. Base: `{base}`. Files: {len(changed)}. Changed lines: {sum(map(len, changed.values()))}.",
     "",
     "| mutants | killed | survived | other |",
     "|---|---|---|---|",
