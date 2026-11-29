@@ -130,31 +130,28 @@ def view(
     """Expose a ModelAdmin method as a custom view in the REST API and MCP. See the module docs."""
 
     def decorator(func):
+        where = f"@admin_api_mcp.view {func.__name__}:"
         permissions_ = (permissions,) if isinstance(permissions, str) else tuple(permissions)
         if writes and permissions_ == ("view",):
             permissions_ = ("change",)  # a write view does not run on view permission alone
         if not permissions_:
-            raise ImproperlyConfigured(f"@admin_api_mcp.view {func.__name__}: permissions cannot be empty.")
+            raise ImproperlyConfigured(f"{where} permissions cannot be empty.")
         form_class, properties = None, {}
         if isinstance(params, type) and issubclass(params, forms.BaseForm):
             form_class = params
             if required:
-                raise ImproperlyConfigured(f"@admin_api_mcp.view {func.__name__}: 'required' comes from the form.")
+                raise ImproperlyConfigured(f"{where} 'required' comes from the form.")
         elif isinstance(params, dict):
             properties = dict(params)
             unknown = set(required) - set(properties)
             if unknown:
-                raise ImproperlyConfigured(
-                    f"@admin_api_mcp.view {func.__name__}: required {sorted(unknown)} not in params."
-                )
+                raise ImproperlyConfigured(f"{where} required {sorted(unknown)} not in params.")
         elif params is not None:
-            raise ImproperlyConfigured(
-                f"@admin_api_mcp.view {func.__name__}: params must be a Form class or a dict of JSON Schema properties."
-            )
+            raise ImproperlyConfigured(f"{where} params must be a Form class or a dict of JSON Schema properties.")
         names = set(form_class.base_fields) if form_class is not None else set(properties)
         if mcp_tool and names & TOOL_RESERVED:
             raise ImproperlyConfigured(
-                f"@admin_api_mcp.view {func.__name__}: params {sorted(names & TOOL_RESERVED)} clash with the arguments "
+                f"{where} params {sorted(names & TOOL_RESERVED)} clash with the arguments "
                 f"of the MCP tool {mcp_tool!r}; rename them."
             )
         doc = (func.__doc__ or "").strip()
@@ -196,13 +193,11 @@ def declared_views(model_admin) -> dict[str, ViewSpec]:
         cached = {}
         for klass in reversed(cls.__mro__):
             for attr, value in vars(klass).items():
+                # an override replaces the inherited view; without the decorator it removes it
+                cached = {n: s for n, s in cached.items() if s.attname != attr}
                 spec = getattr(value, VIEW_ATTR, None)
                 if isinstance(spec, ViewSpec):
-                    # an override without the decorator removes the view
-                    cached = {n: s for n, s in cached.items() if s.attname != attr}
                     cached[spec.name] = spec
-                elif attr in {s.attname for s in cached.values()}:
-                    cached = {n: s for n, s in cached.items() if s.attname != attr}
         _class_cache[cls] = cached
     return cached
 
@@ -237,20 +232,23 @@ def scope_ops(spec: ViewSpec) -> set:
     return ops
 
 
+def _enabled(spec: ViewSpec, mcp: bool, read_only: bool) -> bool:
+    """Is ``spec`` switched on for this surface (REST or MCP, read-only or not)?"""
+    return spec.api_enabled and (spec.mcp_enabled or not mcp) and not (read_only and spec.writes)
+
+
 def available_views(model_admin, request, *, mcp: bool = False, read_only: bool = False) -> list[ViewSpec]:
     """The views ``request.user`` may run on this admin (detail views checked without an object)."""
-    out = []
-    for spec in declared_views(model_admin).values():
-        if not spec.api_enabled or (mcp and not spec.mcp_enabled) or (read_only and spec.writes):
-            continue
-        if has_view_permission(model_admin, request, spec):
-            out.append(spec)
-    return out
+    return [
+        spec
+        for spec in declared_views(model_admin).values()
+        if _enabled(spec, mcp, read_only) and has_view_permission(model_admin, request, spec)
+    ]
 
 
 def get_view(model_admin, request, name: str, *, mcp: bool = False, read_only: bool = False) -> ViewSpec:
     spec = declared_views(model_admin).get(name)
-    if spec is None or not spec.api_enabled or (mcp and not spec.mcp_enabled) or (read_only and spec.writes):
+    if spec is None or not _enabled(spec, mcp, read_only):
         raise NotFound(
             gettext("No view '%(view)s' on %(models)s.")
             % {"view": name, "models": model_admin.opts.verbose_name_plural}

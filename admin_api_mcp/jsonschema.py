@@ -71,11 +71,10 @@ def field_schema(form_field) -> dict:
     elif isinstance(f, forms.ModelMultipleChoiceField):
         model = f.queryset.model
         schema = {"type": "array", "items": _pk_schema(model, f.to_field_name), "uniqueItems": True}
-        schema["x-related-model"] = f"{model._meta.app_label}.{model._meta.model_name}"
+        schema["x-related-model"] = model._meta.label_lower
     elif isinstance(f, forms.ModelChoiceField):
         model = f.queryset.model
-        schema = {**_pk_schema(model, f.to_field_name)}
-        schema["x-related-model"] = f"{model._meta.app_label}.{model._meta.model_name}"
+        schema = {**_pk_schema(model, f.to_field_name), "x-related-model": model._meta.label_lower}
     elif isinstance(f, forms.MultipleChoiceField):
         schema = {"type": "array", "items": {"enum": _choice_values(f)}, "uniqueItems": True}
     elif isinstance(f, forms.ChoiceField):
@@ -194,7 +193,7 @@ def _inline_schemas(model_admin, request, obj, *, change: bool, row_id: str) -> 
             schema["maxItems"] = FormSet.max_num
         if not change and FormSet.min_num:
             schema["minItems"] = FormSet.min_num
-        schema["x-related-model"] = f"{opts.app_label}.{opts.model_name}"
+        schema["x-related-model"] = opts.label_lower
         out[prefix] = schema
     return out
 

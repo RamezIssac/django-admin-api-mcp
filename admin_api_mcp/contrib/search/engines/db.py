@@ -211,11 +211,10 @@ class DatabaseEngine(SearchEngine):
             return []
         found = rows.filter(_any(Q(content_type_id=ct, object_pk=pk) for ct, pk in keys)).annotate(score=score)
         order = {key: i for i, key in enumerate(keys)}
-        found = sorted(
+        return sorted(
             found.values("content_type_id", "object_pk", "field", "norm", "score"),
             key=lambda r: (order[(r["content_type_id"], r["object_pk"])], -r["score"]),
         )
-        return found
 
     def search(self, query: SearchQuery) -> list[Hit]:
         from django.contrib.contenttypes.models import ContentType

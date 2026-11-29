@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import copy
 import datetime
+import functools
 import json
 import mimetypes
 from contextlib import nullcontext
@@ -190,10 +191,6 @@ def form_initial(form_class, instance, **form_kwargs) -> dict:
     }
 
 
-def _put(data: QueryDict, key: str, values: list[str]):
-    data.setlist(key, values)
-
-
 class Uploads(MultiValueDict):
     """``request.FILES`` for the change form, built from ``{"filename", "content_base64"}`` values."""
 
@@ -227,7 +224,7 @@ def _fill_form(data, files, prefix, base_fields, values, errors):
         if isinstance(base_fields[key], forms.FileField):
             # null clears the file (ClearableFileInput); other values, such as what reads return, keep it
             if value is None:
-                _put(data, f"{full}-clear", ["on"])
+                data.setlist(f"{full}-clear", ["on"])
             elif isinstance(value, dict) and value.keys() & UPLOAD_KEYS:
                 try:
                     files.add(full, value)
@@ -235,7 +232,7 @@ def _fill_form(data, files, prefix, base_fields, values, errors):
                     errors.setdefault(key, []).append(str(exc))
             continue
         for post_key, post_values in field_post_values(full, base_fields[key], value).items():
-            _put(data, post_key, post_values)
+            data.setlist(post_key, post_values)
 
 
 def _check_keys(payload: dict, allowed: set, errors: dict, where: str = ""):
@@ -347,32 +344,25 @@ def _build_inline(data, files, prefix, FormSet, inline, request, obj, change, ro
         if errs:
             row_errors.append({"index": index, "pk": row.get("pk"), "errors": errs})
 
-    i = 0
-    for instance in existing:
-        row = updates.get(str(instance.pk), {})
+    # the existing rows first, as the formset numbers them, then the new ones
+    form_rows = [(o, updates.get(str(o.pk), {})) for o in existing] + [(None, row) for row in new_rows]
+    for i, (instance, row) in enumerate(form_rows):
         values = {**form_initial(form_class, instance), **{k: v for k, v in row.items() if k in base_fields}}
         errs: dict = {}
         _fill_form(data, files, f"{prefix}-{i}", base_fields, values, errs)
-        _put(data, f"{prefix}-{i}-{pk_name}", [str(instance.pk)])
-        if fk is not None:
-            _put(data, f"{prefix}-{i}-{fk.name}", [str(obj.pk)])
-        if row.get(ROW_DELETE_KEY):
-            _put(data, f"{prefix}-{i}-DELETE", ["on"])
+        if instance is not None:
+            data.setlist(f"{prefix}-{i}-{pk_name}", [str(instance.pk)])
+            if fk is not None:
+                data.setlist(f"{prefix}-{i}-{fk.name}", [str(obj.pk)])
+            if row.get(ROW_DELETE_KEY):
+                data.setlist(f"{prefix}-{i}-DELETE", ["on"])
         if errs:
-            row_errors.append({"index": i, "pk": instance.pk, "errors": errs})
-        i += 1
-    for row in new_rows:
-        values = {**form_initial(form_class, None), **{k: v for k, v in row.items() if k in base_fields}}
-        errs = {}
-        _fill_form(data, files, f"{prefix}-{i}", base_fields, values, errs)
-        if errs:
-            row_errors.append({"index": i, "pk": None, "errors": errs})
-        i += 1
+            row_errors.append({"index": i, "pk": getattr(instance, "pk", None), "errors": errs})
 
-    _put(data, f"{prefix}-TOTAL_FORMS", [str(i)])
-    _put(data, f"{prefix}-INITIAL_FORMS", [str(len(existing))])
-    _put(data, f"{prefix}-MIN_NUM_FORMS", ["0"])
-    _put(data, f"{prefix}-MAX_NUM_FORMS", ["1000"])
+    data.setlist(f"{prefix}-TOTAL_FORMS", [str(len(form_rows))])
+    data.setlist(f"{prefix}-INITIAL_FORMS", [str(len(existing))])
+    data.setlist(f"{prefix}-MIN_NUM_FORMS", ["0"])
+    data.setlist(f"{prefix}-MAX_NUM_FORMS", ["1000"])
     if row_errors:
         inline_errors[prefix] = {"rows": row_errors}
 
@@ -398,10 +388,8 @@ def default_process_changeform(model_admin, request, obj, change) -> ChangeformR
     model_admin.save_model(request, new_object, result.form, change)
     model_admin.save_related(request, result.form, result.formsets, change)
     change_message = model_admin.construct_change_message(request, result.form, result.formsets, not change)
-    if change:
-        model_admin.log_change(request, new_object, change_message)
-    else:
-        model_admin.log_addition(request, new_object, change_message)
+    log = model_admin.log_change if change else model_admin.log_addition
+    log(request, new_object, change_message)
     result.obj = new_object
     return result
 
@@ -412,14 +400,13 @@ def _revision_context(model_admin, request):
 
 
 def run_changeform(model_admin, post_request, obj, change):
-    pipeline = getattr(model_admin, "process_changeform", None)
+    pipeline = getattr(model_admin, "process_changeform", None) or functools.partial(
+        default_process_changeform, model_admin
+    )
     try:
         with transaction.atomic(using=router.db_for_write(model_admin.model)):
             with _revision_context(model_admin, post_request):
-                if pipeline is not None:
-                    result = pipeline(post_request, obj, change)
-                else:
-                    result = default_process_changeform(model_admin, post_request, obj, change)
+                result = pipeline(post_request, obj, change)
             if not result.valid:
                 transaction.set_rollback(True)
     except IntegrityError as exc:
@@ -433,14 +420,8 @@ def run_changeform(model_admin, post_request, obj, change):
 # errors
 # --------------------------------------------------------------------------------------------
 def _envelope(fields: dict, non_field: list, inlines: dict) -> dict:
-    out = {}
-    if fields:
-        out["fields"] = fields
-    if non_field:
-        out["non_field_errors"] = non_field
-    if inlines:
-        out["inlines"] = inlines
-    return out
+    out = {"fields": fields, "non_field_errors": non_field, "inlines": inlines}
+    return {key: errors for key, errors in out.items() if errors}
 
 
 def result_errors(result) -> dict:
@@ -453,14 +434,9 @@ def result_errors(result) -> dict:
             if form.errors:
                 pk = form.instance.pk if index < formset.initial_form_count() else None
                 rows.append({"index": index, "pk": encode_value(pk), "errors": _form_errors(form)})
-        non_form = [str(m) for m in formset.non_form_errors()]
-        if rows or non_form:
-            entry = {}
-            if rows:
-                entry["rows"] = rows
-            if non_form:
-                entry["non_form_errors"] = non_form
-            inlines[formset.prefix] = entry
+        entry = {"rows": rows, "non_form_errors": [str(m) for m in formset.non_form_errors()]}
+        if rows or entry["non_form_errors"]:
+            inlines[formset.prefix] = {key: errors for key, errors in entry.items() if errors}
     if not (fields or non_field or inlines):
         # e.g. erp_framework's whole_changeform_validation returned False without adding an error
         non_field = ["The change was rejected by validation."]
@@ -519,8 +495,7 @@ def describe_form_field(name, f) -> dict:
     if f.help_text:
         entry["help_text"] = str(f.help_text)
     if isinstance(f, forms.ModelChoiceField):
-        opts = f.queryset.model._meta
-        entry["related_model"] = f"{opts.app_label}.{opts.model_name}"
+        entry["related_model"] = f.queryset.model._meta.label_lower
     elif isinstance(f, forms.ChoiceField):
         entry["choices"] = [{"value": encode_value(v), "display": str(d)} for v, d in f.choices if v != ""]
     return entry
@@ -532,11 +507,10 @@ def describe_form(model_admin, request) -> dict:
     for prefix, FormSet, inline in inline_prefixes(model_admin, request, None, change=False):
         fk = getattr(FormSet, "fk", None)
         fields = [describe_form_field(n, f) for n, f in FormSet.form.base_fields.items() if fk is None or n != fk.name]
-        opts = FormSet.model._meta
         inlines.append(
             {
                 "prefix": prefix,
-                "model": f"{opts.app_label}.{opts.model_name}",
+                "model": FormSet.model._meta.label_lower,
                 "fields": fields,
                 "can_delete": bool(FormSet.can_delete),
                 "min_num": FormSet.min_num,

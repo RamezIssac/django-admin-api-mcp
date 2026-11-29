@@ -89,9 +89,7 @@ def _object_keys(data: dict) -> dict:
 def _input_row(row):
     if not isinstance(row, dict) or "id" not in row or "pk" in row:
         return row
-    row = dict(row)
-    row["pk"] = row.pop("id")
-    return row
+    return {**{k: v for k, v in row.items() if k != "id"}, "pk": row["id"]}
 
 
 def _input_data(data: dict) -> dict:
@@ -210,14 +208,8 @@ def _ensure_writable(site):
 
 
 def _write_result(data: dict) -> dict:
-    messages = data.pop("messages", None)
-    totals = data.pop("totals", None)
-    out = {"object": _object_keys(data)}
-    if totals:
-        out["totals"] = totals
-    if messages:
-        out["messages"] = messages
-    return out
+    extras = {key: data.pop(key, None) for key in ("totals", "messages")}
+    return {"object": _object_keys(data), **{key: value for key, value in extras.items() if value}}
 
 
 def _dry_run(site, request, model_admin, check, note: str, operation: str, scope: dict, obj) -> dict:
@@ -458,13 +450,7 @@ def get_object(site, request, args) -> dict:
         data["children"] = {c["segment"]: {"model": c["model"], "parents": c["parents"]} for c in children}
     # REST gives urls; MCP gives the names of the detail views (run them with run_view)
     declared = custom_views.declared_views(model_admin)
-    views = [
-        name
-        for name in data.pop("views", {})
-        if declared[name].mcp_enabled
-        and not (site.read_only and declared[name].writes)
-        and site.is_view_exposed(model_admin, declared[name])
-    ]
+    views = [name for name in data.pop("views", {}) if site._view_listed(model_admin, declared[name])]
     if views:
         data["views"] = views
     return data
@@ -481,15 +467,8 @@ def create_object(site, request, args) -> dict:
     model_admin, _label = _model_admin(site, request, args)
     data = _input_data(_arg(args, "data", dict))
     services.check_add_permission(model_admin, request)
-    return _guarded_write(
-        site,
-        request,
-        model_admin,
-        args,
-        partial(services.create, model_admin, request, data),
-        "create_object",
-        _write_scope(request, data=data),
-    )
+    run = partial(services.create, model_admin, request, data)
+    return _guarded_write(site, request, model_admin, args, run, "create_object", _write_scope(request, data=data))
 
 
 def update_object(site, request, args) -> dict:
@@ -499,16 +478,9 @@ def update_object(site, request, args) -> dict:
     data = _input_data(_arg(args, "data", dict))
     obj = services.get_object(model_admin, request, pk)
     services.check_change_permission(model_admin, request, obj)
-    return _guarded_write(
-        site,
-        request,
-        model_admin,
-        args,
-        partial(services.update, model_admin, request, pk, data, partial=True, obj=obj),
-        "update_object",
-        _write_scope(request, pk=str(pk), data=data),
-        obj,
-    )
+    run = partial(services.update, model_admin, request, pk, data, partial=True, obj=obj)
+    scope = _write_scope(request, pk=str(pk), data=data)
+    return _guarded_write(site, request, model_admin, args, run, "update_object", scope, obj)
 
 
 def _not_deleted_note() -> str:
@@ -573,15 +545,11 @@ def run_action(site, request, args) -> dict:
 
 def run_view(site, request, args) -> dict:
     model_admin, _label = _model_admin(site, request, args)
+    name, pk = _arg(args, "view", str), _id_arg(args, required=False)
+    params = _arg(args, "params", dict, required=False, default={})
+    dry_run = _arg(args, "dry_run", bool, required=False, default=False)
     return execute_view(
-        site,
-        request,
-        model_admin,
-        _arg(args, "view", str),
-        pk=_id_arg(args, required=False),
-        params=_arg(args, "params", dict, required=False, default={}),
-        dry_run=_arg(args, "dry_run", bool, required=False, default=False),
-        confirm_token=args.get("confirm_token"),
+        site, request, model_admin, name, pk=pk, params=params, dry_run=dry_run, confirm_token=args.get("confirm_token")
     )
 
 
@@ -589,40 +557,45 @@ def run_view(site, request, args) -> dict:
 # catalogue
 # --------------------------------------------------------------------------------------------
 READ = {"readOnlyHint": True, "openWorldHint": False}
+_WRITE = {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
+_IDEMPOTENT_WRITE = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}
+_RECORD = {"id": ID_ARG, "pk": PK_ALIAS_ARG}
+
+
+def _tool(handler, title: str, description: str, input_schema: dict, annotations=READ, writes=False) -> ToolSpec:
+    return ToolSpec(handler.__name__, title, description, input_schema, handler, ANY_OBJECT, writes, annotations)
+
+
+def _model_args(properties: dict, required=()) -> dict:
+    """A tool's arguments: ``model`` and ``parents``, then ``properties``."""
+    return obj({"model": MODEL_ARG, "parents": PARENTS_ARG, **properties}, ["model", *required])
+
 
 TOOLS = [
-    ToolSpec(
-        name="list_models",
-        title="List models",
-        description="List the data models you can access, with what you may do on each: 'can' (view, add, "
+    _tool(
+        list_models,
+        "List models",
+        "List the data models you can access, with what you may do on each: 'can' (view, add, "
         "change, delete), 'actions' and 'views'. Start here, and check it after a permission error.",
-        input_schema=obj({}),
-        output_schema=ANY_OBJECT,
-        handler=list_models,
-        annotations=READ,
+        obj({}),
     ),
-    ToolSpec(
-        name="describe_model",
-        title="Describe a model",
-        description="Columns, filters, search, actions and the JSON Schema of the data accepted by "
+    _tool(
+        describe_model,
+        "Describe a model",
+        "Columns, filters, search, actions and the JSON Schema of the data accepted by "
         "create_object/update_object. Call this before listing with filters or writing. Pass id to get the "
         "update schema for one record (some fields may be read-only per record).",
-        input_schema=obj({"model": MODEL_ARG, "parents": PARENTS_ARG, "id": ID_ARG, "pk": PK_ALIAS_ARG}, ["model"]),
-        output_schema=ANY_OBJECT,
-        handler=describe_model,
-        annotations=READ,
+        _model_args(_RECORD),
     ),
-    ToolSpec(
-        name="list_objects",
-        title="List objects",
-        description="List objects the way the admin changelist does: filters, search, ordering and paging. "
+    _tool(
+        list_objects,
+        "List objects",
+        "List objects the way the admin changelist does: filters, search, ordering and paging. "
         "A search that finds nothing returns the fields it searched and the filters that take a related ID. "
         "Returns columnar data: 'columns' names each position in every 'rows' entry; the first is the record 'id', "
         "and a related record is {'id', 'label'}.",
-        input_schema=obj(
+        _model_args(
             {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
                 "filters": FILTERS_ARG,
                 "search": {"type": "string", "description": "Free-text search (when describe_model says enabled)."},
                 "ordering": {
@@ -632,21 +605,17 @@ TOOLS = [
                 },
                 "page": {"type": "integer", "minimum": 1, "default": 1},
                 "per_page": {"type": "integer", "minimum": 1, "description": "Rows per page (default 25)."},
-            },
-            ["model"],
+            }
         ),
-        output_schema=ANY_OBJECT,
-        handler=list_objects,
-        annotations=READ,
     ),
-    ToolSpec(
-        name="resolve_entities",
-        title="Resolve names to ids",
-        description="Turn names the user typed into object ids and models, across every model you can see. "
+    _tool(
+        resolve_entities,
+        "Resolve names to ids",
+        "Turn names the user typed into object ids and models, across every model you can see. "
         "Each term returns 'objects' (records whose search fields match) and 'models' (models whose name "
         "matches, e.g. 'invoices'), each with status 'unique', 'ambiguous' or 'none' and ranked candidates. "
         "Use it before filtering, reporting or writing with a name.",
-        input_schema=obj(
+        obj(
             {
                 "terms": {
                     "type": "array",
@@ -696,27 +665,19 @@ TOOLS = [
             },
             ["terms"],
         ),
-        output_schema=ANY_OBJECT,
-        handler=resolve_entities,
-        annotations=READ,
     ),
-    ToolSpec(
-        name="get_object",
-        title="Get one object",
-        description="All fields of one record ('id', 'label', then the fields), including its inline rows.",
-        input_schema=obj({"model": MODEL_ARG, "parents": PARENTS_ARG, "id": ID_ARG, "pk": PK_ALIAS_ARG}, ["model"]),
-        output_schema=ANY_OBJECT,
-        handler=get_object,
-        annotations=READ,
+    _tool(
+        get_object,
+        "Get one object",
+        "All fields of one record ('id', 'label', then the fields), including its inline rows.",
+        _model_args(_RECORD),
     ),
-    ToolSpec(
-        name="get_history",
-        title="Get a record's history",
-        description="Who changed one record, when and how, newest first: the admin's history page.",
-        input_schema=obj(
+    _tool(
+        get_history,
+        "Get a record's history",
+        "Who changed one record, when and how, newest first: the admin's history page.",
+        _model_args(
             {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
                 "id": ID_ARG,
                 "limit": {
                     "type": "integer",
@@ -725,88 +686,50 @@ TOOLS = [
                     "default": services.HISTORY_LIMIT,
                 },
             },
-            ["model", "id"],
+            ["id"],
         ),
-        output_schema=ANY_OBJECT,
-        handler=get_history,
-        annotations=READ,
     ),
-    ToolSpec(
-        name="create_object",
-        title="Create an object",
-        description="Create an object through the admin's own form and save pipeline (same validation and "
+    _tool(
+        create_object,
+        "Create an object",
+        "Create an object through the admin's own form and save pipeline (same validation and "
         "business rules as the admin). 'data' must match describe_model's input_schema.create. "
         "Use dry_run=true first to check it. The result carries the document's computed 'totals' when the "
         "admin declares them.",
-        input_schema=obj(
-            {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
-                "data": DATA_ARG,
-                "dry_run": DRY_RUN_ARG,
-                "confirm_token": CONFIRM_TOKEN_ARG,
-            },
-            ["model", "data"],
-        ),
-        output_schema=ANY_OBJECT,
-        handler=create_object,
+        _model_args({"data": DATA_ARG, "dry_run": DRY_RUN_ARG, "confirm_token": CONFIRM_TOKEN_ARG}, ["data"]),
+        {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
         writes=True,
-        annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
     ),
-    ToolSpec(
-        name="update_object",
-        title="Update an object",
-        description="Change some fields of an object (fields not given are kept). Inline rows: a row with "
+    _tool(
+        update_object,
+        "Update an object",
+        "Change some fields of an object (fields not given are kept). Inline rows: a row with "
         "'id' updates that row, '_delete': true deletes it, a row without 'id' is added. 'data' must match "
         "describe_model's input_schema.update. Use dry_run=true first to check it. The result carries the "
         "document's computed 'totals' when the admin declares them.",
-        input_schema=obj(
-            {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
-                "id": ID_ARG,
-                "pk": PK_ALIAS_ARG,
-                "data": DATA_ARG,
-                "dry_run": DRY_RUN_ARG,
-                "confirm_token": CONFIRM_TOKEN_ARG,
-            },
-            ["model", "data"],
+        _model_args(
+            {**_RECORD, "data": DATA_ARG, "dry_run": DRY_RUN_ARG, "confirm_token": CONFIRM_TOKEN_ARG}, ["data"]
         ),
-        output_schema=ANY_OBJECT,
-        handler=update_object,
+        _IDEMPOTENT_WRITE,
         writes=True,
-        annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
     ),
-    ToolSpec(
-        name="delete_object",
-        title="Delete an object",
-        description="Without confirm: returns what would be deleted (cascades, protected objects) and deletes "
+    _tool(
+        delete_object,
+        "Delete an object",
+        "Without confirm: returns what would be deleted (cascades, protected objects) and deletes "
         "nothing. With confirm=true: deletes the object.",
-        input_schema=obj(
-            {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
-                "id": ID_ARG,
-                "pk": PK_ALIAS_ARG,
-                "confirm": {"type": "boolean", "default": False, "description": "Actually delete."},
-            },
-            ["model"],
-        ),
-        output_schema=ANY_OBJECT,
-        handler=delete_object,
+        _model_args({**_RECORD, "confirm": {"type": "boolean", "default": False, "description": "Actually delete."}}),
+        _IDEMPOTENT_WRITE,
         writes=True,
-        annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False},
     ),
-    ToolSpec(
-        name="run_action",
-        title="Run an admin action",
-        description="Run one of the model's admin actions (listed by describe_model) on the given ids, or on "
+    _tool(
+        run_action,
+        "Run an admin action",
+        "Run one of the model's admin actions (listed by describe_model) on the given ids, or on "
         "all objects matching 'filters' with all=true. Without confirm=true it runs nothing and returns a "
         "preview: what the action does, how many records and which (delete_selected: what would be deleted).",
-        input_schema=obj(
+        _model_args(
             {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
                 "action": {"type": "string", "description": "Action name from describe_model's actions."},
                 "ids": {"type": "array", "items": ID_ARG, "description": "IDs of the records to run the action on."},
                 "pks": {"type": "array", "items": ID_ARG, "description": "Deprecated alias of 'ids'."},
@@ -819,24 +742,20 @@ TOOLS = [
                     "by the preview of this exact action and selection.",
                 },
             },
-            ["model", "action"],
+            ["action"],
         ),
-        output_schema=ANY_OBJECT,
-        handler=run_action,
+        _WRITE,
         writes=True,
-        annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
     ),
-    ToolSpec(
-        name="run_view",
-        title="Run a custom view",
-        description="Run one of a model's custom views: reports, statements, computed pages or business "
+    _tool(
+        run_view,
+        "Run a custom view",
+        "Run one of a model's custom views: reports, statements, computed pages or business "
         "operations. They are listed under 'views' by list_models (names) and describe_model (parameters as "
         "params_schema). Views with detail=true run on one record (give id). Views with writes=true change "
         "data: use dry_run=true first to check them.",
-        input_schema=obj(
+        _model_args(
             {
-                "model": MODEL_ARG,
-                "parents": PARENTS_ARG,
                 "view": {"type": "string", "description": "View name from list_models / describe_model."},
                 "id": {**ID_ARG, "description": "The record, for views with detail=true."},
                 "pk": PK_ALIAS_ARG,
@@ -847,12 +766,9 @@ TOOLS = [
                 },
                 "confirm_token": CONFIRM_TOKEN_ARG,
             },
-            ["model", "view"],
+            ["view"],
         ),
-        output_schema=ANY_OBJECT,
-        handler=run_view,
-        # stays on read-only sites, where write views are hidden and refused
-        annotations={"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
+        _WRITE,  # stays on read-only sites, where write views are hidden and refused
     ),
 ]
 
@@ -861,7 +777,7 @@ def view_tool(site, model_admin, spec) -> ToolSpec:
     """A view published as its own tool (``@admin_api_mcp.view(mcp_tool="name")``). Its parameters
     are flattened next to ``pk`` (detail views) and ``dry_run`` (write views)."""
     opts = model_admin.model._meta
-    label = f"{opts.app_label}.{opts.model_name}"
+    label = opts.label_lower
     params = spec.params_schema()
     properties = {}
     required = list(params.get("required", ()))
@@ -890,25 +806,13 @@ def view_tool(site, model_admin, spec) -> ToolSpec:
         pk = (args.get("id", args.get("pk")) if id_name == "id" else args.get("pk")) if spec.detail else None
         if spec.detail and pk is None:
             raise InvalidArguments(f"'{id_name}' is required.")
+        dry_run = bool(args.get("dry_run")) if spec.writes else False
+        token = args.get("confirm_token")
         return execute_view(
-            site,
-            request,
-            model_admin,
-            spec.name,
-            pk=pk,
-            params=params,
-            dry_run=bool(args.get("dry_run")) if spec.writes else False,
-            confirm_token=args.get("confirm_token"),
+            site, request, model_admin, spec.name, pk=pk, params=params, dry_run=dry_run, confirm_token=token
         )
 
-    annotations = {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False} if spec.writes else READ
+    annotations = _WRITE if spec.writes else READ
     return ToolSpec(
-        name=spec.mcp_tool,
-        title=spec.title,
-        description=description,
-        input_schema=obj(properties, required),
-        output_schema=ANY_OBJECT,
-        handler=handler,
-        writes=spec.writes,
-        annotations=annotations,
+        spec.mcp_tool, spec.title, description, obj(properties, required), handler, ANY_OBJECT, spec.writes, annotations
     )

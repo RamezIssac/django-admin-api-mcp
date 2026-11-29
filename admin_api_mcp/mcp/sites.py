@@ -9,6 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.utils import translation
 from django.utils.translation import gettext
 
+from .. import custom_views
 from ..auth import TokenAuthenticator
 from ..errors import ApiError, NotAuthenticated, PermissionDeniedError
 from ..mixins import ApiAdminMixin
@@ -123,6 +124,9 @@ class AdminMcpSite:
         Called after the view's own ``api_enabled`` / ``mcp_enabled`` and the read-only rule."""
         return True
 
+    def _view_listed(self, model_admin, spec) -> bool:
+        return custom_views._enabled(spec, True, self.read_only) and self.is_view_exposed(model_admin, spec)
+
     def requires_dry_run(self, model_admin) -> bool:
         """Must writes to ``model_admin`` follow a valid dry run? The admin's ``mcp_require_dry_run``
         (``True``/``False``) overrides the site's ``require_dry_run``."""
@@ -169,14 +173,13 @@ class AdminMcpSite:
         return [tool for tool in tools if tool.name not in self.excluded_tools]
 
     def get_view_tools(self, request=None, *, reserved=()) -> list[ToolSpec]:
-        from .. import custom_views
         from .handlers import view_tool
 
         out, seen = [], {}
         for model, model_admin in self.api_site.exposed_admins():
             if not self.is_exposed(model_admin):
                 continue
-            label = f"{model._meta.app_label}.{model._meta.model_name}"
+            label = model._meta.label_lower
             for spec in custom_views.declared_views(model_admin).values():
                 if not spec.mcp_tool:
                     continue
@@ -186,9 +189,7 @@ class AdminMcpSite:
                         f"MCP tool name {spec.mcp_tool!r} of view {label}:{spec.name} is already used by {other}."
                     )
                 seen[spec.mcp_tool] = f"{label}:{spec.name}"
-                if not spec.api_enabled or not spec.mcp_enabled or (self.read_only and spec.writes):
-                    continue
-                if not self.is_view_exposed(model_admin, spec):
+                if not self._view_listed(model_admin, spec):
                     continue
                 if request is not None and not (
                     model_admin.has_view_or_change_permission(request)

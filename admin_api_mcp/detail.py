@@ -3,21 +3,12 @@
 from __future__ import annotations
 
 from django.contrib.admin.utils import flatten_fieldsets, lookup_field
-from django.core.exceptions import FieldDoesNotExist
 
+from .changelist import _model_field, _name_key
 from .decorators import is_api_display
 from .encoders import encode_field_value, encode_value
 from .resolver import resolve
 from .sensitive import Redactor
-
-
-def _model_field(model, name):
-    if not isinstance(name, str):
-        return None
-    try:
-        return model._meta.get_field(name)
-    except FieldDoesNotExist:
-        return None
 
 
 def field_value(obj, field):
@@ -26,10 +17,6 @@ def field_value(obj, field):
     if field.is_relation and (field.many_to_one or field.one_to_one) and field.concrete:
         return encode_value(getattr(obj, field.name))
     return encode_field_value(field, field.value_from_object(obj))
-
-
-def _name_key(name):
-    return name if isinstance(name, str) else getattr(name, "__name__", repr(name))
 
 
 def detail_fields(model_admin, request, obj) -> tuple[list, bool]:
@@ -84,12 +71,8 @@ def inline_queryset(FormSet, inline, request, obj):
 
 
 def inline_field_names(FormSet, inline, request, obj) -> list:
-    names = flatten_fieldsets(inline.get_fieldsets(request, obj))
-    excluded = set()
     fk = getattr(FormSet, "fk", None)
-    if fk is not None:
-        excluded.add(fk.name)
-    return [n for n in names if n not in excluded]
+    return [n for n in flatten_fieldsets(inline.get_fieldsets(request, obj)) if fk is None or n != fk.name]
 
 
 def serialize_inlines(model_admin, request, obj) -> dict:

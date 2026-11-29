@@ -185,55 +185,28 @@ class AdminApiSite:
         return inner
 
     def get_urls(self):
-        from .views.changelist import ActionView, ChangeListView, SchemaView
-        from .views.custom import CustomViewView
-        from .views.detail import DeletePreviewView, HistoryView, ObjectView
-        from .views.nested import NESTED_METHODS, nested_view
+        from .views.nested import NESTED_METHODS, ROUTES, nested_view
         from .views.registry import RegistryView
 
         v = self.version
         model = f"{v}/<str:app_label>/<str:model_name>/"
-        return [
-            path(f"{v}/", self.api_view(RegistryView.as_view(api_site=self)), name="index"),
-            path(
-                model,
-                self.api_view(ChangeListView.as_view(api_site=self), methods=("GET", "POST")),
-                name="changelist",
-            ),
-            path(f"{model}schema/", self.api_view(SchemaView.as_view(api_site=self)), name="schema"),
-            path(
-                f"{model}actions/<str:action_name>/",
-                self.api_view(ActionView.as_view(api_site=self), methods=("POST",)),
-                name="action",
-            ),
-            path(
-                f"{model}views/<str:view_name>/",
-                self.api_view(CustomViewView.as_view(api_site=self), methods=("GET", "POST")),
-                name="view",
-            ),
-            path(
-                f"{model}<str:object_id>/views/<str:view_name>/",
-                self.api_view(CustomViewView.as_view(api_site=self), methods=("GET", "POST")),
-                name="object_view",
-            ),
-            path(
-                f"{model}<str:object_id>/",
-                self.api_view(ObjectView.as_view(api_site=self), methods=("GET", "PATCH", "PUT", "DELETE")),
-                name="object",
-            ),
-            path(
-                f"{model}<str:object_id>/delete-preview/",
-                self.api_view(DeletePreviewView.as_view(api_site=self)),
-                name="delete_preview",
-            ),
-            path(f"{model}<str:object_id>/history/", self.api_view(HistoryView.as_view(api_site=self)), name="history"),
-            # nested admins: <pk>/<child>/[<pk>/<child>/…] then the same tails as above
-            path(
-                f"{model}<path:nested>/",
-                self.api_view(nested_view(self), methods=NESTED_METHODS),
-                name="nested",
-            ),
-        ]
+        tails = {  # in resolution order: "views/history/" is a view, not the history of object "views"
+            "changelist": "",
+            "schema": "schema/",
+            "action": "actions/<str:action_name>/",
+            "view": "views/<str:view_name>/",
+            "object_view": "<str:object_id>/views/<str:view_name>/",
+            "object": "<str:object_id>/",
+            "delete_preview": "<str:object_id>/delete-preview/",
+            "history": "<str:object_id>/history/",
+        }
+        routes = [path(f"{v}/", self.api_view(RegistryView.as_view(api_site=self)), name="index")]
+        for name, tail in tails.items():
+            view_class, methods = ROUTES[name]
+            routes.append(path(f"{model}{tail}", self.api_view(view_class.as_view(api_site=self), methods), name=name))
+        # nested admins: <pk>/<child>/[<pk>/<child>/…] then the same tails as above
+        routes.append(path(f"{model}<path:nested>/", self.api_view(nested_view(self), NESTED_METHODS), name="nested"))
+        return routes
 
     @property
     def urls(self):
