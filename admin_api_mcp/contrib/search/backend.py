@@ -75,18 +75,16 @@ class SearchEntityBackend:
         page_size, kept, kept_keys = count * self.post_filter_factor, [], set()
         for page in range(self.post_filter_pages):
             hits = self.engine.search(SearchQuery(wanted, OBJECT, scopes, limit=page_size, offset=page * page_size))
+            located = [(hit, by_ct[hit.content_type.pk][0]) for hit in hits if hit.content_type.pk in by_ct]
             pks_by_target: dict = {}
-            for hit in hits:
-                target, _scope = by_ct.get(hit.content_type.pk, (None, None))
-                if target is not None:
-                    pks_by_target.setdefault(id(target), (target, set()))[1].add(hit.object_pk)
+            for hit, target in located:
+                pks_by_target.setdefault(id(target), (target, set()))[1].add(hit.object_pk)
             visible = set()
             for target, pks in pks_by_target.values():
                 found = target.queryset.filter(pk__in=[target.model._meta.pk.to_python(pk) for pk in pks])
                 visible.update((target.label, str(pk)) for pk in found.values_list("pk", flat=True))
-            for hit in hits:
-                target, _scope = by_ct.get(hit.content_type.pk, (None, None))
-                if target is not None and (target.label, hit.object_pk) in visible:
+            for hit, target in located:
+                if (target.label, hit.object_pk) in visible:
                     kept.append(hit)
                     kept_keys.add((target.label, hit.object_pk))
             if len(kept_keys) >= count or len({(h.content_type.pk, h.object_pk) for h in hits}) < page_size:

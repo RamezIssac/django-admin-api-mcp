@@ -90,14 +90,10 @@ class ApiTokenAdmin(admin.ModelAdmin):
             if not request.user.is_superuser or not obj.user_id:
                 obj.user = request.user
             raw = obj.set_new_secret()
-            super().save_model(request, obj, form, change)
-            self.message_user(
-                request,
-                _("Token created. Copy it now, it will not be shown again: %(raw)s") % {"raw": raw},
-                messages.WARNING,
-            )
-            return
         super().save_model(request, obj, form, change)
+        if not change:
+            message = _("Token created. Copy it now, it will not be shown again: %(raw)s") % {"raw": raw}
+            self.message_user(request, message, messages.WARNING)
 
     @admin.action(description=_("Revoke selected tokens"), permissions=["change"])
     def revoke_tokens(self, request, queryset):
