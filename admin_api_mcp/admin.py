@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from django import forms
-from django.contrib import admin, messages
+from django.contrib import admin
+from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from .scopes import normalize_scopes
@@ -89,11 +91,22 @@ class ApiTokenAdmin(admin.ModelAdmin):
         if not change:
             if not request.user.is_superuser or not obj.user_id:
                 obj.user = request.user
-            raw = obj.set_new_secret()
+            obj.raw_token = obj.set_new_secret()  # read once by response_add
         super().save_model(request, obj, form, change)
-        if not change:
-            message = _("Token created. Copy it now, it will not be shown again: %(raw)s") % {"raw": raw}
-            self.message_user(request, message, messages.WARNING)
+
+    def response_add(self, request, obj, post_url_continue=None):
+        """Show the new raw token on this response page, not in a message (the messages cookie)."""
+        opts = self.opts
+        context = {
+            **self.admin_site.each_context(request),
+            "title": _("Token created"),
+            "opts": opts,
+            "original": obj,
+            "raw_token": obj.raw_token,
+            "change_url": reverse(f"admin:{opts.app_label}_{opts.model_name}_change", args=[obj.pk]),
+            "changelist_url": reverse(f"admin:{opts.app_label}_{opts.model_name}_changelist"),
+        }
+        return TemplateResponse(request, "admin_api_mcp/token_created.html", context)
 
     @admin.action(description=_("Revoke selected tokens"), permissions=["change"])
     def revoke_tokens(self, request, queryset):
@@ -110,3 +123,9 @@ class McpUserInstructionsAdmin(admin.ModelAdmin):
     list_display = ["user", "instructions"]
     search_fields = ["user__username", "instructions"]
     raw_id_fields = ["user"]
+
+    def has_view_permission(self, request, obj=None):
+        """Superusers only: a row becomes server instructions for another user's agent."""
+        return request.user.is_superuser
+
+    has_add_permission = has_change_permission = has_delete_permission = has_view_permission

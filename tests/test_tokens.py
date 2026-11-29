@@ -114,11 +114,13 @@ class TestTokenAdmin:
     def test_add_shows_raw_token_once(self, client, superuser):
         client.force_login(superuser)
         resp = client.post(
-            "/admin/admin_api_mcp/apitoken/add/", {"user": superuser.pk, "name": "laptop", "kind": "pat"}, follow=True
+            "/admin/admin_api_mcp/apitoken/add/", {"user": superuser.pk, "name": "laptop", "kind": "pat"}
         )
         assert resp.status_code == 200
-        text = next(str(m) for m in resp.context["messages"])
-        raw = text.rsplit(" ", 1)[1]
+        raw = resp.context["raw_token"]
+        assert f'<code id="raw-token">{raw}</code>' in resp.content.decode()
+        assert not getattr(resp.cookies.get("messages"), "value", "")  # nothing carried to the next request
+        assert raw not in str(dict(client.session))
         token = ApiToken.objects.get(name="laptop")
         assert ApiToken.objects.get_for_raw(raw) == token
         assert HttpClient().get("/api/v1/", **bearer(raw)).status_code == 200

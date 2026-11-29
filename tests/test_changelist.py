@@ -114,6 +114,7 @@ class TestList:
     def test_bad_lookup(self, api, data):
         status, body = api(nope__exact=1)
         assert status == 400 and body["error"] == "bad_lookup"
+        assert body["detail"] == "Invalid filter, ordering or page parameter."  # no ORM text, no field names
 
     def test_page_out_of_range(self, api, data):
         assert api(p=99)[0] == 400

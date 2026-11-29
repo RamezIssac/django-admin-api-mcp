@@ -86,7 +86,7 @@ by a resolved ID.
 
 ## Per-user instructions
 
-An admin can write instructions for one user in `McpUserInstructions` (app `admin_api_mcp`, migration
+A superuser can write instructions for one user in `McpUserInstructions` (app `admin_api_mcp`, migration
 `0003`, edited in the Django admin under "MCP user instructions"). They are added after the site's
 instructions each time the user connects, for example "Answer in Arabic." or "I am a developer:
 model paths, field names and IDs are fine." The whole text is cut at

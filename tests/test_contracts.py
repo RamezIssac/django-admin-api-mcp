@@ -6,7 +6,6 @@ from decimal import Decimal
 
 import pytest
 from django import forms
-from django.contrib import messages
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.forms.models import BaseInlineFormSet
 
@@ -47,15 +46,15 @@ def api_user_request(rf, superuser):
     return request
 
 
-def test_new_token_message_is_a_warning_with_the_raw_token(rf, superuser):
+def test_a_new_token_adds_no_message(rf, superuser):
+    """The raw token goes on the add response only, never into a message (a cookie under FallbackStorage)."""
     request = rf.post("/")
     request.user = superuser
     storage = capture_messages(request)
     token = ApiToken(name="ci")
     ApiTokenAdmin(ApiToken, testadmin.site).save_model(request, token, None, change=False)
-    [message] = storage._queued_messages
-    assert message.level == messages.WARNING
-    assert str(message.message).startswith("Token created. Copy it now, it will not be shown again: aapi_")
+    assert storage._queued_messages == []
+    assert ApiToken.objects.get_for_raw(token.raw_token) == token
 
 
 def test_a_column_without_a_name_is_keyed_by_its_repr(client_admin, api_request, monkeypatch):

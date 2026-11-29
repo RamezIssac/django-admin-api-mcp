@@ -39,6 +39,9 @@
   `api_sensitive_exclude` (or `get_api_sensitive_fields(request)` / `get_api_sensitive_exclude(request)`).
   A free-form filter through a sensitive field answers `400 bad_lookup`, and a write that sends
   `"[redacted]"` as a sensitive field's value answers `400 validation_failed`.
+- Hardening: a sensitive column cannot be sorted on (`?o=`, MCP `ordering`), filter errors other than a
+  refused lookup answer a fixed detail without field names, `McpUserInstructions` is superuser-only, and a
+  new token is shown on the admin's add response, not in a message.
 - **Breaking: admin actions preview first.** REST `POST .../actions/<name>/` and MCP `run_action`
   run nothing without `"confirm": true` / `confirm=true` and return a preview: `action`,
   `description`, `count`, the first 20 `objects` (`more` counts the rest), `confirm_required`, and
