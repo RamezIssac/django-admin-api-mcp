@@ -190,10 +190,6 @@ def form_initial(form_class, instance, **form_kwargs) -> dict:
     }
 
 
-def _put(data: QueryDict, key: str, values: list[str]):
-    data.setlist(key, values)
-
-
 class Uploads(MultiValueDict):
     """``request.FILES`` for the change form, built from ``{"filename", "content_base64"}`` values."""
 
@@ -227,7 +223,7 @@ def _fill_form(data, files, prefix, base_fields, values, errors):
         if isinstance(base_fields[key], forms.FileField):
             # null clears the file (ClearableFileInput); other values, such as what reads return, keep it
             if value is None:
-                _put(data, f"{full}-clear", ["on"])
+                data.setlist(f"{full}-clear", ["on"])
             elif isinstance(value, dict) and value.keys() & UPLOAD_KEYS:
                 try:
                     files.add(full, value)
@@ -235,7 +231,7 @@ def _fill_form(data, files, prefix, base_fields, values, errors):
                     errors.setdefault(key, []).append(str(exc))
             continue
         for post_key, post_values in field_post_values(full, base_fields[key], value).items():
-            _put(data, post_key, post_values)
+            data.setlist(post_key, post_values)
 
 
 def _check_keys(payload: dict, allowed: set, errors: dict, where: str = ""):
@@ -347,32 +343,25 @@ def _build_inline(data, files, prefix, FormSet, inline, request, obj, change, ro
         if errs:
             row_errors.append({"index": index, "pk": row.get("pk"), "errors": errs})
 
-    i = 0
-    for instance in existing:
-        row = updates.get(str(instance.pk), {})
+    # the existing rows first, as the formset numbers them, then the new ones
+    form_rows = [(o, updates.get(str(o.pk), {})) for o in existing] + [(None, row) for row in new_rows]
+    for i, (instance, row) in enumerate(form_rows):
         values = {**form_initial(form_class, instance), **{k: v for k, v in row.items() if k in base_fields}}
         errs: dict = {}
         _fill_form(data, files, f"{prefix}-{i}", base_fields, values, errs)
-        _put(data, f"{prefix}-{i}-{pk_name}", [str(instance.pk)])
-        if fk is not None:
-            _put(data, f"{prefix}-{i}-{fk.name}", [str(obj.pk)])
-        if row.get(ROW_DELETE_KEY):
-            _put(data, f"{prefix}-{i}-DELETE", ["on"])
+        if instance is not None:
+            data.setlist(f"{prefix}-{i}-{pk_name}", [str(instance.pk)])
+            if fk is not None:
+                data.setlist(f"{prefix}-{i}-{fk.name}", [str(obj.pk)])
+            if row.get(ROW_DELETE_KEY):
+                data.setlist(f"{prefix}-{i}-DELETE", ["on"])
         if errs:
-            row_errors.append({"index": i, "pk": instance.pk, "errors": errs})
-        i += 1
-    for row in new_rows:
-        values = {**form_initial(form_class, None), **{k: v for k, v in row.items() if k in base_fields}}
-        errs = {}
-        _fill_form(data, files, f"{prefix}-{i}", base_fields, values, errs)
-        if errs:
-            row_errors.append({"index": i, "pk": None, "errors": errs})
-        i += 1
+            row_errors.append({"index": i, "pk": getattr(instance, "pk", None), "errors": errs})
 
-    _put(data, f"{prefix}-TOTAL_FORMS", [str(i)])
-    _put(data, f"{prefix}-INITIAL_FORMS", [str(len(existing))])
-    _put(data, f"{prefix}-MIN_NUM_FORMS", ["0"])
-    _put(data, f"{prefix}-MAX_NUM_FORMS", ["1000"])
+    data.setlist(f"{prefix}-TOTAL_FORMS", [str(len(form_rows))])
+    data.setlist(f"{prefix}-INITIAL_FORMS", [str(len(existing))])
+    data.setlist(f"{prefix}-MIN_NUM_FORMS", ["0"])
+    data.setlist(f"{prefix}-MAX_NUM_FORMS", ["1000"])
     if row_errors:
         inline_errors[prefix] = {"rows": row_errors}
 
@@ -433,14 +422,8 @@ def run_changeform(model_admin, post_request, obj, change):
 # errors
 # --------------------------------------------------------------------------------------------
 def _envelope(fields: dict, non_field: list, inlines: dict) -> dict:
-    out = {}
-    if fields:
-        out["fields"] = fields
-    if non_field:
-        out["non_field_errors"] = non_field
-    if inlines:
-        out["inlines"] = inlines
-    return out
+    out = {"fields": fields, "non_field_errors": non_field, "inlines": inlines}
+    return {key: errors for key, errors in out.items() if errors}
 
 
 def result_errors(result) -> dict:
@@ -453,14 +436,9 @@ def result_errors(result) -> dict:
             if form.errors:
                 pk = form.instance.pk if index < formset.initial_form_count() else None
                 rows.append({"index": index, "pk": encode_value(pk), "errors": _form_errors(form)})
-        non_form = [str(m) for m in formset.non_form_errors()]
-        if rows or non_form:
-            entry = {}
-            if rows:
-                entry["rows"] = rows
-            if non_form:
-                entry["non_form_errors"] = non_form
-            inlines[formset.prefix] = entry
+        entry = {"rows": rows, "non_form_errors": [str(m) for m in formset.non_form_errors()]}
+        if rows or entry["non_form_errors"]:
+            inlines[formset.prefix] = {key: errors for key, errors in entry.items() if errors}
     if not (fields or non_field or inlines):
         # e.g. erp_framework's whole_changeform_validation returned False without adding an error
         non_field = ["The change was rejected by validation."]
