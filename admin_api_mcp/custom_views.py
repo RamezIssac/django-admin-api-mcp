@@ -237,20 +237,23 @@ def scope_ops(spec: ViewSpec) -> set:
     return ops
 
 
+def _enabled(spec: ViewSpec, mcp: bool, read_only: bool) -> bool:
+    """Is ``spec`` switched on for this surface (REST or MCP, read-only or not)?"""
+    return spec.api_enabled and (spec.mcp_enabled or not mcp) and not (read_only and spec.writes)
+
+
 def available_views(model_admin, request, *, mcp: bool = False, read_only: bool = False) -> list[ViewSpec]:
     """The views ``request.user`` may run on this admin (detail views checked without an object)."""
-    out = []
-    for spec in declared_views(model_admin).values():
-        if not spec.api_enabled or (mcp and not spec.mcp_enabled) or (read_only and spec.writes):
-            continue
-        if has_view_permission(model_admin, request, spec):
-            out.append(spec)
-    return out
+    return [
+        spec
+        for spec in declared_views(model_admin).values()
+        if _enabled(spec, mcp, read_only) and has_view_permission(model_admin, request, spec)
+    ]
 
 
 def get_view(model_admin, request, name: str, *, mcp: bool = False, read_only: bool = False) -> ViewSpec:
     spec = declared_views(model_admin).get(name)
-    if spec is None or not spec.api_enabled or (mcp and not spec.mcp_enabled) or (read_only and spec.writes):
+    if spec is None or not _enabled(spec, mcp, read_only):
         raise NotFound(
             gettext("No view '%(view)s' on %(models)s.")
             % {"view": name, "models": model_admin.opts.verbose_name_plural}

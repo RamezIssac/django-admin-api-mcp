@@ -69,6 +69,10 @@ def _model_field(model, name):
         return None
 
 
+def _name_key(name):
+    return name if isinstance(name, str) else getattr(name, "__name__", repr(name))
+
+
 def get_columns(model_admin, request) -> list[Column]:
     """Resolve list_display for the API.
 
@@ -95,8 +99,7 @@ def get_columns(model_admin, request) -> list[Column]:
             continue
         func = name if callable(name) else getattr(model_admin, name, None) or getattr(model, name, None)
         if explicit or is_api_display(func):
-            key = name if isinstance(name, str) else getattr(name, "__name__", repr(name))
-            columns.append(Column(name, key, "callable"))
+            columns.append(Column(name, _name_key(name), "callable"))
     return columns
 
 

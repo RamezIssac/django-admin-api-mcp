@@ -519,8 +519,7 @@ def describe_form_field(name, f) -> dict:
     if f.help_text:
         entry["help_text"] = str(f.help_text)
     if isinstance(f, forms.ModelChoiceField):
-        opts = f.queryset.model._meta
-        entry["related_model"] = f"{opts.app_label}.{opts.model_name}"
+        entry["related_model"] = f.queryset.model._meta.label_lower
     elif isinstance(f, forms.ChoiceField):
         entry["choices"] = [{"value": encode_value(v), "display": str(d)} for v, d in f.choices if v != ""]
     return entry
@@ -532,11 +531,10 @@ def describe_form(model_admin, request) -> dict:
     for prefix, FormSet, inline in inline_prefixes(model_admin, request, None, change=False):
         fk = getattr(FormSet, "fk", None)
         fields = [describe_form_field(n, f) for n, f in FormSet.form.base_fields.items() if fk is None or n != fk.name]
-        opts = FormSet.model._meta
         inlines.append(
             {
                 "prefix": prefix,
-                "model": f"{opts.app_label}.{opts.model_name}",
+                "model": FormSet.model._meta.label_lower,
                 "fields": fields,
                 "can_delete": bool(FormSet.can_delete),
                 "min_num": FormSet.min_num,

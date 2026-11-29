@@ -138,9 +138,8 @@ def registry(api_site, request) -> dict:
         # children need a viewable parent object
         if not model_admin.has_view_or_change_permission(request):
             return
-        label = f"{opts.app_label}.{opts.model_name}"
         for segment, child in api_site.get_api_children(model_admin).items():
-            add(child, path.child(segment), [*ancestors, label])
+            add(child, path.child(segment), [*ancestors, opts.label_lower])
 
     for model, model_admin in api_site.exposed_admins():
         add(model_admin, ModelPath(model._meta.app_label, model._meta.model_name), [])
