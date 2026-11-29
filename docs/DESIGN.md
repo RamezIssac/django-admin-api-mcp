@@ -927,9 +927,10 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   that keeps 2 letters.
 - **Freshness.** `post_save` (one receiver, any sender, checked against the indexed models) upserts
   on commit and deletes rows of fields now empty; errors are logged, never raised into the save.
-  No `post_delete` receiver: it would disable Django's fast delete for every model, and the
-  query-time `EXISTS` hides deleted objects. `post_migrate` replaces the model rows.
-  `indexing_suspended()` (a `ContextVar`, nests) makes `post_save` skip saves in its block.
+  `post_delete` (one receiver, any sender) deletes on commit the rows of the deleted object under its
+  row target and every indexed model on the same concrete model; the pk is read in the receiver.
+  It turns off Django's fast delete for every model. `post_migrate` replaces the model rows.
+  `indexing_suspended()` (a `ContextVar`, nests) makes both receivers skip writes in its block.
   `rebuild_search_index` iterates each model's base manager in batches (one transaction each,
   progress per batch), then prunes rows of that model not written by the run. `search_index
   ensure` refreshes model rows and rebuilds models whose fingerprint (index fields, `LANGUAGES`,

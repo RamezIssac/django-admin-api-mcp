@@ -1,5 +1,6 @@
-"""The search index rows: field derivation, post_save, label rows, rebuild and ensure."""
+"""The search index rows: field derivation, post_save, post_delete, label rows, rebuild and ensure."""
 
+import json
 from io import StringIO
 
 import pytest
@@ -11,7 +12,7 @@ from django.core.management import CommandError, call_command
 from django.db import models
 from django.db.models.functions import Lower
 from django.db.models.signals import post_migrate
-from django.test import override_settings
+from django.test import RequestFactory, override_settings
 from django.test.utils import isolate_apps, register_lookup
 
 from admin_api_mcp import AdminApiSite
@@ -19,6 +20,7 @@ from admin_api_mcp.contrib.search.backend import SearchEntityBackend
 from admin_api_mcp.contrib.search.indexer import (
     Indexer,
     _index_saved,
+    _unindex_deleted,
     content_type_of,
     get_indexer,
     indexing_suspended,
@@ -31,6 +33,7 @@ from admin_api_mcp.mcp import AdminMcpSite
 from tests.search_site import PartyAdmin, mcp_site
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Party, Payment, Sales, Tag, Vendor
+from tests.urls import mcp_site as testapp_mcp_site
 
 
 def rows(model=None, kind="object"):
@@ -175,7 +178,8 @@ def test_rebuild_batches_prunes_and_is_rerunnable(indexer):
     assert "processed 4/5 testapp.party" in out.getvalue()
     assert "processed 5/5 testapp.party" in out.getvalue()
     assert len(rows(Party)) == 5
-    Party.objects.filter(pk=parties[0].pk).delete()  # no signal for deletes
+    with indexing_suspended():
+        Party.objects.filter(pk=parties[0].pk).delete()
     call_command("rebuild_search_index", "--model", "testapp.Party", stdout=StringIO())
     assert [pk for pk, _f, _n in rows(Party)] == sorted(str(p.pk) for p in parties[1:])
     call_command("rebuild_search_index", stdout=StringIO())
@@ -316,6 +320,102 @@ def test_clearing_fields_drops_only_that_objects_rows(indexed):
     assert rows(Client) == [(str(client.pk), "name", "acme")]
 
 
+def test_delete_removes_the_objects_rows_on_commit(indexed):
+    with indexed():
+        party = Party.objects.create(name="Acme", code="AC-1")
+        other = Party.objects.create(name="Other")
+    with indexed():
+        party.delete()
+        assert len(rows(Party)) == 3  # no commit yet, rows still there
+    assert rows(Party) == [(str(other.pk), "name", "other")]
+
+
+def test_queryset_delete_removes_each_objects_rows(indexed):
+    with indexed():
+        parties = [Party.objects.create(name=f"Party {i}") for i in range(3)]
+    with indexed():
+        Party.objects.filter(pk__in=[parties[0].pk, parties[1].pk]).delete()
+    assert rows(Party) == [(str(parties[2].pk), "name", "party 2")]
+
+
+def test_multi_table_child_delete_removes_its_rows_under_the_parent(indexed):
+    with indexed():
+        vendor = Vendor.objects.create(name="Nile Supplies", code="V-7")
+    with indexed():
+        vendor.delete()
+    assert rows(Party) == []
+
+
+def test_deletes_inside_indexing_suspended_are_skipped(indexed):
+    with indexed():
+        party = Party.objects.create(name="Acme")
+    with indexed(), indexing_suspended():
+        Party.objects.filter(pk=party.pk).delete()
+    assert rows(Party) == [(str(party.pk), "name", "acme")]
+    call_command("rebuild_search_index", stdout=StringIO())
+    assert rows(Party) == []
+
+
+@isolate_apps("tests.testapp")
+def test_delete_through_the_concrete_model_removes_a_proxy_admins_rows(db, django_capture_on_commit_callbacks):
+    """Rows written under a proxy's own admin go when the row is deleted through the concrete model."""
+
+    class PartyProxy(Party):
+        class Meta:
+            proxy = True
+            app_label = "testapp"
+
+    proxies = admin.AdminSite(name="search_proxies")
+    proxies.register(PartyProxy, PartyAdmin)
+    site = AdminMcpSite(AdminApiSite(proxies, name="search_proxies_api"), name="search_proxies_mcp")
+    set_indexer(Indexer(sites=[site]))
+    try:
+        with django_capture_on_commit_callbacks(execute=True):
+            proxy = PartyProxy.objects.create(name="Acme")
+        assert rows(PartyProxy) == [(str(proxy.pk), "name", "acme")]
+        with django_capture_on_commit_callbacks(execute=True):
+            Party.objects.filter(pk=proxy.pk).delete()
+        assert rows(PartyProxy) == []
+    finally:
+        set_indexer(None)
+
+
+def _delete_over_rest(client, user, sales):
+    for sale in sales:
+        assert client.delete(f"/api/v1/testapp/sales/{sale.pk}/").status_code == 200
+
+
+def _delete_selected_over_rest(client, user, sales):
+    payload = {"pks": [s.pk for s in sales], "confirm": True}
+    url = "/api/v1/testapp/sales/actions/delete_selected/"
+    assert client.post(url, data=json.dumps(payload), content_type="application/json").status_code == 200
+
+
+def _delete_selected_over_mcp(client, user, sales):
+    request = RequestFactory().post("/mcp/")
+    request.user = user
+    args = {"model": "testapp.sales", "action": "delete_selected", "ids": [s.pk for s in sales], "confirm": True}
+    assert not testapp_mcp_site.call_tool(request, "run_action", args).is_error
+
+
+def _delete_selected_in_the_admin(client, user, sales):
+    data = {"action": "delete_selected", "_selected_action": [s.pk for s in sales], "post": "yes"}
+    assert client.post("/admin/testapp/sales/", data).status_code == 302
+
+
+@pytest.mark.parametrize(
+    "delete", [_delete_over_rest, _delete_selected_over_rest, _delete_selected_over_mcp, _delete_selected_in_the_admin]
+)
+def test_deletes_through_the_api_mcp_and_admin_remove_rows(indexed, client, superuser, delete):
+    with indexed():
+        acme = Client.objects.create(name="Acme")
+        sales = [Sales.objects.create(slug=f"S-{i}", client=acme) for i in range(3)]
+    client.force_login(superuser)
+    with indexed():
+        delete(client, superuser, sales[:2])
+    assert rows(Sales) == [(str(sales[2].pk), "slug", "s-2")]
+
+
 def test_portable_upsert_matches_the_native_one(indexed, monkeypatch):
     from admin_api_mcp.contrib.search.engines import db
 
@@ -367,6 +467,12 @@ def test_index_failures_are_logged(indexer, monkeypatch, caplog):
     monkeypatch.setattr(indexer, "index_object", boom)
     _index_saved(indexer, party)
     assert caplog.records[-1].getMessage() == f"search index: could not index testapp.party {party.pk!r}"
+    monkeypatch.setattr(indexer, "unindex_object", boom)
+    _unindex_deleted(indexer, {}, "testapp.party", "7")
+    assert caplog.records[-1].getMessage() == "search index: could not unindex testapp.party '7'"
+    monkeypatch.setattr(indexer, "delete_targets", boom)
+    party.delete()
+    assert caplog.records[-1].getMessage() == "search index: could not load the indexed models"
     monkeypatch.setattr(indexer, "refresh_model_rows", boom)
     on_post_migrate()
     assert caplog.records[-1].getMessage() == "search index: could not refresh the model rows"
@@ -374,14 +480,14 @@ def test_index_failures_are_logged(indexer, monkeypatch, caplog):
 
 def test_app_ready_twice_keeps_one_receiver_each(indexer, monkeypatch, django_capture_on_commit_callbacks):
     """Running the app's ready() again keeps SearchEntityBackend installed and connects no second
-    post_save or post_migrate receiver; post_migrate still only listens to this app."""
+    post_save, post_delete or post_migrate receiver; post_migrate still only listens to this app."""
     config = django_apps.get_app_config("admin_api_mcp_search")
     refreshed = []
     monkeypatch.setattr(indexer, "refresh_model_rows", lambda: refreshed.append(1))
 
-    def save_callbacks():
+    def write_callbacks():
         with django_capture_on_commit_callbacks() as callbacks:
-            Client.objects.create(name="Acme")
+            Client.objects.create(name="Acme").delete()
         return len(callbacks)
 
     def migrate_refreshes(app_config):
@@ -391,10 +497,10 @@ def test_app_ready_twice_keeps_one_receiver_each(indexer, monkeypatch, django_ca
         )
         return len(refreshed)
 
-    before = save_callbacks()
+    before = write_callbacks()
     config.ready()
     assert AdminMcpSite.entity_backend_class is SearchEntityBackend
-    assert save_callbacks() == before
+    assert write_callbacks() == before
     assert migrate_refreshes(config) == 1
     assert migrate_refreshes(django_apps.get_app_config("testapp")) == 0
 

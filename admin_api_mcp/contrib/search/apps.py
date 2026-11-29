@@ -1,5 +1,5 @@
 from django.apps import AppConfig
-from django.db.models.signals import post_migrate, post_save
+from django.db.models.signals import post_delete, post_migrate, post_save
 
 
 class SearchConfig(AppConfig):
@@ -12,9 +12,10 @@ class SearchConfig(AppConfig):
         from ...mcp.sites import AdminMcpSite
         from . import checks  # noqa: F401  (registers system checks)
         from .backend import SearchEntityBackend
-        from .indexer import on_post_migrate, on_post_save
+        from .indexer import on_post_delete, on_post_migrate, on_post_save
 
         AdminMcpSite.entity_backend_class = SearchEntityBackend  # sites that set their own keep it
 
         post_save.connect(on_post_save, dispatch_uid="admin_api_mcp_search_post_save")
+        post_delete.connect(on_post_delete, dispatch_uid="admin_api_mcp_search_post_delete")
         post_migrate.connect(on_post_migrate, sender=self, dispatch_uid="admin_api_mcp_search_post_migrate")

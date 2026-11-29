@@ -10,7 +10,7 @@ from django.core.management import call_command
 
 from admin_api_mcp import AdminApiSite
 from admin_api_mcp.contrib.search.backend import SearchEntityBackend
-from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer
+from admin_api_mcp.contrib.search.indexer import Indexer, indexing_suspended, set_indexer
 from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.mcp.resolve import LiveEntityBackend
 from tests.search_site import PartyAdmin, api_site, mcp_site, picks
@@ -106,10 +106,21 @@ def test_scoped_get_queryset_hides_a_row(search_resolve, data):
 
 
 def test_deleted_objects_drop_out(search_resolve, data):
-    data["clients"]["Ahmed Saleh"].delete()  # no signal: the row stays until the next rebuild
+    with indexing_suspended():  # the row stays: the admin's queryset hides it
+        data["clients"]["Ahmed Saleh"].delete()
     out = search_resolve({"text": "ahmed", "models": ["testapp.client"]})
     assert picks(out["objects"], "label") == [("Ahmed Ali",)]
     assert out["objects"]["status"] == "unique"
+
+
+def test_a_renamed_object_is_found_by_its_new_text_only(search_resolve, data, indexed):
+    party = data["parties"]["مدرسة النور"]
+    with indexed():
+        party.name = "Nile Academy"
+        party.save()
+    assert search_resolve({"text": "النور", "models": ["testapp.party"]})["objects"]["status"] == "none"
+    out = search_resolve({"text": "nile academy", "models": ["testapp.party"]})
+    assert picks(out["objects"], "id", "label") == [(party.pk, "Nile Academy")]
 
 
 def test_live_search_fields_filter_rows(search_resolve, data):
