@@ -206,6 +206,7 @@
   to the first. The README comparison puts django-admin-fastmcp second, adds a lines-of-code row
   (cloc, latest PyPI wheels) and states that the code is written by coding agents and the design
   decisions by the author.
+- The sdist holds the package, `tests/`, `docs/`, README, LICENSE and CHANGELOG; `examples/` is left out. The smoke example is now `examples/erp_smoke/`, run against django-erp-framework's public `api_tests` app.
 
 ## 0.1.0a3 (2026-11-19)
 
