@@ -24,6 +24,7 @@
     index is not copied: run `manage.py search_index ensure` after `migrate`. Old tables and rows
     stay in place; a second run copies only what is missing.
 - **`require_dry_run` now gates `delete_object`.** The preview returns a `confirm_token` bound to the record, its row and its deletion summary; `confirm=true` without it answers 409 `dry_run_required`. Breaking for gated sites: a one-call delete is refused. REST `DELETE` is unchanged.
+- Search index: deleting an object removes its rows on commit, including `QuerySet.delete()` and bulk deletes through the admin, REST and MCP. The `post_delete` receiver turns off Django's fast delete project-wide.
 - **Security fix: a view-only user or `:view` token no longer runs admin actions that declare no permissions.** REST and MCP now require `change` (permission and token scope) for such an action, and `list_models`, `describe_model` and `/schema/` stop listing it. Breaking: an action that only reads declares `permissions=["view"]`.
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
   detail, MCP `get_object`, write responses and changelist columns returned the full stored hash

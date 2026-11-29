@@ -158,13 +158,16 @@ python manage.py search_index ensure      # every deploy, after migrate
   Text is folded on both sides: accents, case, Arabic letter variants and digits, the Arabic article.
 - Admin hooks: `get_search_index_fields()` replaces the derived field list, `search_index_code_fields`
   adds fields whose exact match is `exact_code`, `search_aliases = {"en": ["bills"]}` adds model names.
-- Saves update rows on commit. `QuerySet.update()`, bulk writes, `loaddata` and deletes are not seen;
-  deleted rows never surface because every hit is checked against the admin's `get_queryset(request)`.
+- Saves and deletes update rows on commit, including `QuerySet.delete()` and bulk deletes through the
+  admin, REST and MCP. The `post_delete` receiver turns off Django's fast delete: every
+  `QuerySet.delete()` in the project loads its rows first. `QuerySet.update()`, bulk writes and
+  `loaddata` are not seen; every hit is still checked against the admin's `get_queryset(request)`.
   `search_index ensure` refreshes the label rows and rebuilds the models whose index fields, languages
   or engine changed; it exits non-zero on a Postgres database with a `C` or `POSIX` ctype.
   `rebuild_search_index [--model app.Model] [--models-only] [--batch-size 1000]` rebuilds in batches.
-  For a bulk load, save inside `with indexing_suspended():` (`admin_api_mcp.contrib.search.indexer`) and
-  run `rebuild_search_index` afterwards; only saves in that thread or task skip the index.
+  For a bulk load or delete, run it inside `with indexing_suspended():`
+  (`admin_api_mcp.contrib.search.indexer`) and run `rebuild_search_index` afterwards; only writes in
+  that thread or task skip the index.
 - The built-in `db` engine works on every database; on Postgres a trigram pass adds `fuzzy` matches
   (confidence `0.6 x word_similarity`, threshold 0.4). Other engines plug in by settings:
 

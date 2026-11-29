@@ -1,8 +1,8 @@
 """Which rows exist: object rows from the admins' search fields, model rows from ``Meta`` labels.
 
 Indexed models are the admins exposed by every ``AdminMcpSite`` minus its ``excluded_models``.
-Rows stay current through ``post_save`` (on commit), ``post_migrate`` (model rows) and the
-batched rebuild behind ``rebuild_search_index`` and ``search_index ensure``.
+Rows stay current through ``post_save`` and ``post_delete`` (on commit), ``post_migrate`` (model
+rows) and the batched rebuild behind ``rebuild_search_index`` and ``search_index ensure``.
 """
 
 from __future__ import annotations
@@ -160,6 +160,23 @@ class Indexer:
             if empty:
                 self.engine.delete_rows(content_type, str(obj.pk), fields=empty)
 
+    def delete_targets(self, obj) -> dict:
+        """``{content type: index fields}`` that can hold ``obj``'s rows: its row target and every
+        indexed model on the same concrete model (proxies with their own admin)."""
+        content_type, admin_model = self.row_target(obj)
+        targets = {content_type: self.index_fields(admin_model)} if content_type else {}
+        concrete = obj._meta.concrete_model
+        for model in self.admins:
+            if model._meta.concrete_model is concrete:
+                targets[content_type_of(model)] = self.index_fields(model)
+        return {ct: fields for ct, fields in targets.items() if fields}
+
+    def unindex_object(self, targets: dict, object_pk: str) -> None:
+        """Delete the rows of a deleted object from each of its ``delete_targets``."""
+        with transaction.atomic():
+            for content_type, fields in targets.items():
+                self.engine.delete_rows(content_type, object_pk, fields=fields)
+
     # --- model rows ---------------------------------------------------------------------------
     def model_entries(self) -> list[Entry]:
         """Each indexed model's verbose name, plural and model name under every language, plus the
@@ -291,9 +308,17 @@ def _index_saved(indexer: Indexer, obj) -> None:
         logger.exception("search index: could not index %s %r", obj._meta.label_lower, obj.pk)
 
 
+def _unindex_deleted(indexer: Indexer, targets: dict, label: str, object_pk: str) -> None:
+    """Delete a deleted object's rows, logging a failure."""
+    try:
+        indexer.unindex_object(targets, object_pk)
+    except Exception:
+        logger.exception("search index: could not unindex %s %r", label, object_pk)
+
+
 @contextlib.contextmanager
 def indexing_suspended():
-    """Saves inside the block (this thread or task only) skip the index, for bulk loads.
+    """Saves and deletes inside the block (this thread or task only) skip the index, for bulk loads.
     Run ``rebuild_search_index`` after the load."""
     token = _suspended.set(True)
     try:
@@ -313,6 +338,21 @@ def on_post_save(sender, instance, raw=False, using=DEFAULT_DB_ALIAS, **kwargs):
         logger.exception("search index: could not load the indexed models")
         return
     transaction.on_commit(lambda: _index_saved(indexer, instance), using=using)
+
+
+def on_post_delete(sender, instance, using=DEFAULT_DB_ALIAS, **kwargs):
+    """Delete the rows of an indexed object on commit."""
+    if _suspended.get():
+        return
+    try:
+        indexer = get_indexer()
+        targets = indexer.delete_targets(instance)
+    except Exception:
+        logger.exception("search index: could not load the indexed models")
+        return
+    if targets:  # read now: the pk is None once the delete finishes
+        label, object_pk = instance._meta.label_lower, str(instance.pk)
+        transaction.on_commit(lambda: _unindex_deleted(indexer, targets, label, object_pk), using=using)
 
 
 def on_post_migrate(using=DEFAULT_DB_ALIAS, **kwargs):
