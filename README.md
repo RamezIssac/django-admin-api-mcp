@@ -137,7 +137,7 @@ project's README as of 2026-11-28, except the lines of code; "No" means the READ
 | MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC |
 | Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP |
 | Django | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 5.0 to 6.0 |
-| Lines of code (Python, tests excluded) | 5,412 (0.1.0a4, unreleased) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
+| Lines of code (Python, tests excluded) | 5,394 (0.1.0a4, unreleased) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
 
 Lines of code: measured on 2026-11-29 with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import
 package of each project's latest wheel on PyPI (version in brackets), Python only, the `code` column (blank
