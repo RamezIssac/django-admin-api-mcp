@@ -116,14 +116,14 @@ def test_list_models_says_what_the_user_may_do(call, data):
     out, _ = call("list_models")
     sales = {m["model"]: m for m in out["models"]}["testapp.sales"]
     assert sales["can"] == ["view", "add", "change", "delete"]
-    assert sales["actions"] == ["delete_selected", "mark_posted", "export_csv", "boom"]
+    assert sales["actions"] == ["delete_selected", "mark_posted", "export_csv", "boom", "reopen"]
 
     clerk = get_user_model().objects.create_user("clerk", "c@x.io", "pw", is_staff=True)
     clerk.user_permissions.add(*Permission.objects.filter(codename__in=["view_sales", "add_client"]))
     out, _ = call("list_models", user=clerk)
     models = {m["model"]: m for m in out["models"]}
     assert models["testapp.sales"]["can"] == ["view"]
-    assert models["testapp.sales"]["actions"] == ["export_csv", "boom"]  # mark_posted needs change
+    assert models["testapp.sales"]["actions"] == ["export_csv"]  # the others need change
     assert models["testapp.client"]["can"] == ["add"] and "actions" not in models["testapp.client"]
     clerk.user_permissions.add(Permission.objects.get(codename="view_client"))
     clerk = get_user_model().objects.get(pk=clerk.pk)  # drop the permission cache

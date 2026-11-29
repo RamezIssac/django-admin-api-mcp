@@ -205,12 +205,8 @@ def declared_views(model_admin) -> dict[str, ViewSpec]:
 def has_view_permission(model_admin, request, spec: ViewSpec, obj=None) -> bool:
     """Every permission of ``spec`` (and the token scopes of the built-in ones)."""
     for perm in spec.permissions:
-        if perm == "view":
-            ok = model_admin.has_view_or_change_permission(request, obj)
-        elif perm == "add":
-            ok = model_admin.has_add_permission(request)
-        elif perm in ("change", "delete"):
-            ok = getattr(model_admin, f"has_{perm}_permission")(request, obj)
+        if perm in scopes.OPS:
+            ok = scopes.may(model_admin, request, perm, obj)
         else:  # custom, like admin actions: has_<perm>_permission(request)
             checker = getattr(model_admin, f"has_{perm}_permission", None)
             if checker is None:
@@ -224,12 +220,8 @@ def has_view_permission(model_admin, request, spec: ViewSpec, obj=None) -> bool:
 
 
 def scope_ops(spec: ViewSpec) -> set:
-    """Token scope operations a view needs: its built-in permissions; ``change`` for a write view
-    that only names custom ones (a view-only token never runs a write)."""
-    ops = {p for p in spec.permissions if p in scopes.OPS}
-    if spec.writes and not ops - {"view"}:
-        ops.add("change")
-    return ops
+    """Token scope operations a view needs (:func:`admin_api_mcp.scopes.required_ops`)."""
+    return scopes.required_ops(spec.permissions, writes=spec.writes)
 
 
 def _enabled(spec: ViewSpec, mcp: bool, read_only: bool) -> bool:

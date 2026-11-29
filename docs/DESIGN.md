@@ -179,7 +179,7 @@ All URLs are under `<mount>/v1/`. The version comes from `AdminApiSite.version`.
 | DELETE | `/<app>/<model>/<pk>/` | delete | `has_delete_permission(obj)` |
 | GET | `/<app>/<model>/<pk>/delete-preview/` | cascade preview | `has_delete_permission(obj)` |
 | GET | `/<app>/<model>/<pk>/history/` | admin history, newest first, `?limit=` | `has_view_or_change_permission(obj)` |
-| POST | `/<app>/<model>/actions/<name>/` | preview an action; `"confirm": true` runs it | action's `allowed_permissions` |
+| POST | `/<app>/<model>/actions/<name>/` | preview an action; `"confirm": true` runs it | action's `allowed_permissions`, `change` when it declares none |
 | any | `/<app>/<model>/<pk>/<child>/[<pk>/<child>/…]` + any tail above | nested admins (§15) | same, plus view on every ancestor |
 | GET/POST | `/<app>/<model>/views/<name>/` | custom view (§16) | the view's `permissions` |
 | GET/POST | `/<app>/<model>/<pk>/views/<name>/` | custom view on one object (§16) | the view's `permissions`, with `obj` |
@@ -457,8 +457,10 @@ The call returns a preview and runs nothing; `"confirm": true` in the body runs 
   `actions.execute` runs it.
 
 - The action set comes from `get_api_actions(request)` → `api_actions` → `get_actions(request)`.
-  Permissions come through `allowed_permissions`, exactly as in the admin. An unknown or
-  forbidden action returns 404.
+  `actions.available_actions` keeps the actions whose `scopes.required_ops` the user and the
+  token hold: the declared `allowed_permissions`, and `change` for an action that declares
+  none of them (stricter than the admin). A read-only action declares `permissions=["view"]`. An
+  unknown or forbidden action returns 404.
 - The queryset is the API changelist's (`get_api_queryset` + filters) narrowed to `pks`.
 - The action receives a POST request with `action`, `_selected_action`/`select_across` and
   `post=yes`, so confirmation-style actions such as `delete_selected` complete.
@@ -545,7 +547,7 @@ permissions. Scopes only **narrow**: `has_*_permission` stays the ceiling. As in
 
 - **Enforcement** in `ApiAdminMixin.has_{view,add,change,delete}_permission` (AND with the
   scopes when `request.api_token` is set). Every API request goes through the mixin, so the
-  registry perms, `/schema/`, actions' `allowed_permissions` and the changelist follow.
+  registry perms, `/schema/`, actions (`scopes.required_ops`) and the changelist follow.
 - **Inlines** are separate `InlineModelAdmin` instances, not covered by the mixin: for scoped
   requests `get_inlines` returns cached `Scoped<Inline>` subclasses whose `has_*_permission`
   check the inline model's own scope (auto-created M2M inlines use the parent's).

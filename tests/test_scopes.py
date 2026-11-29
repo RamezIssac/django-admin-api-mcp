@@ -12,7 +12,7 @@ import admin_api_mcp
 from admin_api_mcp import AdminApiSite, services
 from admin_api_mcp.errors import PermissionDeniedError
 from admin_api_mcp.models import ApiToken
-from admin_api_mcp.scopes import normalize_scopes, scopes_allow
+from admin_api_mcp.scopes import normalize_scopes, required_ops, scopes_allow
 from tests.testapp.models import Client, Sales, SalesItem, Tag
 
 SALES = "/api/v1/testapp/sales/"
@@ -104,6 +104,59 @@ def test_registry_reflects_scopes(call, sale):
 
 def test_other_model_forbidden(call, sale):
     assert call("testapp.client:view")("get", SALES)[0] == 403
+
+
+def test_view_only_token_runs_no_undeclared_action(call, sale):
+    """REST: an action that declares no permissions needs the change scope; one declaring view does not."""
+    Sales.objects.update(status="posted")
+    api = call("testapp.sales:view")
+    assert api("post", f"{SALES}actions/reopen/", {"pks": [sale.pk], "confirm": True})[0] == 404
+    assert Sales.objects.get().status == "posted"
+    assert {a["name"] for a in api("get", f"{SALES}schema/")[1]["actions"]} == {"export_csv"}
+    assert api("post", f"{SALES}actions/export_csv/", {"pks": [sale.pk], "confirm": True})[0] == 200
+    editor = call("testapp.sales:change")
+    assert editor("post", f"{SALES}actions/reopen/", {"pks": [sale.pk], "confirm": True})[0] == 200
+    assert Sales.objects.get().status == "draft"
+
+
+def test_view_only_token_runs_no_undeclared_action_over_mcp(rf, superuser, sale):
+    """MCP: the same rule for run_action, list_models and describe_model."""
+    from admin_api_mcp.mcp import AdminMcpSite
+    from tests.urls import api_site
+
+    site = AdminMcpSite(api_site)
+    token = ApiToken.objects.create_token(superuser, "t", scopes=["testapp.sales:view"])[0]
+
+    def tool(name, args):
+        request = rf.post("/mcp/")
+        request.user, request.api_token = superuser, token
+        result = site.call_tool(request, name, args)
+        return result.data, result.is_error
+
+    Sales.objects.update(status="posted")
+    out, err = tool("run_action", {"model": "testapp.sales", "action": "reopen", "ids": [sale.pk], "confirm": True})
+    assert err and out["status"] == 404
+    assert Sales.objects.get().status == "posted"
+    sales = {m["model"]: m for m in tool("list_models", {})[0]["models"]}["testapp.sales"]
+    assert sales["actions"] == ["export_csv"]
+    assert [a["name"] for a in tool("describe_model", {"model": "testapp.sales"})[0]["actions"]] == ["export_csv"]
+
+
+@pytest.mark.parametrize(
+    "permissions, writes, ops",
+    [
+        ([], True, {"change"}),
+        (["publish"], True, {"change"}),
+        (["view"], True, {"view", "change"}),
+        (["view"], False, {"view"}),
+        (["view", "publish"], False, {"view"}),
+        (["change"], True, {"change"}),
+        (["delete"], True, {"delete"}),
+        (["add", "view"], True, {"add", "view"}),
+    ],
+)
+def test_required_ops(permissions, writes, ops):
+    assert required_ops(permissions, writes=writes) == ops
 
 
 def test_change_scope_runs_change_action(call, sale):

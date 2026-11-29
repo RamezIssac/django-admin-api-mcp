@@ -84,6 +84,27 @@ def request_allows(request, opts, op: str) -> bool:
     return scopes_allow(scopes, opts.app_label, opts.model_name, op)
 
 
+def required_ops(permissions, *, writes: bool) -> set[str]:
+    """The built-in operations an admin action or custom view needs: the ones it declares, plus
+    ``change`` for a write that declares none of ``add``, ``change`` or ``delete``."""
+    ops = {perm for perm in permissions if perm in OPS}
+    if writes and not ops - {"view"}:
+        ops.add("change")
+    return ops
+
+
+def may(model_admin, request, op: str, obj=None) -> bool:
+    """Does ``request`` hold the built-in ``op`` on ``model_admin``: the user's admin permission and
+    the token scope? ``view`` accepts view or change, as in Django."""
+    if op == "view":
+        allowed = model_admin.has_view_or_change_permission(request, obj)
+    elif op == "add":
+        allowed = model_admin.has_add_permission(request)
+    else:
+        allowed = getattr(model_admin, f"has_{op}_permission")(request, obj)
+    return allowed and request_allows(request, model_admin.opts, op)
+
+
 VERBS = {
     "view": gettext_lazy("view"),
     "add": gettext_lazy("add"),

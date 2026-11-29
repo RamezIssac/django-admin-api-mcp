@@ -99,6 +99,10 @@ class TestActions:
             f"{URL}mark_posted/", data=json.dumps({"pks": [sales[0].pk]}), content_type="application/json"
         )
         assert resp.status_code == 404  # mark_posted requires change permission
+        resp = client.post(
+            f"{URL}reopen/", data=json.dumps({"pks": [sales[0].pk], "confirm": True}), content_type="application/json"
+        )
+        assert resp.status_code == 404  # no declared permissions: change is required
 
     def test_api_actions_twin(self, api, sales):
         from tests.testapp.admin import SalesAdmin

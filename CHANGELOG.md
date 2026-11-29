@@ -23,6 +23,7 @@
     user and group grants, and moves admin `LogEntry` rows to the new content types. The search
     index is not copied: run `manage.py search_index ensure` after `migrate`. Old tables and rows
     stay in place; a second run copies only what is missing.
+- **Security fix: a view-only user or `:view` token no longer runs admin actions that declare no permissions.** REST and MCP now require `change` (permission and token scope) for such an action, and `list_models`, `describe_model` and `/schema/` stop listing it. Breaking: an action that only reads declares `permissions=["view"]`.
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
   detail, MCP `get_object`, write responses and changelist columns returned the full stored hash
   of the user model's `password`, also to a view-only user. They now return `"[redacted]"` (the

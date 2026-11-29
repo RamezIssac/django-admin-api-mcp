@@ -91,8 +91,9 @@ In order, for an MCP tool call:
 5. **Operation.** `services.check_add_permission`, `check_change_permission`, `check_delete_permission`
    and `check_view_permission` call the admin's `has_*_permission(request, obj)` and check the token scope
    again. Records load through `ModelAdmin.get_object`, which uses the admin's `get_queryset(request)`: a
-   record the user cannot see answers 404. Actions come from `get_actions(request)` (filtered by
-   `allowed_permissions`); custom views check their declared `permissions`.
+   record the user cannot see answers 404. Actions come from `get_actions(request)`, filtered by
+   `scopes.required_ops`: an action that declares no permissions needs `change`, one that only reads declares
+   `permissions=["view"]`. Custom views check their declared `permissions` and the same scope rule.
 6. **Confirmation.** With `require_dry_run`, the `confirm_token` is checked after the steps above: 404
    and 403 come before 409.
 

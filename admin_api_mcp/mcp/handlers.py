@@ -342,8 +342,8 @@ def list_models(site, request, args) -> dict:
             if description:
                 item["description"] = description
             if chain[-1].has_view_or_change_permission(request):
-                if not site.read_only and (actions := list(chain[-1].get_actions(request))):
-                    item["actions"] = actions
+                if not site.read_only and (action_names := list(actions.available_actions(chain[-1], request))):
+                    item["actions"] = action_names
                 views = _views(site, request, chain[-1])
                 if views:
                     item["views"] = [_view_summary(spec) for spec in views]
