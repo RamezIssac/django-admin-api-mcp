@@ -18,6 +18,12 @@ from tests.urls import mcp_site
 User = get_user_model()
 
 
+@pytest.fixture(autouse=True)
+def default_hasher(settings):
+    """Django's default PBKDF2 hasher (tests.settings uses MD5): the summary shape the docs describe."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]
+
+
 @pytest.fixture
 def user_admin(db):
     """The stock UserAdmin on the test site, for one test."""
@@ -88,6 +94,7 @@ def test_rest_detail_masks_the_hash_when_shown(user_admin, summary, reader, supe
     """With ``password`` excluded, REST detail returns the admin's masked summary, never the stored hash."""
     body = rest_get(reader, f"/api/v1/auth/user/{superuser.pk}/")
     assert body["password"] == masked(superuser.password)
+    assert list(body["password"]) == ["algorithm", "iterations", "salt", "hash"]
     assert_no_hash(body, superuser.password)
 
 

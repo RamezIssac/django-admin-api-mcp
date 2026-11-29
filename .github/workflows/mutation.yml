@@ -30,14 +30,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - uses: actions/cache@v4
-        with:
-          path: mutants
-          key: mutmut-${{ github.head_ref }}-${{ github.sha }}
-          restore-keys: |
-            mutmut-${{ github.head_ref }}-
-            mutmut-
       - run: uv run --with mutmut==3.8.1 python scripts/mutate_changed.py "$BASE"
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: pr-comment
