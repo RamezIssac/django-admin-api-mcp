@@ -104,6 +104,27 @@ class TestActions:
         )
         assert resp.status_code == 404  # no declared permissions: change is required
 
+    def test_one_declared_permission_is_enough_for_the_user(self, client, superuser, sales, monkeypatch):
+        """As in the admin, the user needs one declared permission; the token needs a scope for each."""
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Permission
+
+        from admin_api_mcp.models import ApiToken
+        from tests.testapp.admin import SalesAdmin
+
+        monkeypatch.setattr(SalesAdmin.mark_posted, "allowed_permissions", ("change", "delete"))
+        user = get_user_model().objects.create_user("editor", "e@x.io", "pw", is_staff=True)
+        user.user_permissions.add(*Permission.objects.filter(codename__in=["view_sales", "change_sales"]))
+        client.force_login(user)
+        payload = json.dumps({"pks": [sales[0].pk]})
+        assert client.post(f"{URL}mark_posted/", data=payload, content_type="application/json").status_code == 200
+        client.logout()
+        raw = ApiToken.objects.create_token(superuser, "t", scopes=["testapp.sales:change"])[1]
+        resp = client.post(
+            f"{URL}mark_posted/", data=payload, content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {raw}"
+        )
+        assert resp.status_code == 404
+
     def test_api_actions_twin(self, api, sales):
         from tests.testapp.admin import SalesAdmin
 

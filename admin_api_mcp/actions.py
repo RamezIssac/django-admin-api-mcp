@@ -62,15 +62,22 @@ def api_twin(model_admin, name):
 
 
 def available_actions(model_admin, request) -> dict:
-    """``get_actions()`` less the actions the request may not run: it must hold (:func:`scopes.may`)
-    the built-in permissions an action declares, or ``change`` when the action declares none."""
-    actions = model_admin.get_actions(request)
-    held = {op for op in scopes.OPS if scopes.may(model_admin, request, op)} if actions else set()
+    """``get_actions()`` less the actions the request may not run. Every operation in
+    :func:`scopes.required_ops` needs a scope; an action that declares no built-in permission also
+    needs the user's change permission (``get_actions()`` already checked the declared ones)."""
     out = {}
-    for name, action in actions.items():
+    can_change = None
+    for name, action in model_admin.get_actions(request).items():
         declared = getattr(action_parts(action)[0], "allowed_permissions", ())
-        if scopes.required_ops(declared, writes="view" not in declared) <= held:
-            out[name] = action
+        ops = scopes.required_ops(declared, writes="view" not in declared)
+        if not all(scopes.request_allows(request, model_admin.opts, op) for op in ops):
+            continue
+        if ops.isdisjoint(declared):  # nothing built-in declared: ops is the implied {"change"}
+            if can_change is None:
+                can_change = model_admin.has_change_permission(request)
+            if not can_change:
+                continue
+        out[name] = action
     return out
 
 

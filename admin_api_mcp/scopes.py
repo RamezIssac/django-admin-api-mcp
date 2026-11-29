@@ -93,18 +93,6 @@ def required_ops(permissions, *, writes: bool) -> set[str]:
     return ops
 
 
-def may(model_admin, request, op: str, obj=None) -> bool:
-    """Does ``request`` hold the built-in ``op`` on ``model_admin``: the user's admin permission and
-    the token scope? ``view`` accepts view or change, as in Django."""
-    if op == "view":
-        allowed = model_admin.has_view_or_change_permission(request, obj)
-    elif op == "add":
-        allowed = model_admin.has_add_permission(request)
-    else:
-        allowed = getattr(model_admin, f"has_{op}_permission")(request, obj)
-    return allowed and request_allows(request, model_admin.opts, op)
-
-
 VERBS = {
     "view": gettext_lazy("view"),
     "add": gettext_lazy("add"),

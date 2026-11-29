@@ -205,8 +205,12 @@ def declared_views(model_admin) -> dict[str, ViewSpec]:
 def has_view_permission(model_admin, request, spec: ViewSpec, obj=None) -> bool:
     """Every permission of ``spec`` (and the token scopes of the built-in ones)."""
     for perm in spec.permissions:
-        if perm in scopes.OPS:
-            ok = scopes.may(model_admin, request, perm, obj)
+        if perm == "view":
+            ok = model_admin.has_view_or_change_permission(request, obj)
+        elif perm == "add":
+            ok = model_admin.has_add_permission(request)
+        elif perm in ("change", "delete"):
+            ok = getattr(model_admin, f"has_{perm}_permission")(request, obj)
         else:  # custom, like admin actions: has_<perm>_permission(request)
             checker = getattr(model_admin, f"has_{perm}_permission", None)
             if checker is None:

@@ -457,9 +457,9 @@ The call returns a preview and runs nothing; `"confirm": true` in the body runs 
   `actions.execute` runs it.
 
 - The action set comes from `get_api_actions(request)` → `api_actions` → `get_actions(request)`.
-  `actions.available_actions` keeps the actions whose `scopes.required_ops` the user and the
-  token hold: the declared `allowed_permissions`, and `change` for an action that declares
-  none of them (stricter than the admin). A read-only action declares `permissions=["view"]`. An
+  `actions.available_actions` keeps the actions the token scopes allow for every operation in
+  `scopes.required_ops`. The user needs one of the declared `allowed_permissions`, as in the
+  admin, and `change` for an action that declares none of them (stricter than the admin). A read-only action declares `permissions=["view"]`. An
   unknown or forbidden action returns 404.
 - The queryset is the API changelist's (`get_api_queryset` + filters) narrowed to `pks`.
 - The action receives a POST request with `action`, `_selected_action`/`select_across` and
