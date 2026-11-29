@@ -454,8 +454,12 @@ def save_from_payload(model_admin, request, obj, payload: dict, *, change: bool,
     data, files = build_post_data(model_admin, request, obj, payload, change=change, partial=partial)
     post_request = as_post_request(request, data, files)
     if dry_run:  # the admin's own validate_changeform(request, obj, change), else the default one
-        own = getattr(model_admin, "validate_changeform", None)
-        result = own(post_request, obj, change) if own else validate_changeform(model_admin, post_request, obj, change)
+        validate = getattr(model_admin, "validate_changeform", None) or functools.partial(
+            validate_changeform, model_admin
+        )
+        with transaction.atomic(using=router.db_for_write(model_admin.model)):
+            result = validate(post_request, obj, change)
+            transaction.set_rollback(True)  # writes made by clean() and other hooks are undone
         if not result.valid:
             raise ValidationFailed(**result_errors(result))
     else:
