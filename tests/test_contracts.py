@@ -174,3 +174,13 @@ def test_inline_non_form_errors_keep_their_text(call, ahmed, monkeypatch):
     data = {"slug": "S-1", "client": ahmed.pk, "inlines": {"items": [{"product": "Tea", "quantity": 1, "price": "1"}]}}
     out, err = call(AdminMcpSite(api_site), "create_object", {"model": "testapp.sales", "data": data})
     assert err and out["inlines"] == {"items": {"non_form_errors": ["Items rejected."]}}
+
+
+def test_a_write_view_tool_is_annotated_as_a_write():
+    site = AdminMcpSite(api_site)
+    assert site.get_tool("post_sale").annotations == {
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "openWorldHint": False,
+    }
+    assert site.get_tool("client_statement").annotations["readOnlyHint"] is True
