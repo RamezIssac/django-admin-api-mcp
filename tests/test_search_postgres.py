@@ -31,7 +31,7 @@ def query(sql, params=()):
 
 def test_migration_installs_pg_trgm_and_the_gin_index(db):
     assert query("SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'") == [(1,)]
-    (definition,) = query("SELECT indexdef FROM pg_indexes WHERE indexname = 'admin_api_search_entry_norm_trgm'")[0]
+    (definition,) = query("SELECT indexdef FROM pg_indexes WHERE indexname = 'admin_api_mcp_search_entry_norm_trgm'")[0]
     assert "gin (norm gin_trgm_ops)" in definition
     assert get_engine().fuzzy is True
 
@@ -39,9 +39,9 @@ def test_migration_installs_pg_trgm_and_the_gin_index(db):
 def test_like_pass_can_use_the_gin_index(parties):
     with connection.cursor() as cursor:
         cursor.execute("SET LOCAL enable_seqscan = off")
-        cursor.execute("EXPLAIN SELECT id FROM admin_api_search_entry WHERE norm LIKE %s", ["%john%"])
+        cursor.execute("EXPLAIN SELECT id FROM admin_api_mcp_search_entry WHERE norm LIKE %s", ["%john%"])
         plan = "\n".join(row[0] for row in cursor.fetchall())
-    assert "admin_api_search_entry_norm_trgm" in plan
+    assert "admin_api_mcp_search_entry_norm_trgm" in plan
 
 
 def test_trigram_pass_finds_a_typo(search_resolve, parties):
@@ -79,5 +79,5 @@ def test_ctype_check(db, monkeypatch):
     assert check_engine(databases=["default"]) == []
     monkeypatch.setattr(db_engine, "database_ctype", lambda: "POSIX")
     [warning] = check_engine(databases=["default"])
-    assert warning.id == "admin_api_search.W001"
+    assert warning.id == "admin_api_mcp_search.W001"
     assert check_engine(databases=None) == []

@@ -86,7 +86,7 @@ by a resolved ID.
 
 ## Per-user instructions
 
-An admin can write instructions for one user in `McpUserInstructions` (app `admin_api`, migration
+An admin can write instructions for one user in `McpUserInstructions` (app `admin_api_mcp`, migration
 `0003`, edited in the Django admin under "MCP user instructions"). They are added after the site's
 instructions each time the user connects, for example "Answer in Arabic." or "I am a developer:
 model paths, field names and IDs are fine." The whole text is cut at
@@ -132,7 +132,7 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
 - `status`: `none` without candidates; with `exact` or `exact_code` candidates, `unique` when there
   is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7.
 - `AdminMcpSite(api_site, excluded_models=[...])` takes app labels or `app_label.model_name`; the
-  default is `auth`, `sessions`, `contenttypes`, `admin` and `admin_api`. The list replaces the
+  default is `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`. The list replaces the
   default.
 - The search runs through `AdminMcpSite.get_entity_backend()`. Without the search index below,
   `LiveEntityBackend` runs each admin's own search; it needs no index and works on any database.

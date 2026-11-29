@@ -31,7 +31,7 @@ logger = logging.getLogger("admin_api_mcp.search")
 INDEX_FORMAT = 1
 INDEXED_FIELD_TYPES = (models.CharField, models.TextField, models.IntegerField, models.DecimalField)
 LABEL_FIELDS = ("verbose_name", "verbose_name_plural", "model_name")
-_suspended = ContextVar("admin_api_search_suspended", default=False)
+_suspended = ContextVar("admin_api_mcp_search_suspended", default=False)
 
 
 def local_field_name(model, search_field: str) -> str | None:

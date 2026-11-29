@@ -28,7 +28,7 @@ from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api)\.[a-z_]+")
+MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api_mcp)\.[a-z_]+")
 SALE = object()  # stands for the pk of the data fixture's sale in parametrized args
 
 

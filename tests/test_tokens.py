@@ -106,15 +106,15 @@ class TestTokenAuth:
 class TestTokenAdmin:
     def test_registered_on_wrapped_site_but_not_exposed(self, client, superuser):
         client.force_login(superuser)
-        assert client.get("/admin/admin_api/apitoken/").status_code == 200
+        assert client.get("/admin/admin_api_mcp/apitoken/").status_code == 200
         body = json.loads(client.get("/api/v1/").content)
         assert "apitoken" not in {m["model"] for app in body["apps"] for m in app["models"]}
-        assert client.get("/api/v1/admin_api/apitoken/").status_code == 404
+        assert client.get("/api/v1/admin_api_mcp/apitoken/").status_code == 404
 
     def test_add_shows_raw_token_once(self, client, superuser):
         client.force_login(superuser)
         resp = client.post(
-            "/admin/admin_api/apitoken/add/", {"user": superuser.pk, "name": "laptop", "kind": "pat"}, follow=True
+            "/admin/admin_api_mcp/apitoken/add/", {"user": superuser.pk, "name": "laptop", "kind": "pat"}, follow=True
         )
         assert resp.status_code == 200
         text = next(str(m) for m in resp.context["messages"])
@@ -131,14 +131,14 @@ class TestTokenAdmin:
         ApiToken.objects.create_token(superuser, "root-token")
         ApiToken.objects.create_token(staff, "mine")
         client.force_login(staff)
-        resp = client.get("/admin/admin_api/apitoken/")
+        resp = client.get("/admin/admin_api_mcp/apitoken/")
         assert resp.status_code == 200
         assert [t.name for t in resp.context["cl"].result_list] == ["mine"]
 
     def test_revoke_action(self, client, superuser, token):
         obj, raw = token
         client.force_login(superuser)
-        client.post("/admin/admin_api/apitoken/", {"action": "revoke_tokens", "_selected_action": [obj.pk]})
+        client.post("/admin/admin_api_mcp/apitoken/", {"action": "revoke_tokens", "_selected_action": [obj.pk]})
         obj.refresh_from_db()
         assert obj.revoked_at is not None
         assert HttpClient().get("/api/v1/", **bearer(raw)).status_code == 401

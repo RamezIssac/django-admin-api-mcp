@@ -4,7 +4,7 @@ from django.db.models.signals import post_migrate, post_save
 
 class SearchConfig(AppConfig):
     name = "admin_api_mcp.contrib.search"
-    label = "admin_api_search"
+    label = "admin_api_mcp_search"
     verbose_name = "Admin API search"
     default_auto_field = "django.db.models.BigAutoField"
 
@@ -16,5 +16,5 @@ class SearchConfig(AppConfig):
 
         AdminMcpSite.entity_backend_class = SearchEntityBackend  # sites that set their own keep it
 
-        post_save.connect(on_post_save, dispatch_uid="admin_api_search_post_save")
-        post_migrate.connect(on_post_migrate, sender=self, dispatch_uid="admin_api_search_post_migrate")
+        post_save.connect(on_post_save, dispatch_uid="admin_api_mcp_search_post_save")
+        post_migrate.connect(on_post_migrate, sender=self, dispatch_uid="admin_api_mcp_search_post_migrate")

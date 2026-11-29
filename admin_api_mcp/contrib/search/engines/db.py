@@ -1,4 +1,4 @@
-"""The built-in ``db`` engine: rows in the ``admin_api_search_entry`` table, scoped inside the query
+"""The built-in ``db`` engine: rows in the ``admin_api_mcp_search_entry`` table, scoped inside the query
 by an ``EXISTS`` against each admin's ``get_queryset(request)``. Pass 1 matches ``norm`` exactly, by
 prefix, word or substring; pass 2 (Postgres with ``pg_trgm``) adds ``word_similarity`` hits.
 """
@@ -260,7 +260,7 @@ class DatabaseEngine(SearchEngine):
                 checks.Warning(
                     f"The database LC_CTYPE is {ctype!r}: pg_trgm finds no trigrams in non-ASCII words.",
                     hint="Create the database with a UTF-8 locale such as C.UTF-8 or en_US.UTF-8.",
-                    id="admin_api_search.W001",
+                    id="admin_api_mcp_search.W001",
                 )
             ]
         return []

@@ -276,7 +276,7 @@ def test_database_engine_upserts_in_batches_and_prune_counts(db):
 
 
 def test_unsafe_ctype_check_id(db, monkeypatch):
-    """The ctype warning carries the documented id ``admin_api_search.W001``."""
+    """The ctype warning carries the documented id ``admin_api_mcp_search.W001``."""
     monkeypatch.setattr(db_engine, "database_ctype", lambda: "C")
     [warning] = check_engine(databases=["default"])
-    assert warning.id == "admin_api_search.W001"
+    assert warning.id == "admin_api_mcp_search.W001"

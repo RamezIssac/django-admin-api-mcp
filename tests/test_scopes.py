@@ -221,7 +221,7 @@ def test_command_scopes(superuser):
 
 def test_admin_form_scopes(client, superuser):
     client.force_login(superuser)
-    url = "/admin/admin_api/apitoken/add/"
+    url = "/admin/admin_api_mcp/apitoken/add/"
     resp = client.post(url, {"user": superuser.pk, "name": "ui", "kind": "pat", "scopes_text": "bad scope"})
     assert resp.status_code == 200 and "Invalid scope" in resp.content.decode()
     resp = client.post(
@@ -230,5 +230,5 @@ def test_admin_form_scopes(client, superuser):
     assert resp.status_code == 302
     token = ApiToken.objects.get(name="ui")
     assert token.scopes == ["testapp.sales:view", "cash.*:*"]
-    change = client.get(f"/admin/admin_api/apitoken/{token.pk}/change/").content.decode()
+    change = client.get(f"/admin/admin_api_mcp/apitoken/{token.pk}/change/").content.decode()
     assert "testapp.sales:view" in change

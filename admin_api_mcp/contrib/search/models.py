@@ -18,11 +18,11 @@ class SearchEntry(models.Model):
     indexed_at = models.DateTimeField()
 
     class Meta:
-        db_table = "admin_api_search_entry"
+        db_table = "admin_api_mcp_search_entry"
         verbose_name_plural = "search entries"
         constraints = [
             models.UniqueConstraint(
-                fields=["content_type", "object_pk", "field", "language"], name="admin_api_search_entry_unique"
+                fields=["content_type", "object_pk", "field", "language"], name="admin_api_mcp_search_entry_unique"
             )
         ]
 
@@ -37,7 +37,7 @@ class SearchIndexState(models.Model):
     fingerprint = models.CharField(max_length=64)
 
     class Meta:
-        db_table = "admin_api_search_state"
+        db_table = "admin_api_mcp_search_state"
 
     def __str__(self):
         return self.label

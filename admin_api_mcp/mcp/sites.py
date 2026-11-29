@@ -74,7 +74,7 @@ class AdminMcpSite:
     instructions = DEFAULT_INSTRUCTIONS
     instructions_max_length = 4096  # MCP clients cut server instructions past this length
     # app labels or "app_label.model_name" that resolve_entities never searches
-    excluded_models = ("auth", "sessions", "contenttypes", "admin", "admin_api")
+    excluded_models = ("auth", "sessions", "contenttypes", "admin", "admin_api_mcp")
     excluded_tools = ()  # tool names left out of tools/list, e.g. ("get_history",)
     entity_backend_class = LiveEntityBackend
     # Bearer tokens only: MCP clients are not browsers, and a session cookie must not be enough.
@@ -156,7 +156,7 @@ class AdminMcpSite:
 
     @property
     def confirm_salt(self) -> str:
-        return f"admin_api.mcp.confirm.{self.name}"
+        return f"admin_api_mcp.mcp.confirm.{self.name}"
 
     def get_tools(self, request=None) -> list[ToolSpec]:
         """The generic tools plus the views published with ``mcp_tool=``, minus ``excluded_tools``. With a

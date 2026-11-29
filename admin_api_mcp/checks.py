@@ -11,7 +11,7 @@ def check_middleware(app_configs=None, **kwargs):
             checks.Error(
                 f"'{MIDDLEWARE_PATH}' must be in MIDDLEWARE.",
                 hint="It sets request.is_api = False on every request so admin code can branch on it.",
-                id="admin_api.E001",
+                id="admin_api_mcp.E001",
             )
         ]
     return []
@@ -31,5 +31,5 @@ def check_mcp_view_tools(app_configs=None, **kwargs):
         try:
             site.get_tools()
         except ImproperlyConfigured as exc:
-            errors.append(checks.Error(str(exc), obj=site, id="admin_api.E002"))
+            errors.append(checks.Error(str(exc), obj=site, id="admin_api_mcp.E002"))
     return errors

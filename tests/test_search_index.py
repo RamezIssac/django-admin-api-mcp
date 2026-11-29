@@ -375,7 +375,7 @@ def test_index_failures_are_logged(indexer, monkeypatch, caplog):
 def test_app_ready_twice_keeps_one_receiver_each(indexer, monkeypatch, django_capture_on_commit_callbacks):
     """Running the app's ready() again keeps SearchEntityBackend installed and connects no second
     post_save or post_migrate receiver; post_migrate still only listens to this app."""
-    config = django_apps.get_app_config("admin_api_search")
+    config = django_apps.get_app_config("admin_api_mcp_search")
     refreshed = []
     monkeypatch.setattr(indexer, "refresh_model_rows", lambda: refreshed.append(1))
 

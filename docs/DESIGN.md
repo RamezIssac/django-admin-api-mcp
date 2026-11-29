@@ -637,7 +637,7 @@ Phase 3:
 1. **Columnar:** object rows by default; `?_shape=columnar` opt-in. MCP uses columnar.
 2. **PrepopulatedAdmin on API writes:** skipped.
 3. **`request.is_api`:** set by `admin_api_mcp.middleware.ApiRequestMiddleware` (`False` on
-   every request). API views set it to `True`. A system check (`admin_api.E001`) fails if the
+   every request). API views set it to `True`. A system check (`admin_api_mcp.E001`) fails if the
    middleware is missing, so `request.is_api` can be used without `getattr`.
 4. **Automatic routing in the mixin.** `ApiAdminMixin` overrides the normal Django getters
    (`get_form`, `get_fieldsets`, `get_fields`, `get_readonly_fields`, `get_inlines`,
@@ -799,7 +799,7 @@ valid dry run (for `run_action`: its preview) returns `confirm_token`; the real 
 it, or fails with 409 `dry_run_required` (no token) or 409 `invalid_confirm_token` (expired,
 forged, already used, for other arguments, or the object changed).
 
-- The token is a `TimestampSigner` signature (salt `admin_api.mcp.confirm.<site name>`) over a
+- The token is a `TimestampSigner` signature (salt `admin_api_mcp.mcp.confirm.<site name>`) over a
   random `jti`, stored in `McpConfirmation` (0.1.0a3) with a SHA-256 fingerprint of the user pk,
   the API token pk, the operation, the model path, the parents, the exact `data` / `pk` /
   `params`, the object's stored row (all concrete fields, read fresh; inline rows are not
@@ -862,7 +862,7 @@ across every model the user can see, in one read-only call.
   decides an object's status.
 - **Allowed set**, per request: admins exposed to MCP, `has_view_or_change_permission`, token
   scope `view`, not in `AdminMcpSite.excluded_models` (app labels or `app_label.model_name`;
-  default `auth`, `sessions`, `contenttypes`, `admin`, `admin_api`). Objects come from the admin's
+  default `auth`, `sessions`, `contenttypes`, `admin`, `admin_api_mcp`). Objects come from the admin's
   `get_queryset(request)` and its live `get_search_fields(request)`. An unknown, hidden or
   excluded model in `models` is skipped the same way, and a hidden `for_field` source or target
   answers the same 404 as an unknown one.
@@ -893,7 +893,7 @@ across every model the user can see, in one read-only call.
 
 ### 14.10 Search index (`admin_api_mcp.contrib.search`)
 
-An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchable text for
+An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searchable text for
 `resolve_entities`. A REST-only project does not get its table, signals or migrations.
 
 | Concern | Owner |
@@ -939,7 +939,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchabl
   most 3 pages. The core rescores each hit from `norm` with the tool's `match_text`; anything else
   is `fuzzy` at `0.6 x engine_score`. Labels stay `str(obj)` from the scoped queryset;
   stored `text` never leaves the server. Model labels are read live under the row's language.
-- **`db` engine.** Table `admin_api_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
+- **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
   serves lookups by (`content_type`, `object_pk`). On Postgres the migration runs `CREATE EXTENSION IF NOT EXISTS
@@ -953,7 +953,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchabl
   pk = CASE WHEN content_type IN (...) THEN object_pk::bigint END)`; the guard keeps the cast off
   rows of other models, the cast on the outer side keeps the inner pk index usable.
 - **Database ctype.** pg_trgm splits words by the database `LC_CTYPE`; under `C` or `POSIX` Arabic
-  words yield no trigrams. Check `admin_api_search.W001` (database tag) warns, `search_index
+  words yield no trigrams. Check `admin_api_mcp_search.W001` (database tag) warns, `search_index
   ensure` exits non-zero.
 - Not indexed: relation paths (`client__name`), rows changed by `QuerySet.update()`, bulk writes,
   `loaddata` and raw SQL until the next rebuild.
@@ -963,8 +963,8 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_search`) that stores searchabl
 
 ### 14.11 Per-user instructions (0.1.0a4)
 
-- **Store.** `admin_api.McpUserInstructions`: `user` (one-to-one, CASCADE) and `instructions`
-  (text). `admin_api` is in the default `excluded_models` and `McpUserInstructionsAdmin` has
+- **Store.** `admin_api_mcp.McpUserInstructions`: `user` (one-to-one, CASCADE) and `instructions`
+  (text). `admin_api_mcp` is in the default `excluded_models` and `McpUserInstructionsAdmin` has
   `api_enabled = False`: no generic tool lists or reads it. Who may edit a row is the admin's
   ordinary model permissions.
 - **Instructions.** `get_instructions` runs one query for an authenticated user (none for
@@ -1125,7 +1125,7 @@ A generic tool only works if the model knows what it can call, so discovery is l
    refused at declaration). Listed per request: only for users (and token scopes) that may run
    the view. Top-level admins only (nested views go through `run_view`). Names must be unique
    per MCP site and not clash with the built-in tools: `ImproperlyConfigured` from
-   `get_tools()`, reported at startup by system check `admin_api.E002`.
+   `get_tools()`, reported at startup by system check `admin_api_mcp.E002`.
 
 ### 16.5 Tests
 

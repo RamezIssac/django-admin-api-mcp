@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('admin_api', '0002_mcp_confirmation'),
+        ('admin_api_mcp', '0002_mcp_confirmation'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -118,7 +118,7 @@ class TestChecks:
     @override_settings(MIDDLEWARE=[])
     def test_e001_missing_middleware(self):
         ids = [e.id for e in checks.run_checks()]
-        assert "admin_api.E001" in ids
+        assert "admin_api_mcp.E001" in ids
 
 
 def test_history_route_is_named():

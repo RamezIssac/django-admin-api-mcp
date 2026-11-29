@@ -86,7 +86,7 @@ def test_list_models(call, data):
     assert "testapp.sales" in models and "testapp.client" in models
     assert "testapp.tag" not in models  # mcp_enabled = False
     assert "testapp.secret" not in models  # api_enabled = False
-    assert "admin_api.apitoken" not in models
+    assert "admin_api_mcp.apitoken" not in models
     assert models["testapp.client"]["description"] == "Customers. Sales point to a client."
 
 

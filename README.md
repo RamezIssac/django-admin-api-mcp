@@ -68,6 +68,10 @@ Step by step, with `.mcp.json` and troubleshooting:
 Note: install `django-admin-api-mcp` and not `django-admin-api`, because
 `django-admin-api` on PyPI is an older, unrelated project (import name `admin_api`).
 
+Upgrading from 0.1.0a3 or earlier: the package and app labels are now `admin_api_mcp`, and
+`manage.py migrate_from_admin_api` copies an existing database's data to them (steps in the
+[CHANGELOG](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md)).
+
 ## What the agent gets
 
 | MCP tool | Does |

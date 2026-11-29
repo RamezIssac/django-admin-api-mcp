@@ -37,7 +37,7 @@ def get_token_model():
     from django.apps import apps
     from django.conf import settings
 
-    return apps.get_model(getattr(settings, "ADMIN_API_TOKEN_MODEL", "admin_api.ApiToken"), require_ready=True)
+    return apps.get_model(getattr(settings, "ADMIN_API_TOKEN_MODEL", "admin_api_mcp.ApiToken"), require_ready=True)
 
 
 class TokenAuthenticator(BaseAuthenticator):

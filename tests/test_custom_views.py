@@ -480,6 +480,6 @@ def test_system_check_reports_clashes(monkeypatch):
 
     broken = Broken(api_site)
     errors = admin_api_checks.check_mcp_view_tools()
-    assert [e.id for e in errors] == ["admin_api.E002"] and errors[0].msg == "dup"
+    assert [e.id for e in errors] == ["admin_api_mcp.E002"] and errors[0].msg == "dup"
     del broken, errors
-    assert all(e.id != "admin_api.E002" for e in checks.run_checks(tags=[checks.Tags.urls]))
+    assert all(e.id != "admin_api_mcp.E002" for e in checks.run_checks(tags=[checks.Tags.urls]))

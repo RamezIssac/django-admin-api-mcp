@@ -2,14 +2,25 @@
 
 ## 0.1.0a4 (unreleased)
 
-- **Breaking: the import package is renamed `admin_api` -> `admin_api_mcp`.** Migration: replace
-  `admin_api` with `admin_api_mcp` in `INSTALLED_APPS`, `MIDDLEWARE`, dotted paths in settings
-  (`ADMIN_API_SEARCH` engine `BACKEND`s), imports and `@admin_api.view` / `@admin_api.display`. The
-  loggers are `admin_api_mcp.mcp`, `admin_api_mcp.mcp.audit` and `admin_api_mcp.search`. The app
-  label stays `admin_api`: no migration, and tables, permissions, content types and `LogEntry` rows
-  are unchanged. Settings names (`ADMIN_API_*`), the URL namespace `admin_api` and the check ids
-  (`admin_api.E001`, `admin_api_search.W001`) are unchanged. The unrelated `django-admin-api`
-  package on PyPI installs `admin_api`, and both can now be installed together.
+- **Breaking: the package and its app labels are renamed `admin_api` -> `admin_api_mcp`.** The
+  unrelated `django-admin-api` package on PyPI installs `admin_api`; both now install together.
+  - Code and settings: `admin_api` becomes `admin_api_mcp` in `INSTALLED_APPS`, `MIDDLEWARE`,
+    dotted paths (`ADMIN_API_SEARCH` engine `BACKEND`s), imports and `@admin_api_mcp.view` /
+    `@admin_api_mcp.display`. Loggers: `admin_api_mcp.mcp`, `admin_api_mcp.mcp.audit`,
+    `admin_api_mcp.search`. A project that sets `ADMIN_API_TOKEN_MODEL = "admin_api.ApiToken"`
+    sets `"admin_api_mcp.ApiToken"` or drops the setting.
+  - Labels: `admin_api` -> `admin_api_mcp`, `admin_api_search` -> `admin_api_mcp_search`. Tables,
+    migration history, content types, permissions, admin URLs (`/admin/admin_api_mcp/...`),
+    `app_label.model` names in REST and MCP, and check ids (`admin_api_mcp.E001`,
+    `admin_api_mcp_search.W001`) follow. Unchanged: the `ADMIN_API_*` settings names and the
+    default URL namespace `admin_api`.
+  - Upgrade an existing database: after the code and settings change, run
+    `manage.py migrate_from_admin_api --dry-run`, then `manage.py migrate_from_admin_api`, then
+    `manage.py migrate`. The command migrates the new apps as far as the old ones were, copies
+    the rows of the `admin_api` tables (same primary keys), copies content types and permissions with their
+    user and group grants, and moves admin `LogEntry` rows to the new content types. The search
+    index is not copied: run `manage.py search_index ensure` after `migrate`. Old tables and rows
+    stay in place; a second run copies only what is missing.
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
   detail, MCP `get_object`, write responses and changelist columns returned the full stored hash
   of the user model's `password`, also to a view-only user. They now return `"[redacted]"` (the
@@ -51,7 +62,7 @@
   The `objects` list names `searched_models` only when its status is `none` or with `verbose=true`.
 - `AdminMcpSite.excluded_models` (and the `excluded_models=` argument): app labels or
   `app_label.model_name` that `resolve_entities` never searches. Default: `auth`, `sessions`,
-  `contenttypes`, `admin`, `admin_api`.
+  `contenttypes`, `admin`, `admin_api_mcp`.
 - `AdminMcpSite.get_entity_backend()` / `entity_backend_class`: the backend that finds
   candidates. The default `LiveEntityBackend` uses the admin's own search on any database.
 - The default MCP instructions gain line 6: resolve names with `resolve_entities` first; reads use
@@ -96,12 +107,12 @@
   against the admin's `get_queryset(request)` inside the query. Run `migrate`, then
   `search_index ensure` on every deploy.
 - Pluggable engines through `ADMIN_API_SEARCH` (`DEFAULT_ENGINE`, `ENGINES`), interface
-  `engines.base.SearchEngine`. The built-in `db` engine (`admin_api_search_entry` table) runs on every
+  `engines.base.SearchEngine`. The built-in `db` engine (`admin_api_mcp_search_entry` table) runs on every
   database; on Postgres the migration installs `pg_trgm` and a GIN index, and a trigram pass adds
   `fuzzy` matches.
 - Commands `rebuild_search_index [--model] [--models-only] [--batch-size]` and `search_index ensure`
   (fingerprint-gated rebuild; exits non-zero on a `C` / `POSIX` database ctype). System check
-  `admin_api_search.W001` warns about that ctype.
+  `admin_api_mcp_search.W001` warns about that ctype.
 - `admin_api_mcp.contrib.search.indexer.indexing_suspended()`: a context manager for bulk loads; saves
   inside it (this thread or task) skip the index until `rebuild_search_index` runs.
 - Admin hooks `get_search_index_fields()`, `search_index_code_fields`, `search_aliases`.
@@ -109,7 +120,7 @@
   set their own keep it. Backends receive `limit=` in `search_objects` and
   `search_models`.
 - CI runs the search tests on Postgres 17 (nox session `tests_postgres`).
-- **Per-user MCP instructions.** New model `admin_api.McpUserInstructions` (migration `0003`):
+- **Per-user MCP instructions.** New model `admin_api_mcp.McpUserInstructions` (migration `0003`):
   one instructions text per user, set in the Django admin (`McpUserInstructionsAdmin`). The default
   `AdminMcpSite.get_instructions(request)` appends it to the site's instructions, cut at
   `instructions_max_length` (4,096) with a note.
