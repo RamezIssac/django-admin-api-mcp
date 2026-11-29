@@ -55,6 +55,8 @@ without declared permissions is refused to view-only users and `:view` tokens.
 
 Detail, list (both shapes), inline rows, `totals` and write results return `"[redacted]"`
 (`admin_api_mcp.sensitive.REDACTED`) as the value of a sensitive field and keep the key. MCP returns the same.
+Inside a JSON value (a `JSONField`, a display method that returns a dict), every key at every nesting level
+follows the same rule.
 A field is sensitive when a whole `_`-separated part of its name, or a run of parts, is in the list,
 case-insensitively (`token` covers `access_token` and `client__token`, not `tokens`). The default list is
 `password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `private_key`, `access_key`, `credential`,
@@ -80,10 +82,24 @@ user model's `password` is redacted by the default list; excluded, it shows the 
   `admin_order_field` is sensitive) answers `400 bad_lookup`.
 - A write that sends `"[redacted]"` as the value of a sensitive field answers `400 validation_failed` on that
   field.
+- A write that sends `"[redacted]"` under a sensitive key inside a JSON value answers the same error.
 - History (`history/`, MCP `get_history`) carries field names, not values.
+- The search index (`admin_api_mcp.contrib.search`) leaves sensitive fields out. It has no request: it reads
+  `api_sensitive_fields` and `api_sensitive_exclude`, not the getters. After an upgrade or a change to the
+  list, `manage.py search_index ensure` rebuilds the affected models.
 
 Note: keep sensitive fields out of `search_fields` and `list_filter` and not only out of the output, because a
 search or a filter choice answers questions about the value.
+
+### What redaction does not cover
+
+Redaction works on field names. Text the project's own code writes is returned as written, and keeping secrets
+out of it is the project's responsibility:
+
+- `str(obj)` labels: the `"str"` of related objects, search results, delete previews and history entries.
+- The results of custom views and admin actions.
+- `messages` added by the admin (`messages.info(request, ...)` and the like).
+- Delete previews, built from `str(obj)` of the object and the related rows the delete removes.
 
 ## File uploads
 

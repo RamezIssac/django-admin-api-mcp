@@ -4,7 +4,9 @@ import json
 from decimal import Decimal
 
 import pytest
+from django import forms
 
+import admin_api_mcp
 from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.sensitive import DEFAULT_SENSITIVE_FIELDS, REDACTED, Redactor
 from tests.testapp import admin as testadmin
@@ -12,12 +14,15 @@ from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site
 
 SALES = "/api/v1/testapp/sales/"
+# 2 x PRICE == VALUE: the admin's save_related keeps the value on writes; the dot keeps them out of hex tokens
+VALUE, PRICE = Decimal("86435.06"), Decimal("43217.53")
+SECRET = "nested-secret-5f1c"
 
 
 @pytest.fixture
 def sale(db):
-    sale = Sales.objects.create(slug="S-1", client=Client.objects.create(name="Ahmed"), value=Decimal("4321.50"))
-    SalesItem.objects.create(sales=sale, product="Cheese", quantity=2, price=Decimal("987.25"))
+    sale = Sales.objects.create(slug="S-1", client=Client.objects.create(name="Ahmed"), value=VALUE)
+    SalesItem.objects.create(sales=sale, product="Cheese", quantity=2, price=PRICE)
     return sale
 
 
@@ -53,9 +58,21 @@ def mcp(rf, superuser):
     return call
 
 
-def assert_hidden(body, *values):
+def assert_hidden(body):
+    """Neither the sale's value nor its item's price appears anywhere in ``body``."""
     text = json.dumps(body)
-    assert all(value not in text for value in values), text
+    assert str(VALUE) not in text and str(PRICE) not in text, text
+
+
+@pytest.fixture
+def nested(monkeypatch):
+    """The ``doubled`` column returns a JSON value with an ``api_key`` two levels down."""
+
+    @admin_api_mcp.display(description="Doubled")
+    def doubled(self, obj):
+        return {"label": "ok", "keys": [{"name": "main", "api_key": SECRET}]}
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "doubled", doubled)
 
 
 # --------------------------------------------------------------------------------------------
@@ -107,6 +124,35 @@ def test_getters_win_over_the_attributes(rf):
     assert redactor("slug") and not redactor("value") and not redactor("password")
 
 
+def test_redact_covers_every_nesting_level(rf):
+    redactor = Redactor(object(), rf.get("/"))
+    value = {"name": "a", "token": "t", "meta": {"auth": [{"password": "p", "user": "u"}, "x"], "secret": {"k": 1}}}
+    assert redactor.redact(value) == {
+        "name": "a",
+        "token": REDACTED,
+        "meta": {"auth": [{"password": REDACTED, "user": "u"}, "x"], "secret": REDACTED},
+    }
+    assert redactor.redact([{"api_key": "k"}, 3]) == [{"api_key": REDACTED}, 3]
+
+
+def test_holds_placeholder_at_any_level(rf):
+    redactor = Redactor(object(), rf.get("/"))
+    assert redactor.holds_placeholder(REDACTED, "token")
+    assert redactor.holds_placeholder({"a": [{"secret": REDACTED}]}, "data")
+    assert not redactor.holds_placeholder(REDACTED, "name")
+    assert not redactor.holds_placeholder({"a": [{"note": REDACTED}, REDACTED]}, "data")
+
+
+def test_without_a_request_only_the_attributes_count(rf):
+    class Admin:
+        api_sensitive_fields = ("value",)
+
+        def get_api_sensitive_fields(self, req):
+            return req.user  # raises without a request
+
+    assert Redactor(Admin(), None)("value")
+
+
 # --------------------------------------------------------------------------------------------
 # REST and MCP output
 # --------------------------------------------------------------------------------------------
@@ -115,7 +161,24 @@ def test_rest_detail_and_inline_rows_are_redacted(api, sale, hidden):
     assert status == 200, body
     assert body["value"] == REDACTED and body["slug"] == "S-1"
     assert [(row["product"], row["price"]) for row in body["inlines"]["items"]] == [("Cheese", REDACTED)]
-    assert_hidden(body, "4321", "987")
+    assert_hidden(body)
+
+
+def test_sentinels_show_without_redaction(api, sale):
+    _status, body = api("get", f"{SALES}{sale.pk}/")
+    text = json.dumps(body)
+    assert str(VALUE) in text and str(PRICE) in text
+
+
+def test_nested_json_keys_are_redacted_in_detail_and_list(api, mcp, sale, nested):
+    expected = {"label": "ok", "keys": [{"name": "main", "api_key": REDACTED}]}
+    _status, detail = api("get", f"{SALES}{sale.pk}/")
+    _status, rows = api("get", SALES)
+    _status, columnar = api("get", f"{SALES}?_shape=columnar")
+    out, err = mcp("get_object", {"model": "testapp.sales", "id": sale.pk})
+    assert not err and detail["doubled"] == rows["results"][0]["doubled"] == out["doubled"] == expected
+    assert columnar["rows"][0][columnar["columns"].index("doubled")] == expected
+    assert SECRET not in json.dumps([detail, rows, columnar, out])
 
 
 def test_rest_list_is_redacted_in_both_shapes(api, sale, hidden):
@@ -123,7 +186,7 @@ def test_rest_list_is_redacted_in_both_shapes(api, sale, hidden):
     assert [(r["slug"], r["value"]) for r in body["results"]] == [("S-1", REDACTED)]
     _status, body = api("get", f"{SALES}?_shape=columnar")
     assert body["rows"][0][body["columns"].index("value")] == REDACTED
-    assert_hidden(body, "4321")
+    assert_hidden(body)
 
 
 def test_mcp_get_object_and_list_objects_are_redacted(mcp, sale, hidden):
@@ -131,7 +194,7 @@ def test_mcp_get_object_and_list_objects_are_redacted(mcp, sale, hidden):
     assert not err and out["value"] == REDACTED and out["inlines"]["items"][0]["price"] == REDACTED
     out, err = mcp("list_objects", {"model": "testapp.sales"})
     assert not err and out["rows"][0][out["columns"].index("value")] == REDACTED
-    assert_hidden(out, "4321")
+    assert_hidden(out)
 
 
 def test_write_result_is_redacted(mcp, sale, hidden):
@@ -146,7 +209,7 @@ def test_history_carries_no_values(api, mcp, sale, hidden):
     _status, rest = api("get", f"{SALES}{sale.pk}/history/")
     out, err = mcp("get_history", {"model": "testapp.sales", "id": sale.pk})
     assert not err and [e["action"] for e in rest["history"]] == ["changed"]
-    assert_hidden([rest, out], "4321", "987")
+    assert_hidden([rest, out])
 
 
 def test_redaction_adds_no_queries(mcp, sale, hidden, django_assert_num_queries):
@@ -160,7 +223,7 @@ def test_describe_model_and_schema_carry_no_values(api, mcp, sale, hidden):
     assert not err, out
     status, body = api("get", f"{SALES}schema/")
     assert status == 200
-    assert_hidden([out, body], "4321", "987")
+    assert_hidden([out, body])
 
 
 # --------------------------------------------------------------------------------------------
@@ -186,6 +249,16 @@ def test_the_placeholder_is_refused_as_a_value(api, sale, monkeypatch):
     assert body["inlines"]["items"]["rows"][0]["errors"]["product"]
     sale.refresh_from_db()
     assert sale.slug == "S-1"
+
+
+def test_the_placeholder_is_refused_inside_a_json_value(api, sale, monkeypatch):
+    class Form(testadmin.SalesForm):
+        extra = forms.JSONField(required=False)
+
+    monkeypatch.setattr(testadmin.SalesAdmin, "form", Form)
+    status, body = api("patch", f"{SALES}{sale.pk}/", {"extra": {"keys": [{"api_key": REDACTED}]}})
+    assert status == 400 and body["fields"]["extra"], body
+    assert api("patch", f"{SALES}{sale.pk}/", {"extra": {"keys": [{"api_key": "new"}]}})[0] == 200
 
 
 def test_a_redacted_column_is_no_sort(api, mcp, sale, hidden):

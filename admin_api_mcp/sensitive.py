@@ -23,7 +23,8 @@ REDACTED = "[redacted]"
 
 
 def _names(model_admin, name: str, request) -> frozenset:
-    getter = getattr(model_admin, f"get_api_{name}", None)
+    """The admin's ``get_api_<name>(request)``, else its ``api_<name>`` (always without a request)."""
+    getter = getattr(model_admin, f"get_api_{name}", None) if request is not None else None
     names = getter(request) if getter else getattr(model_admin, f"api_{name}", None)
     return frozenset(names or ())
 
@@ -43,6 +44,20 @@ class Redactor:
             return False
         return name in self.include or any(p in f"_{name.lower()}_" for p in self.patterns)
 
-    def redact(self, values: dict) -> dict:
-        """``values`` with the value of each sensitive key replaced by :data:`REDACTED`."""
-        return {key: REDACTED if self(key) else value for key, value in values.items()}
+    def redact(self, value):
+        """``value`` with the value of each sensitive dict key replaced by :data:`REDACTED`, at every
+        nesting level of dicts and lists (JSON values)."""
+        if isinstance(value, dict):
+            return {key: REDACTED if self(key) else self.redact(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.redact(item) for item in value]
+        return value
+
+    def holds_placeholder(self, value, key=None) -> bool:
+        """True when ``value`` (under ``key``) sends :data:`REDACTED` back as the value of a sensitive
+        key, at any nesting level."""
+        if isinstance(value, dict):
+            return any(self.holds_placeholder(item, name) for name, item in value.items())
+        if isinstance(value, list):
+            return any(self.holds_placeholder(item) for item in value)
+        return value == REDACTED and self(key)
