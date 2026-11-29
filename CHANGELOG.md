@@ -52,6 +52,8 @@
   admin registered after the admin URLs made `GET /admin/` answer 500 (`NoReverseMatch` for
   `app_list`).
 - `LICENSE` file (MIT), shipped in the wheel and the sdist.
+- Docs: the README and `docs/DECISIONS.md` state what the write tests check (an API update runs the
+  admin's own `process_changeform` and save hooks); `docs/oauth.md` has a Note on open client registration.
 - The GitHub repository is renamed to `RamezIssac/django-admin-api-mcp`; project URLs point to it
   (old URLs redirect).
 - **New MCP tool `resolve_entities`** (read-only, §14.9): names the user typed become object ids and model
