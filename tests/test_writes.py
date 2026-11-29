@@ -336,6 +336,31 @@ class TestPipelineHooks:
         assert services.update(admin, request, sale.pk, {"slug": "S-1g"}, partial=True, dry_run=True) == {}
         assert seen == [(sale, True)]
 
+    @pytest.mark.parametrize("name", ["Basem", ""])
+    def test_dry_run_rolls_back_writes_made_during_validation(self, rf, superuser, monkeypatch, name):
+        """A form clean() that writes leaves no row after a valid or an invalid dry run."""
+        from django import forms
+
+        from admin_api_mcp import services
+        from admin_api_mcp.writes import ValidationFailed
+        from tests.testapp.admin import ClientAdmin
+
+        class WritingForm(forms.ModelForm):
+            def clean(self):
+                Tag.objects.create(name="from clean")
+                return super().clean()
+
+        monkeypatch.setattr(ClientAdmin, "form", WritingForm)
+        request = rf.post("/")
+        request.user, request.is_api = superuser, True
+        admin = api_site.get_model_admin("testapp", "client")
+        if name:
+            assert services.create(admin, request, {"name": name}, dry_run=True) == {}
+        else:
+            with pytest.raises(ValidationFailed):
+                services.create(admin, request, {"name": name}, dry_run=True)
+        assert not Tag.objects.exists() and not Client.objects.exists()
+
 
 def test_inline_rows_without_permission_are_rejected_not_ignored(client, db, sale):
     """The HTML admin silently ignores inline rows the user may not add/change; the API reports them."""

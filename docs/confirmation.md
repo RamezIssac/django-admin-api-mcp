@@ -28,7 +28,8 @@ record is [DESIGN.md §14.7](DESIGN.md#147-write-safety-010a2).
    with the same error fields as a failed write.
 
 A dry run calls no `save_form`, `save_model`, `save_related`, `log_addition` or `log_change`, and no custom
-`process_changeform`: no signal runs and nothing is written. Hooks see `request.is_dry_run = True`.
+`process_changeform`. The validation runs in a transaction that is always rolled back: rows a `clean()`
+writes are undone and nothing is committed. Hooks see `request.is_dry_run = True`.
 `object`, `totals` and values computed on save come with the real write.
 
 Note: an admin with its own `process_changeform` defines `validate_changeform(request, obj, change)` too,

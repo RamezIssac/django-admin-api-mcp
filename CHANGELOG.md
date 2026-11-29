@@ -133,8 +133,9 @@
   pointing at reports, filters and search; a page past the cap answers `invalid_arguments`.
 - **MCP dry runs validate only.** `dry_run=true` on `create_object` / `update_object` runs the
   permission checks, the admin's queryset and its form and inline validation, and saves nothing:
-  no `save_model`, signal, `LogEntry` or e-mail, no transaction to roll back. A write view's dry
-  run checks permissions and params without calling the view. The result is `dry_run`, `valid`
+  no `save_model`, signal, `LogEntry` or e-mail. The validation runs in a transaction that is
+  always rolled back: rows a form `clean()` writes are undone. A write view's dry run checks
+  permissions and params without calling the view. The result is `dry_run`, `valid`
   and `errors` or `note`; `object` and `totals` come with the real write only.
   `writes.validate_changeform` is the validation half of `default_process_changeform`; an admin
   replaces it for dry runs with its own `validate_changeform(request, obj, change)`.
