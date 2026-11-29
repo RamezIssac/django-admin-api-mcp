@@ -18,6 +18,7 @@ returning JSON-serializable data, to expose it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from django.contrib.admin import helpers
@@ -161,10 +162,7 @@ def execute(model_admin, request, selection: Selection) -> dict:
     twin = api_twin(model_admin, name)
     try:
         with transaction.atomic(using=router.db_for_write(model_admin.model)):
-            if twin:
-                result = twin(post_request, selection.queryset)
-            else:
-                result = selection.func(model_admin, post_request, selection.queryset)
+            result = (twin or partial(selection.func, model_admin))(post_request, selection.queryset)
             if isinstance(result, HttpResponseBase):
                 transaction.set_rollback(True)
     except PermissionDenied as exc:

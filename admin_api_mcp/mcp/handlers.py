@@ -89,9 +89,7 @@ def _object_keys(data: dict) -> dict:
 def _input_row(row):
     if not isinstance(row, dict) or "id" not in row or "pk" in row:
         return row
-    row = dict(row)
-    row["pk"] = row.pop("id")
-    return row
+    return {**{k: v for k, v in row.items() if k != "id"}, "pk": row["id"]}
 
 
 def _input_data(data: dict) -> dict:
@@ -210,14 +208,8 @@ def _ensure_writable(site):
 
 
 def _write_result(data: dict) -> dict:
-    messages = data.pop("messages", None)
-    totals = data.pop("totals", None)
-    out = {"object": _object_keys(data)}
-    if totals:
-        out["totals"] = totals
-    if messages:
-        out["messages"] = messages
-    return out
+    extras = {key: data.pop(key, None) for key in ("totals", "messages")}
+    return {"object": _object_keys(data), **{key: value for key, value in extras.items() if value}}
 
 
 def _dry_run(site, request, model_admin, check, note: str, operation: str, scope: dict, obj) -> dict:

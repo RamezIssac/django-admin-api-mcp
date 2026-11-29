@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import copy
 import datetime
+import functools
 import json
 import mimetypes
 from contextlib import nullcontext
@@ -387,10 +388,8 @@ def default_process_changeform(model_admin, request, obj, change) -> ChangeformR
     model_admin.save_model(request, new_object, result.form, change)
     model_admin.save_related(request, result.form, result.formsets, change)
     change_message = model_admin.construct_change_message(request, result.form, result.formsets, not change)
-    if change:
-        model_admin.log_change(request, new_object, change_message)
-    else:
-        model_admin.log_addition(request, new_object, change_message)
+    log = model_admin.log_change if change else model_admin.log_addition
+    log(request, new_object, change_message)
     result.obj = new_object
     return result
 
@@ -401,14 +400,13 @@ def _revision_context(model_admin, request):
 
 
 def run_changeform(model_admin, post_request, obj, change):
-    pipeline = getattr(model_admin, "process_changeform", None)
+    pipeline = getattr(model_admin, "process_changeform", None) or functools.partial(
+        default_process_changeform, model_admin
+    )
     try:
         with transaction.atomic(using=router.db_for_write(model_admin.model)):
             with _revision_context(model_admin, post_request):
-                if pipeline is not None:
-                    result = pipeline(post_request, obj, change)
-                else:
-                    result = default_process_changeform(model_admin, post_request, obj, change)
+                result = pipeline(post_request, obj, change)
             if not result.valid:
                 transaction.set_rollback(True)
     except IntegrityError as exc:

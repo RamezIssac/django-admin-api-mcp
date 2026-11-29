@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from functools import reduce
+from operator import or_
 
 from django import forms
 from django.conf import settings
@@ -221,9 +223,7 @@ class LiveEntityBackend:
         qs = qs.order_by(*ordering, "-pk")
         pks = []
         if paths:
-            exact = Q()
-            for path in paths:
-                exact |= Q(**{f"{path}__iexact": term})
+            exact = reduce(or_, (Q(**{f"{path}__iexact": term}) for path in paths))
             pks.extend(qs.filter(exact).values_list("pk", flat=True)[: self.scan_limit])
         scanned = list(qs.values_list("pk", flat=True)[: self.scan_limit + 1])
         capped = len(scanned) > self.scan_limit

@@ -406,22 +406,26 @@ def _reloaded(model_admin, request, obj):
     return fresh
 
 
-def _saved(model_admin, request, result, messages) -> dict:
+def _save(model_admin, request, obj, payload, *, change: bool, partial: bool, dry_run: bool) -> dict:
+    """The write, then the saved object as stored. ``payload`` may be a callable: the body is parsed
+    after the caller's permission check. ``dry_run`` validates only and returns ``{}``."""
     from .detail import serialize_object, serialize_totals
+    from .writes import save_from_payload
 
+    payload = payload() if callable(payload) else payload
+    result, messages = save_from_payload(
+        model_admin, request, obj, payload, change=change, partial=partial, dry_run=dry_run
+    )
+    if dry_run:
+        return {}
     obj = _reloaded(model_admin, request, result.obj)
-    payload = serialize_object(model_admin, request, obj)
+    out = serialize_object(model_admin, request, obj)
     totals = serialize_totals(model_admin, request, obj)
     if totals:
-        payload["totals"] = totals
+        out["totals"] = totals
     if messages:
-        payload["messages"] = messages
-    return payload
-
-
-def _load(payload):
-    """Payloads may be passed lazily (a callable) so permission checks run before body parsing."""
-    return payload() if callable(payload) else payload
+        out["messages"] = messages
+    return out
 
 
 def check_view_permission(model_admin, request, obj) -> None:
@@ -449,26 +453,16 @@ def check_change_permission(model_admin, request, obj) -> None:
 
 def create(model_admin, request, payload, *, dry_run=False) -> dict:
     """``dry_run``: validate only and return ``{}``; raises ``ValidationFailed`` like the real write."""
-    from .writes import save_from_payload
-
     check_add_permission(model_admin, request)
-    result, messages = save_from_payload(
-        model_admin, request, None, _load(payload), change=False, partial=False, dry_run=dry_run
-    )
-    return {} if dry_run else _saved(model_admin, request, result, messages)
+    return _save(model_admin, request, None, payload, change=False, partial=False, dry_run=dry_run)
 
 
 def update(model_admin, request, object_id, payload, *, partial: bool, obj=None, dry_run=False) -> dict:
     """``obj``: the object of ``object_id`` when the caller has already loaded it. ``dry_run``: as in :func:`create`."""
-    from .writes import save_from_payload
-
     if obj is None:
         obj = get_object(model_admin, request, object_id)
     check_change_permission(model_admin, request, obj)
-    result, messages = save_from_payload(
-        model_admin, request, obj, _load(payload), change=True, partial=partial, dry_run=dry_run
-    )
-    return {} if dry_run else _saved(model_admin, request, result, messages)
+    return _save(model_admin, request, obj, payload, change=True, partial=partial, dry_run=dry_run)
 
 
 def delete(model_admin, request, object_id) -> dict:

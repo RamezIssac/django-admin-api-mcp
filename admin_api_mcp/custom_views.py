@@ -193,13 +193,11 @@ def declared_views(model_admin) -> dict[str, ViewSpec]:
         cached = {}
         for klass in reversed(cls.__mro__):
             for attr, value in vars(klass).items():
+                # an override replaces the inherited view; without the decorator it removes it
+                cached = {n: s for n, s in cached.items() if s.attname != attr}
                 spec = getattr(value, VIEW_ATTR, None)
                 if isinstance(spec, ViewSpec):
-                    # an override without the decorator removes the view
-                    cached = {n: s for n, s in cached.items() if s.attname != attr}
                     cached[spec.name] = spec
-                elif attr in {s.attname for s in cached.values()}:
-                    cached = {n: s for n, s in cached.items() if s.attname != attr}
         _class_cache[cls] = cached
     return cached
 
