@@ -601,8 +601,8 @@ ignore them, so the API used to answer 200 for changes it did not make.
 6. Actions with message capture.
 7. `ApiToken` + `TokenAuthenticator` + token admin.
 8. erp_framework hook: `erp_framework.api.erp_api_site` + docs + erp-side tests, and a smoke
-   test against ra_erp (polymorphic `Sales` + `ItemMovementItem` inline):
-   `examples/ra_erp_smoke/`.
+   test against the framework's `api_tests` app (`Order` + `OrderLine` inline):
+   `examples/erp_smoke/`.
 
 **Status: all 8 done.** Commits: django-admin-api `a67d75c…`; django-erp-framework `e1a9766`
 (process_changeform refactor) and `259c3f7` (`erp_framework.api`).
@@ -617,7 +617,7 @@ Phase 2 (MCP), one commit each:
 14. stdio `manage.py mcp_serve` (§14.6).
 15. Conformance with the official client + version matrix (§14.8).
 16. erp_framework: `erp_framework.api.erp_mcp_site`, `changeform_saved` now sends `request`
-    (so receivers can check `is_dry_run`); ra_erp MCP smoke test. django-erp-framework PR #55
+    (so receivers can check `is_dry_run`); MCP smoke test. django-erp-framework PR #55
     (`feature/admin-api`, with the two phase-1 commits rebased onto `develop`).
 
 Phase 3:
