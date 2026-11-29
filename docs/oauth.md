@@ -93,6 +93,11 @@ Without open registration, create one confidential client per hosted Claude app 
 redirect URI `https://claude.ai/api/mcp/auth_callback`, grant "Authorization code". Users then
 enter its client ID and secret under the connector's Advanced settings.
 
+Note: use a pre-registered client with `DCR_ENABLED` and `CIMD_ENABLED` off and not open
+registration where your users can enter a client ID, because with open registration any client can
+present itself under a look-alike name, and a user who approves it on the consent page hands it a
+token with every scope in `SCOPES`.
+
 ## 2. Authenticator and site
 
 ```python

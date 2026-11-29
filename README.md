@@ -166,8 +166,10 @@ All of the checks below are in this repository.
   runs the search index on Postgres
   ([noxfile.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/noxfile.py)).
 - Inside that suite: deprecation and resource warnings fail the run; the query counts of the REST and MCP list
-  and detail paths are pinned; writes are compared against the HTML admin; the official MCP client drives
-  the real transports (a live HTTP server and a `mcp_serve` subprocess) in both protocol versions
+  and detail paths are pinned; on an API update, the admin's own `process_changeform` replaces the default
+  pipeline, and `save_form`, `save_model`, `save_related` and `construct_change_message` get the request,
+  form, formsets and `change=True`; the official MCP client drives the real transports (a live HTTP
+  server and a `mcp_serve` subprocess) in both protocol versions
   ([test_mcp_conformance.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/tests/test_mcp_conformance.py)).
 
 **Required to merge.** Branch protection on `main` requires the lint job and the six Django x MCP SDK test
