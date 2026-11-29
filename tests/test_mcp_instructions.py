@@ -5,11 +5,11 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 
-from admin_api import AdminApiSite
-from admin_api.admin import ApiTokenAdmin, McpUserInstructionsAdmin
-from admin_api.mcp import AdminMcpSite
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS, TRIMMED_NOTE, USER_INSTRUCTIONS_HEADING
-from admin_api.models import ApiToken, McpUserInstructions
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.admin import ApiTokenAdmin, McpUserInstructionsAdmin
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS, TRIMMED_NOTE, USER_INSTRUCTIONS_HEADING
+from admin_api_mcp.models import ApiToken, McpUserInstructions
 from tests.testapp.admin import site as admin_site
 from tests.urls import api_site
 
@@ -75,8 +75,8 @@ def test_instructions_are_not_exposed_through_mcp(rf, mcp, superuser):
     request = rf.post("/mcp/")
     request.user = superuser
     out = mcp.call_tool(request, "list_models", {}).data
-    assert "admin_api.mcpuserinstructions" not in {m["model"] for m in out["models"]}
-    result = mcp.call_tool(request, "get_object", {"model": "admin_api.mcpuserinstructions", "id": row.pk})
+    assert "admin_api_mcp.mcpuserinstructions" not in {m["model"] for m in out["models"]}
+    result = mcp.call_tool(request, "get_object", {"model": "admin_api_mcp.mcpuserinstructions", "id": row.pk})
     assert result.is_error and result.data["detail"] == "This kind of record is not available here."
 
 

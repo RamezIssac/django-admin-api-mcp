@@ -5,8 +5,8 @@ from decimal import Decimal
 
 import pytest
 
-from admin_api.mcp import AdminMcpSite
-from admin_api.sensitive import DEFAULT_SENSITIVE_FIELDS, REDACTED, Redactor
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.sensitive import DEFAULT_SENSITIVE_FIELDS, REDACTED, Redactor
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site

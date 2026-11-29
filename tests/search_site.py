@@ -4,8 +4,8 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Party, Payment, Sales, Tag
 

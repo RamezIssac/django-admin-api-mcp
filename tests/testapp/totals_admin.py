@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from django.contrib import admin
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
 
 from .models import Sales, SalesItem
 

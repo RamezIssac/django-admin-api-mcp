@@ -4,7 +4,7 @@
 # ///
 """List the public names of a package added, removed or changed since BASE, as the PR comment.
 
-    uv run scripts/api_surface.py [BASE] [--package admin_api]
+    uv run scripts/api_surface.py [BASE] [--package admin_api_mcp]
 
 Compares the merge base of BASE and HEAD against the working tree; writes api-surface/comment.md.
 Report only: exits 0 whatever changed, non-zero only when the tool fails. See CONTRIBUTING.md.
@@ -29,7 +29,8 @@ VALUE_KINDS = {
 
 parser = argparse.ArgumentParser()
 parser.add_argument("base", nargs="?", default="origin/main")
-parser.add_argument("--package", default="admin_api")
+parser.add_argument("--package", default="admin_api_mcp")
+parser.add_argument("--renamed-from", default="admin_api", help="the package's name at a BASE that predates --package")
 args = parser.parse_args()
 
 
@@ -72,15 +73,25 @@ def surface(obj, found):
     return found
 
 
-def load(root):
-    return surface(griffe.load(args.package, search_paths=[root], try_relative_path=False, resolve_aliases=False), {})
+def load(root, package=args.package):
+    return surface(griffe.load(package, search_paths=[root], try_relative_path=False, resolve_aliases=False), {})
+
+
+def renamed(path, old):
+    """``path`` with the package prefix ``old`` replaced by ``args.package``."""
+    return args.package + path[len(old) :] if path == old or path.startswith(old + ".") else path
 
 
 base_sha = git("merge-base", args.base, "HEAD").decode().strip()
+has_package = subprocess.run(["git", "cat-file", "-e", f"{base_sha}:{args.package}"], check=False, capture_output=True)
+base_package = args.package if has_package.returncode == 0 else args.renamed_from
 with tempfile.TemporaryDirectory() as tmp:
-    with tarfile.open(fileobj=io.BytesIO(git("archive", base_sha, args.package))) as tar:
+    with tarfile.open(fileobj=io.BytesIO(git("archive", base_sha, base_package))) as tar:
         tar.extractall(tmp, filter="data")
-    before = load(tmp)
+    before = {
+        renamed(path, base_package): (kind, renamed(sig, base_package) if kind == "alias" else sig)
+        for path, (kind, sig) in load(tmp, base_package).items()
+    }
 after = load(".")
 
 
@@ -97,6 +108,9 @@ def without_class_members(paths, kinds):
 added = without_class_members(after.keys() - before.keys(), after)
 removed = without_class_members(before.keys() - after.keys(), before)
 changed = sorted(p for p in after.keys() & before.keys() if after[p] != before[p])
+rename = []
+if base_package != args.package:
+    rename = [f"Package renamed: `{base_package}` -> `{args.package}`; the names below compare under the new name.", ""]
 rows = [f"| added | {code(p)} | {after[p][0]} | {code(after[p][1])} |" for p in added]
 rows += [f"| removed | {code(p)} | {before[p][0]} | {code(before[p][1])} |" for p in removed]
 for p in changed:
@@ -115,6 +129,7 @@ if rows:
         "",
         f"{counts} in `{args.package}` since `{args.base}` (merge base `{base_sha[:7]}`).",
         "",
+        *rename,
         "| Change | Name | Kind | Signature |",
         "|---|---|---|---|",
         *rows,
@@ -123,7 +138,7 @@ if rows:
         f"<sub>{footer}</sub>",
     ]
 else:
-    lines = ["No public API changes."]
+    lines = [*rename, "No public API changes."]
 
 text = "\n".join([MARKER, *lines]) + "\n"
 out = Path("api-surface/comment.md")

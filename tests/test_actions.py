@@ -153,7 +153,7 @@ def test_preview_runs_nothing_and_names_the_objects(api, sales):
 @pytest.mark.django_db
 def test_preview_names_the_first_objects_and_counts_the_rest(api, sales, monkeypatch):
     """A large selection names the first ``PREVIEW_OBJECTS`` objects and counts the others under ``more``."""
-    monkeypatch.setattr("admin_api.actions.PREVIEW_OBJECTS", 2)
+    monkeypatch.setattr("admin_api_mcp.actions.PREVIEW_OBJECTS", 2)
     status, body = api("mark_posted", {"all": True})
     assert status == 200, body
     assert [o["str"] for o in body["objects"]] == ["S-1", "S-2"] and body["more"] == 1 and body["count"] == 3

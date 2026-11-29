@@ -21,7 +21,7 @@ forms, validation, actions and audit log.
   preview, per-token scopes, and one audit record per tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
-Status: **alpha** (`0.1.0a4`). Import name: `admin_api`. Written by coding agents; the design decisions are
+Status: **alpha** (`0.1.0a4`). Import name: `admin_api_mcp`. Written by coding agents; the design decisions are
 the author's ([design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md), [decision index](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)).
 
 ## Quick start
@@ -32,8 +32,8 @@ pip install --pre django-admin-api-mcp
 
 ```python
 # settings.py
-INSTALLED_APPS += ["admin_api"]
-MIDDLEWARE += ["admin_api.middleware.ApiRequestMiddleware"]
+INSTALLED_APPS += ["admin_api_mcp"]
+MIDDLEWARE += ["admin_api_mcp.middleware.ApiRequestMiddleware"]
 ```
 
 ```python
@@ -41,8 +41,8 @@ MIDDLEWARE += ["admin_api.middleware.ApiRequestMiddleware"]
 from django.contrib import admin
 from django.urls import path
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
 
 api_site = AdminApiSite(admin_site=admin.site)
 mcp_site = AdminMcpSite(api_site)  # AdminMcpSite(api_site, read_only=True) for reads only
@@ -65,8 +65,12 @@ Then ask the agent: "Which orders from last week are still unpaid?" Local stdio 
 Step by step, with `.mcp.json` and troubleshooting:
 [Connect Claude Code](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/connect-claude-code.md).
 
-Note: install `django-admin-api-mcp` and not `django-admin-api`, because the older, unrelated
-`django-admin-api` package on PyPI uses the same `admin_api` import name.
+Note: install `django-admin-api-mcp` and not `django-admin-api`, because
+`django-admin-api` on PyPI is an older, unrelated project (import name `admin_api`).
+
+Upgrading from 0.1.0a3 or earlier: the package and app labels are now `admin_api_mcp`, and
+`manage.py migrate_from_admin_api` copies an existing database's data to them (steps in the
+[CHANGELOG](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md)).
 
 ## What the agent gets
 
@@ -103,7 +107,7 @@ admin validation: [how the MCP is built on top of the API](https://github.com/Ra
 - **Writes.** Dry runs, previews and the single-use `confirm_token` of `require_dry_run`:
   [how confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md).
 - **Audit.** Writes record the admin's standard LogEntry, marked "Via MCP.". Every tool call logs one INFO record
-  to `admin_api.mcp.audit`, without the submitted data.
+  to `admin_api_mcp.mcp.audit`, without the submitted data.
 - **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
   Sensitive fields (`password`, `secret`, `token`, `api_key` and similar) come back as `"[redacted]"` in REST and
   MCP, and cannot be filtered on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
@@ -125,7 +129,7 @@ project's README as of 2026-11-28, except the lines of code; "No" means the READ
 | Dry run of create and update | Yes, optional confirm token | No | No | No |
 | Delete preview | Yes | Yes | No | Yes |
 | Name lookup | `resolve_entities`, across models | Autocomplete | Autocomplete per model | Autocomplete |
-| Custom views as tools | `@admin_api.view` | `@mcp_tool` | No | Panels |
+| Custom views as tools | `@admin_api_mcp.view` | `@mcp_tool` | No | Panels |
 | Nested admins (django-subadmin) | Yes | No | No | No |
 | Change history tool | Yes | Yes | Yes | Yes |
 | File uploads | Yes, base64 | No | Yes | No |
@@ -170,7 +174,7 @@ jobs (with the job that lists them) to pass.
 
 **On every pull request, as reports** (they do not fail the PR), each posted as one PR comment:
 
-- Mutation testing of the changed lines: [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api/`
+- Mutation testing of the changed lines: [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/`
   lines the PR changed and lists each surviving mutant with its `file:line`
   ([mutation.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/mutation.yml)).
 - Public API changes: every public name the PR adds, removes or changes, with its signature
@@ -189,7 +193,7 @@ publishing (no stored token) after the author approves the deployment.
 The same `ModelAdmin` drives the HTML admin and the API. Where the API should differ, add an `api_` twin:
 
 ```python
-class SalesAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
+class SalesAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
     list_display = ["slug", "client", "get_stats_icon", "value"]
     api_list_display = ["slug", "client", "value"]  # attribute twin
     mcp_description = "Sales invoices. Totals include tax."  # context for the agent
@@ -204,7 +208,7 @@ Hooks can branch on `request.is_api`, `request.is_mcp` and `request.is_dry_run`.
 admins without it are wrapped at runtime.
 
 A custom admin page (a statement, "post this invoice") becomes a REST endpoint and an MCP tool when its
-computing part moves into a method decorated with `@admin_api.view`:
+computing part moves into a method decorated with `@admin_api_mcp.view`:
 [custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md).
 Admins nested with django-subadmin work with no configuration:
 [nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md).

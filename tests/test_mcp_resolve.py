@@ -10,9 +10,9 @@ from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, Permission
 from django.utils import translation
 
-from admin_api import AdminApiSite
-from admin_api.mcp import AdminMcpSite
-from admin_api.mcp.resolve import (
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.mcp.resolve import (
     CONFIDENCE,
     Hit,
     LiveEntityBackend,
@@ -21,7 +21,7 @@ from admin_api.mcp.resolve import (
     match_text,
     normalize,
 )
-from admin_api.models import ApiToken
+from admin_api_mcp.models import ApiToken
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Payment, PaymentLine, Sales, Tag
 

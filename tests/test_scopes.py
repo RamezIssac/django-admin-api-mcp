@@ -8,11 +8,11 @@ from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.test import Client as HttpClient
 
-import admin_api
-from admin_api import AdminApiSite, services
-from admin_api.errors import PermissionDeniedError
-from admin_api.models import ApiToken
-from admin_api.scopes import normalize_scopes, scopes_allow
+import admin_api_mcp
+from admin_api_mcp import AdminApiSite, services
+from admin_api_mcp.errors import PermissionDeniedError
+from admin_api_mcp.models import ApiToken
+from admin_api_mcp.scopes import normalize_scopes, scopes_allow
 from tests.testapp.models import Client, Sales, SalesItem, Tag
 
 SALES = "/api/v1/testapp/sales/"
@@ -162,7 +162,7 @@ def test_unscoped_token_is_unrestricted(call, sale):
 # --------------------------------------------------------------------------------------------
 # defense in depth: an admin whose has_*_permission ignores super()
 # --------------------------------------------------------------------------------------------
-class BypassTagAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
+class BypassTagAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         return True
 
@@ -221,7 +221,7 @@ def test_command_scopes(superuser):
 
 def test_admin_form_scopes(client, superuser):
     client.force_login(superuser)
-    url = "/admin/admin_api/apitoken/add/"
+    url = "/admin/admin_api_mcp/apitoken/add/"
     resp = client.post(url, {"user": superuser.pk, "name": "ui", "kind": "pat", "scopes_text": "bad scope"})
     assert resp.status_code == 200 and "Invalid scope" in resp.content.decode()
     resp = client.post(
@@ -230,5 +230,5 @@ def test_admin_form_scopes(client, superuser):
     assert resp.status_code == 302
     token = ApiToken.objects.get(name="ui")
     assert token.scopes == ["testapp.sales:view", "cash.*:*"]
-    change = client.get(f"/admin/admin_api/apitoken/{token.pk}/change/").content.decode()
+    change = client.get(f"/admin/admin_api_mcp/apitoken/{token.pk}/change/").content.decode()
     assert "testapp.sales:view" in change

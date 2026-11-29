@@ -10,9 +10,9 @@ from django.contrib.admin.options import get_content_type_for_model
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 
-from admin_api.encoders import encode_value
-from admin_api.mcp import AdminMcpSite
-from admin_api.models import ApiToken
+from admin_api_mcp.encoders import encode_value
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.models import ApiToken
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Sales
 from tests.urls import api_site

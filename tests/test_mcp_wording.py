@@ -15,20 +15,20 @@ from django.contrib.auth.models import Permission
 from django.utils import translation
 from jsonschema import Draft202012Validator
 
-from admin_api import scopes
-from admin_api.errors import PermissionDeniedError
-from admin_api.mcp import AdminMcpSite
-from admin_api.mcp import handlers as mcp_handlers
-from admin_api.mcp.server import build_server
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS
-from admin_api.mcp.views import make_view
-from admin_api.models import ApiToken
+from admin_api_mcp import scopes
+from admin_api_mcp.errors import PermissionDeniedError
+from admin_api_mcp.mcp import AdminMcpSite
+from admin_api_mcp.mcp import handlers as mcp_handlers
+from admin_api_mcp.mcp.server import build_server
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS
+from admin_api_mcp.mcp.views import make_view
+from admin_api_mcp.models import ApiToken
 from tests.testapp.admin import ValueBandFilter
 from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api)\.[a-z_]+")
+MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api_mcp)\.[a-z_]+")
 SALE = object()  # stands for the pk of the data fixture's sale in parametrized args
 
 
@@ -174,7 +174,7 @@ def test_permission_denied_default_detail():
 
 
 def test_import_needs_no_settings():
-    code = "import admin_api, admin_api.errors, admin_api.scopes"
+    code = "import admin_api_mcp, admin_api_mcp.errors, admin_api_mcp.scopes"
     env = {k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"}
     result = subprocess.run(
         [sys.executable, "-c", code], check=False, cwd=ROOT, env=env, capture_output=True, text=True
@@ -448,7 +448,7 @@ def test_view_output_pk_is_renamed_id(call, data, monkeypatch):
 
 def test_audit_record_takes_id_and_ids(call, data, caplog):
     sale = data["sale"].pk
-    with caplog.at_level("INFO", logger="admin_api.mcp.audit"):
+    with caplog.at_level("INFO", logger="admin_api_mcp.mcp.audit"):
         call("get_object", {"model": "testapp.sales", "id": sale})
         call("get_object", {"model": "testapp.sales", "pk": sale})
         call("run_action", {"model": "testapp.sales", "action": "mark_posted", "ids": [sale]})

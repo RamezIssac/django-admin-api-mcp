@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils.html import format_html
 
-import admin_api
+import admin_api_mcp
 
 from .models import Client, Sales, SalesItem, Secret, Tag
 
@@ -24,7 +24,7 @@ class StatementForm(forms.Form):
 
 
 @admin.register(Client, site=site)
-class ClientAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
+class ClientAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
     mcp_description = "Customers. Sales point to a client."
     list_display = ["name", "badge"]
     api_list_display = ["name", "notes_length"]  # explicit twin: callables listed here are exposed
@@ -43,8 +43,8 @@ class ClientAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
         # Calling super() must reach the *normal* queryset, not recurse.
         return super().get_queryset(request).filter(name__startswith="A")
 
-    # --- custom views (@admin_api.view) -------------------------------------------------------
-    @admin_api.view(detail=True, params=StatementForm, mcp_tool="client_statement")
+    # --- custom views (@admin_api_mcp.view) -------------------------------------------------------
+    @admin_api_mcp.view(detail=True, params=StatementForm, mcp_tool="client_statement")
     def statement(self, request, obj, date_from=None, date_to=None, status=""):
         """Sales of one client between two dates, with the total."""
         qs = obj.sales_set.order_by("date", "slug")
@@ -62,7 +62,7 @@ class ClientAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
             "mcp": request.is_mcp,
         }
 
-    @admin_api.view(
+    @admin_api_mcp.view(
         params={
             "prefix": {"type": "string", "description": "Name prefix."},
             "limit": {"type": "integer", "minimum": 1, "default": 10},
@@ -77,11 +77,11 @@ class ClientAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
         qs = self.get_queryset(request).filter(name__startswith=prefix).order_by(sort)
         return {"names": [c.name for c in qs[:limit]], "since": since, "flags": flags}
 
-    @admin_api.view(mcp_enabled=False)
+    @admin_api_mcp.view(mcp_enabled=False)
     def rest_only(self, request):
         return "rest"
 
-    @admin_api.view(api_enabled=False)
+    @admin_api_mcp.view(api_enabled=False)
     def hidden(self, request):
         return "hidden"
 
@@ -148,8 +148,8 @@ class SalesAdmin(admin.ModelAdmin):  # plain admin, no mixin
     def api_export_csv(self, request, queryset):
         return {"rows": [{"slug": s.slug} for s in queryset.order_by("slug")]}
 
-    # --- custom views (@admin_api.view): a plain admin, no mixin --------------------------------
-    @admin_api.view(
+    # --- custom views (@admin_api_mcp.view): a plain admin, no mixin --------------------------------
+    @admin_api_mcp.view(
         detail=True,
         permissions=["change"],
         params={"note": {"type": "string", "default": ""}},
@@ -165,7 +165,7 @@ class SalesAdmin(admin.ModelAdmin):  # plain admin, no mixin
         self.message_user(request, f"{obj.slug} posted.")
         return {"status": obj.status, "note": note}
 
-    @admin_api.view(permissions=["publish"], params={"note": {"type": "string"}})
+    @admin_api_mcp.view(permissions=["publish"], params={"note": {"type": "string"}})
     def publish_all(self, request, note=None):
         updated = self.get_queryset(request).update(status="posted")
         return {"updated": updated}
@@ -173,14 +173,14 @@ class SalesAdmin(admin.ModelAdmin):  # plain admin, no mixin
     def has_publish_permission(self, request):
         return request.user.is_superuser
 
-    @admin_api.view(writes=True)
+    @admin_api_mcp.view(writes=True)
     def as_page(self, request):
         from django.http import HttpResponse
 
         self.get_queryset(request).update(status="posted")  # must be rolled back
         return HttpResponse("<html>")
 
-    @admin_api.view
+    @admin_api_mcp.view
     def forbidden(self, request):
         raise PermissionDenied("not today")
 
@@ -194,7 +194,7 @@ class SalesAdmin(admin.ModelAdmin):  # plain admin, no mixin
     def badge(self, obj):
         return format_html("<b>{}</b>", obj.slug)
 
-    @admin_api.display(description="Doubled", ordering="value")
+    @admin_api_mcp.display(description="Doubled", ordering="value")
     def doubled(self, obj):
         return obj.value * 2
 

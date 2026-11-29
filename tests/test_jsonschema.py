@@ -5,8 +5,8 @@ import pytest
 from django import forms
 from jsonschema import Draft202012Validator
 
-from admin_api.jsonschema import field_schema
-from admin_api.writes import describe_form_field
+from admin_api_mcp.jsonschema import field_schema
+from admin_api_mcp.writes import describe_form_field
 from tests.testapp.models import Client, Sales, SalesItem, Tag
 
 SALES = "/api/v1/testapp/sales/"
@@ -153,7 +153,7 @@ def test_update_schema_inline_descriptions(api, monkeypatch):
 
 def test_update_schema_follows_the_object(rf, superuser, sales_admin, monkeypatch):
     """The update schema of one record uses the admin's inlines for that record, e.g. inlines shown on change only."""
-    from admin_api.jsonschema import input_schemas
+    from admin_api_mcp.jsonschema import input_schemas
     from tests.testapp.admin import SalesAdmin
 
     monkeypatch.setattr(SalesAdmin, "get_inlines", lambda self, request, obj: self.inlines if obj is not None else [])

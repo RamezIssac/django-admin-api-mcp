@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from admin_api import ApiAdminMixin, api_value, resolve
+from admin_api_mcp import ApiAdminMixin, api_value, resolve
 from tests.testapp.models import Client
 
 

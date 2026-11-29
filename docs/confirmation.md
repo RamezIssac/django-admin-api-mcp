@@ -35,7 +35,7 @@ Note: an admin with its own `process_changeform` defines `validate_changeform(re
 returning a `writes.ChangeformResult`, because a dry run runs that (or the default validation) and never
 `process_changeform`.
 
-A write view's dry run (`@admin_api.view(writes=True)`) loads its record, checks the view's permissions
+A write view's dry run (`@admin_api_mcp.view(writes=True)`) loads its record, checks the view's permissions
 and cleans the params; the view itself does not run. A read view with `dry_run=true` runs and changes
 nothing.
 
@@ -126,7 +126,7 @@ with the same delete confirmation data (cascades, protected objects) and deletes
 An admin that changes state stored outside its own row returns that state from `get_mcp_confirm_state`:
 
 ```python
-class SalesAdmin(admin_api.ApiAdminMixin, admin.ModelAdmin):
+class SalesAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
     def get_mcp_confirm_state(self, request, obj):
         return None if obj is None else obj.status_log.order_by("-pk").values_list("pk", flat=True).first()
 ```

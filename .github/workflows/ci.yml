@@ -58,7 +58,7 @@ jobs:
       # uv downloads the Python each session asks for (3.10 to 3.13).
       - run: uvx nox -s "${{ matrix.session }}"
 
-  # admin_api.contrib.search on Postgres: pg_trgm, the GIN index and the trigram pass.
+  # admin_api_mcp.contrib.search on Postgres: pg_trgm, the GIN index and the trigram pass.
   postgres:
     runs-on: ubuntu-latest
     services:

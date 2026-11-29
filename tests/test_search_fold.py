@@ -2,7 +2,7 @@
 
 import pytest
 
-from admin_api.contrib.search.fold import fold
+from admin_api_mcp.contrib.search.fold import fold
 
 
 @pytest.mark.parametrize(

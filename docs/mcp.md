@@ -10,7 +10,7 @@ REST API: [architecture](architecture.md).
 
 ```python
 # urls.py, after api_site = AdminApiSite(admin_site=admin.site)
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp.mcp import AdminMcpSite
 
 mcp_site = AdminMcpSite(api_site)            # AdminMcpSite(api_site, read_only=True) for reads only
 # AdminMcpSite(api_site, read_only=True, excluded_tools=["get_history"]): question answering, 5 tools fewer
@@ -66,10 +66,10 @@ document is read back first: values written by signals are included.
 ## Audit
 
 The LogEntry of an MCP create or update reads, for example, `Changed Status. Via MCP.`
-A write view (`@admin_api.view(writes=True)`) run on one record logs `Ran <view title>.`, without
+A write view (`@admin_api_mcp.view(writes=True)`) run on one record logs `Ran <view title>.`, without
 its parameter values; write views on no single record log nothing.
 
-Every tool call is logged at INFO to the `admin_api.mcp.audit` logger: tool, user pk, token
+Every tool call is logged at INFO to the `admin_api_mcp.mcp.audit` logger: tool, user pk, token
 prefix, IP, model, pk, view, action, pks, `all`, `dry_run`, `confirm` and the outcome (`ok` or the
 error code), without `data`.
 
@@ -86,7 +86,7 @@ by a resolved ID.
 
 ## Per-user instructions
 
-An admin can write instructions for one user in `McpUserInstructions` (app `admin_api`, migration
+An admin can write instructions for one user in `McpUserInstructions` (app `admin_api_mcp`, migration
 `0003`, edited in the Django admin under "MCP user instructions"). They are added after the site's
 instructions each time the user connects, for example "Answer in Arabic." or "I am a developer:
 model paths, field names and IDs are fine." The whole text is cut at
@@ -132,19 +132,19 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
 - `status`: `none` without candidates; with `exact` or `exact_code` candidates, `unique` when there
   is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7.
 - `AdminMcpSite(api_site, excluded_models=[...])` takes app labels or `app_label.model_name`; the
-  default is `auth`, `sessions`, `contenttypes`, `admin` and `admin_api`. The list replaces the
+  default is `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`. The list replaces the
   default.
 - The search runs through `AdminMcpSite.get_entity_backend()`. Without the search index below,
   `LiveEntityBackend` runs each admin's own search; it needs no index and works on any database.
 
-## Search index (`admin_api.contrib.search`)
+## Search index (`admin_api_mcp.contrib.search`)
 
 An opt-in app that keeps one row per (object, search field) and per (model, label, language) in a
 search engine. `resolve_entities` then finds names across all models in one query, and catches typos
 on Postgres. Installing the app switches `resolve_entities` to the index.
 
 ```python
-INSTALLED_APPS = [..., "admin_api", "admin_api.contrib.search"]
+INSTALLED_APPS = [..., "admin_api_mcp", "admin_api_mcp.contrib.search"]
 ```
 
 ```bash
@@ -163,7 +163,7 @@ python manage.py search_index ensure      # every deploy, after migrate
   `search_index ensure` refreshes the label rows and rebuilds the models whose index fields, languages
   or engine changed; it exits non-zero on a Postgres database with a `C` or `POSIX` ctype.
   `rebuild_search_index [--model app.Model] [--models-only] [--batch-size 1000]` rebuilds in batches.
-  For a bulk load, save inside `with indexing_suspended():` (`admin_api.contrib.search.indexer`) and
+  For a bulk load, save inside `with indexing_suspended():` (`admin_api_mcp.contrib.search.indexer`) and
   run `rebuild_search_index` afterwards; only saves in that thread or task skip the index.
 - The built-in `db` engine works on every database; on Postgres a trigram pass adds `fuzzy` matches
   (confidence `0.6 x word_similarity`, threshold 0.4). Other engines plug in by settings:
@@ -172,14 +172,14 @@ python manage.py search_index ensure      # every deploy, after migrate
 ADMIN_API_SEARCH = {
     "DEFAULT_ENGINE": "db",
     "ENGINES": {
-        "db": {"BACKEND": "admin_api.contrib.search.engines.db.DatabaseEngine",
+        "db": {"BACKEND": "admin_api_mcp.contrib.search.engines.db.DatabaseEngine",
                "OPTIONS": {"TRIGRAM_THRESHOLD": 0.4}},
         # "meilisearch": {"BACKEND": "...", "OPTIONS": {...}},
     },
 }
 ```
 
-An engine subclasses `admin_api.contrib.search.engines.base.SearchEngine`: `upsert`, `delete_rows`,
+An engine subclasses `admin_api_mcp.contrib.search.engines.base.SearchEngine`: `upsert`, `delete_rows`,
 `replace_model_rows`, `prune`, `search` (hits carry an `engine_score` from 0 to 1), and the flag
 `scope_pushdown`. Engines without `scope_pushdown` get their hits filtered through the admin's
 `get_queryset(request)`.

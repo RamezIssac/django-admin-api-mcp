@@ -14,9 +14,9 @@ from django.db.models.signals import post_migrate
 from django.test import override_settings
 from django.test.utils import isolate_apps, register_lookup
 
-from admin_api import AdminApiSite
-from admin_api.contrib.search.backend import SearchEntityBackend
-from admin_api.contrib.search.indexer import (
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.contrib.search.backend import SearchEntityBackend
+from admin_api_mcp.contrib.search.indexer import (
     Indexer,
     _index_saved,
     content_type_of,
@@ -26,8 +26,8 @@ from admin_api.contrib.search.indexer import (
     on_post_migrate,
     set_indexer,
 )
-from admin_api.contrib.search.models import SearchEntry, SearchIndexState
-from admin_api.mcp import AdminMcpSite
+from admin_api_mcp.contrib.search.models import SearchEntry, SearchIndexState
+from admin_api_mcp.mcp import AdminMcpSite
 from tests.search_site import PartyAdmin, mcp_site
 from tests.testapp import admin as testadmin
 from tests.testapp.models import Client, Party, Payment, Sales, Tag, Vendor
@@ -248,7 +248,7 @@ def test_ensure_drops_models_no_longer_indexed(indexer):
     Party.objects.create(name="Acme")
     call_command("search_index", "ensure", stdout=StringIO())
     narrowed = Indexer(sites=[type(mcp_site)(mcp_site.api_site, name="narrow", excluded_models=["testapp.party"])])
-    from admin_api.contrib.search import indexer as indexer_module
+    from admin_api_mcp.contrib.search import indexer as indexer_module
 
     indexer_module.set_indexer(narrowed)
     out = StringIO()
@@ -259,7 +259,7 @@ def test_ensure_drops_models_no_longer_indexed(indexer):
 
 
 def test_ensure_refuses_an_unsafe_ctype(indexer, monkeypatch):
-    from admin_api.contrib.search.engines import db
+    from admin_api_mcp.contrib.search.engines import db
 
     monkeypatch.setattr(db, "database_ctype", lambda: "C")
     message = (
@@ -272,7 +272,7 @@ def test_ensure_refuses_an_unsafe_ctype(indexer, monkeypatch):
 
 
 def test_post_migrate_refreshes_model_rows(indexer):
-    from admin_api.contrib.search.indexer import on_post_migrate
+    from admin_api_mcp.contrib.search.indexer import on_post_migrate
 
     SearchEntry.objects.all().delete()
     on_post_migrate()
@@ -317,7 +317,7 @@ def test_clearing_fields_drops_only_that_objects_rows(indexed):
 
 
 def test_portable_upsert_matches_the_native_one(indexed, monkeypatch):
-    from admin_api.contrib.search.engines import db
+    from admin_api_mcp.contrib.search.engines import db
 
     monkeypatch.setattr(db, "UPSERT_VENDORS", ())  # the path for databases without ON CONFLICT
     with indexed():
@@ -346,7 +346,7 @@ def test_fingerprint_follows_the_engine(indexer, settings):
     before = indexer.fingerprint(Party)
     settings.ADMIN_API_SEARCH = {"ENGINES": {"db": {"BACKEND": "tests.test_search_engines.MemoryEngine"}}}
     assert indexer.fingerprint(Party) != before
-    db_backend = "admin_api.contrib.search.engines.db.DatabaseEngine"
+    db_backend = "admin_api_mcp.contrib.search.engines.db.DatabaseEngine"
     settings.ADMIN_API_SEARCH = {"DEFAULT_ENGINE": "other", "ENGINES": {"other": {"BACKEND": db_backend}}}
     assert indexer.fingerprint(Party) not in (before, None)
 
@@ -375,7 +375,7 @@ def test_index_failures_are_logged(indexer, monkeypatch, caplog):
 def test_app_ready_twice_keeps_one_receiver_each(indexer, monkeypatch, django_capture_on_commit_callbacks):
     """Running the app's ready() again keeps SearchEntityBackend installed and connects no second
     post_save or post_migrate receiver; post_migrate still only listens to this app."""
-    config = django_apps.get_app_config("admin_api_search")
+    config = django_apps.get_app_config("admin_api_mcp_search")
     refreshed = []
     monkeypatch.setattr(indexer, "refresh_model_rows", lambda: refreshed.append(1))
 

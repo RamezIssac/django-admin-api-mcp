@@ -8,12 +8,12 @@ Tokens below are placeholders (`aapi_...`).
 
 ## What you need
 
-1. `pip install --pre django-admin-api-mcp` in the project (the import name is `admin_api`).
+1. `pip install --pre django-admin-api-mcp` in the project (the import name is `admin_api_mcp`).
 2. An `AdminMcpSite` in the URLconf:
 
    ```python
    # urls.py
-   from admin_api.mcp import AdminMcpSite
+   from admin_api_mcp.mcp import AdminMcpSite
 
    mcp_site = AdminMcpSite(api_site)   # AdminMcpSite(api_site, read_only=True) for reads only
    urlpatterns += [path("mcp/", mcp_site.urls)]

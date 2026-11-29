@@ -6,8 +6,8 @@ import pytest
 from asgiref.sync import async_to_sync
 from django.test import AsyncClient, override_settings
 
-from admin_api.mcp.sites import DEFAULT_INSTRUCTIONS, USER_INSTRUCTIONS_HEADING
-from admin_api.models import ApiToken, McpUserInstructions
+from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS, USER_INSTRUCTIONS_HEADING
+from admin_api_mcp.models import ApiToken, McpUserInstructions
 from tests.testapp.models import Client, Sales
 
 VERSION = "2025-06-18"

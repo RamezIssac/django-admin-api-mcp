@@ -74,8 +74,8 @@ class TestSessionCsrf:
         assert json.loads(resp.content)["error"] == "csrf_failed" and "help" not in json.loads(resp.content)
 
     def test_denial_without_mounted_urls_has_no_help(self, rf, superuser):
-        from admin_api import AdminApiSite
-        from admin_api.errors import PermissionDeniedError
+        from admin_api_mcp import AdminApiSite
+        from admin_api_mcp.errors import PermissionDeniedError
         from tests.testapp.admin import site
 
         def denied(request):
@@ -118,7 +118,7 @@ class TestChecks:
     @override_settings(MIDDLEWARE=[])
     def test_e001_missing_middleware(self):
         ids = [e.id for e in checks.run_checks()]
-        assert "admin_api.E001" in ids
+        assert "admin_api_mcp.E001" in ids
 
 
 def test_history_route_is_named():

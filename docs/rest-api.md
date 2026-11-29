@@ -49,7 +49,7 @@ admin's delete confirmation data as `preview` (`to_delete`, `model_count`, `perm
 ## Sensitive fields
 
 Detail, list (both shapes), inline rows, `totals` and write results return `"[redacted]"`
-(`admin_api.sensitive.REDACTED`) as the value of a sensitive field and keep the key. MCP returns the same.
+(`admin_api_mcp.sensitive.REDACTED`) as the value of a sensitive field and keep the key. MCP returns the same.
 A field is sensitive when a whole `_`-separated part of its name, or a run of parts, is in the list,
 case-insensitively (`token` covers `access_token` and `client__token`, not `tokens`). The default list is
 `password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `private_key`, `access_key`, `credential`,
