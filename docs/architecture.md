@@ -63,12 +63,13 @@ the request's database connection. The HTTP endpoint builds one stateless SDK se
 Every tool first resolves its `model` argument with `services.get_model_admin_by_label`, the function
 behind the REST URL's `<app>/<model>/`. The tool arguments `dry_run` and `confirm_token` reach the same service
 arguments as REST's `?dry_run=1` and `Confirm-Token` header. `tests/test_one_flow.py` checks that each tool
-and its REST endpoint call the same service once.
+and its REST endpoint call the same service once for create, update, delete, delete preview, action preview,
+custom views, schema, detail and history.
 
 ## What MCP adds on top of the services
 
 - Keys: `id` and `label` where REST says `pk` and `str` (`handlers.mcp_keys`).
-- A `note` on every dry run and preview, saying what to call next
+- A `note` on delete and action previews, saying what to call next
   ([how confirmation works](confirmation.md)).
 - `read_only` and `excluded_tools` on the site, and `mcp_enabled = False` on an admin.
 - `resolve_entities`, `list_max_rows` and the hints after an empty search.
@@ -111,7 +112,8 @@ REST runs the same steps 4, 5 and 6. Its transport is `AdminApiSite.api_view`: t
 - **Writes.** `writes.save_from_payload` turns the JSON into change-form POST data
   (`build_post_data`), then runs the admin's `process_changeform(request, obj, change)` when it has one,
   or a default that mirrors `ModelAdmin._changeform_view`: `get_form`, the inline formsets, `is_valid()`,
-  `save_model`, `save_related` and the LogEntry. A dry run stops after validation. Errors come back
+  `save_model`, `save_related` and the LogEntry. A dry run runs the admin's `validate_changeform` (or the default
+  validation) in a transaction that is rolled back, and never calls `process_changeform`. Errors come back
   as `validation_failed` with `fields`, `non_field_errors` and `inlines`.
 - **Write schemas.** The JSON Schema in `describe_model` and `/schema/` is generated from the same
   `get_form()` and inline formsets (`admin_api_mcp.jsonschema.input_schemas`).

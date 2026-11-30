@@ -35,7 +35,8 @@ default that mirrors `ModelAdmin._changeform_view`. LogEntry, reversion (`Versio
 
 `?dry_run=1` (or `true`) on `POST`, `PATCH` and `PUT`, and on a `POST` to a custom view, runs the admin's
 validation and saves nothing. It answers 200 with the body MCP's dry run returns: `{"dry_run": true, "valid":
-true, "note": …}`, or `"valid": false` with `"errors"` in the error envelope. `?dry_run=0`, `false` or no
+true, "note": …}`, or `"valid": false` with `"errors"` holding the error fields of a failed write (`fields`,
+`non_field_errors`, `inlines`). `?dry_run=0`, `false` or no
 parameter writes; any other value answers 400 `invalid_arguments`. `DELETE <pk>/?dry_run=1` answers the
 delete preview.
 
@@ -147,3 +148,8 @@ default, because base64 adds a third and a larger body answers `413 payload_too_
 - **OAuth 2.1**: add an authenticator in front of the token one, with django-oauth-toolkit as the
   authorization server, for claude.ai connectors and other MCP clients that sign in with OAuth.
   Setup, discovery documents and scopes: [Put OAuth in front of the MCP endpoint](oauth.md).
+
+Authentication runs before the method check: an anonymous call with a method the route does not take answers
+401 `not_authenticated`. An unhandled exception answers `500 {"error": "server_error"}` and is logged to
+`admin_api_mcp.api`; Django's `Http404`, `PermissionDenied`, `MultiPartParserError`, `BadRequest` and
+`SuspiciousOperation` keep Django's own answer.

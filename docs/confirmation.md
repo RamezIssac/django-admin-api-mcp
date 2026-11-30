@@ -68,7 +68,8 @@ The token is a signed random id. The server stores it in `McpConfirmation` with 
 what it allows: the user, the API token, the operation, the model path and parents, the exact arguments
 (`data`, `id`, `params`; for an update whether it is partial; for an action its name, `ids` or `all`, and
 `filters`), and the state the write depends on. A delete's token also pins the deletion summary of its
-preview. A token works on either surface: the token of an MCP dry run unlocks the same write over REST.
+preview. A token works on either surface: the token of an MCP dry run unlocks the same write over REST sent with
+the same API token.
 
 **What voids a token**
 
@@ -149,7 +150,7 @@ DELETE /api/v1/store/client/41/
 | Admin actions | Preview unless `"confirm": true` in the body | Preview unless `confirm=true` |
 | Delete | `GET <pk>/delete-preview/` or `DELETE <pk>/?dry_run=1` previews; `DELETE <pk>/` deletes | Preview unless `confirm=true` |
 | `confirm_token` | Returned by the check; sent back in the `Confirm-Token` header | Returned by the check; sent back as `confirm_token` |
-| Keys and notes | `pk` and `str`; a `note` on dry runs only | `id` and `label`; a `note` on every dry run and preview |
+| Keys and notes | `pk` and `str`; a `note` on valid dry runs only | `id` and `label`; a `note` on every valid dry run and every preview |
 
 ## Settings
 
