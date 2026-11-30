@@ -13,17 +13,8 @@ Your Django `ModelAdmin`s, as a REST API and an [MCP](https://modelcontextprotoc
 agents (Claude Code, Claude Desktop, any MCP client). The agent works with the admin's own permissions,
 forms, validation, actions and audit log.
 
-- **No new layer to keep in sync.** The API reads the `ModelAdmin` you already have: `list_display`,
-  `list_filter`, `search_fields`, fieldsets, inlines, actions and `has_*_permission()`.
-- **Writes go through the admin pipeline.** JSON becomes change-form data and runs through the admin
-  form, inline formsets, `save_model()`, `save_related()` and the LogEntry, as a save in the HTML admin does.
-- **Safe for agents.** Validate-only dry runs, delete and action previews, and an optional confirm token for creates,
-  updates, write views, actions and deletes, the same on REST and MCP; per-token scopes, and one audit record per
-  MCP tool call.
-- **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
-
-Version: `0.1.0`. Import name: `admin_api_mcp`. Written by coding agents; the design decisions are
-the author's ([design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md), [decision index](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)).
+Version: `0.1.0`. Import name: `admin_api_mcp`. Why it exists: [motivation](#why-this-exists);
+how it is checked: [validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md); what comes next: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md).
 
 ## Quick start
 
@@ -73,7 +64,16 @@ Upgrading from 0.1.0a3 or earlier: the package and app labels are now `admin_api
 `manage.py migrate_from_admin_api` copies an existing database's data to them (steps in the
 [CHANGELOG](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md)).
 
-## What the agent gets
+## How to use it
+
+### From Claude Code and other MCP clients
+
+Claude Code connects over HTTP or stdio as in the quick start. Claude Desktop and other MCP clients use the
+same URL and `Authorization: Bearer` header, or start `python manage.py mcp_serve` with `ADMIN_API_TOKEN` in
+their environment: [other clients](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/connect-claude-code.md#other-clients). Read-only sites, hidden
+tools, business wording and per-user instructions are in the [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md).
+
+### What the agent gets
 
 | MCP tool | Does |
 |---|---|
@@ -88,11 +88,43 @@ Upgrading from 0.1.0a3 or earlier: the package and app labels are now `admin_api
 | `run_action` | A registered admin action on selected records, or on everything a filter matches; a preview (what it does, how many records, which) unless `confirm=true` |
 | `run_view` | A custom admin view (a report, a statement, "post this invoice"), plus one tool per view published with `mcp_tool=` |
 
+### Over REST
+
+```bash
+python manage.py create_api_token bob --name reports --scope 'blog.post:view'
+curl -H "Authorization: Bearer aapi_…" "http://localhost:8000/api/v1/blog/post/?q=john+doe"
+```
+
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
 and takes file uploads as base64:
 [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md).
 Each MCP tool calls the same service function as its REST endpoint, with the same permission checks, admin
 validation, dry run and confirm token: [how the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md).
+
+### Shaping the API from the admin
+
+The same `ModelAdmin` drives the HTML admin and the API. Where the API should differ, add an `api_` twin:
+
+```python
+class SalesAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
+    list_display = ["slug", "client", "get_stats_icon", "value"]
+    api_list_display = ["slug", "client", "value"]  # attribute twin
+    mcp_description = "Sales invoices. Totals include tax."  # context for the agent
+
+    def get_api_queryset(self, request):  # method twin
+        return super().get_queryset(request).select_related("client")
+```
+
+Lookup order: `get_api_X(request)`, then `api_X`, then `get_X(request)`, then `X`; the hooks with twins are
+listed in [DESIGN.md §3](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md#3-the-api_-convention).
+Hooks can branch on `request.is_api`, `request.is_mcp` and `request.is_dry_run`. The mixin is optional:
+admins without it are wrapped at runtime.
+
+A custom admin page (a statement, "post this invoice") becomes a REST endpoint and an MCP tool when its
+computing part moves into a method decorated with `@admin_api_mcp.view`:
+[custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md).
+Admins nested with django-subadmin work with no configuration:
+[nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md).
 
 ## Security model
 
@@ -117,6 +149,25 @@ validation, dry run and confirm token: [how the MCP is built on top of the API](
   `api_sensitive_exclude` adjust it per admin ([sensitive fields](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#sensitive-fields)).
 
 Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md).
+
+## Why this exists
+
+The package grew out of [django-erp-framework](https://github.com/RamezIssac/django-erp-framework) and an ERP
+built on it. In both, the business rules live in the `ModelAdmin`s: the change form validates a document
+with its lines, the save hooks post it, and the admin's permissions and querysets decide who sees which rows.
+Ramez Issac wanted agents and REST clients to work through those same rules, with one `ModelAdmin` driving the
+HTML admin, the REST API and the MCP server, and no serializers or second admin class to keep in sync.
+
+- **No new layer to keep in sync.** The API reads the `ModelAdmin` you already have: `list_display`,
+  `list_filter`, `search_fields`, fieldsets, inlines, actions and `has_*_permission()`.
+- **Writes go through the admin pipeline.** JSON becomes change-form data and runs through the admin
+  form, inline formsets, `save_model()`, `save_related()` and the LogEntry, as a save in the HTML admin does.
+- **Safe for agents.** Validate-only dry runs, delete and action previews, and an optional confirm token for creates,
+  updates, write views, actions and deletes, the same on REST and MCP; per-token scopes, and one audit record per
+  MCP tool call.
+- **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
+
+How the other packages that put the Django admin behind MCP compare: [choosing a library](#choosing-a-library).
 
 ## Choosing a library
 
@@ -153,72 +204,16 @@ unzip -q wheels/django_admin_fastmcp-*.whl -d src
 cloc --include-lang=Python --exclude-dir=tests,test --not-match-f='^test_|_test\.py$' src/django_admin_fastmcp
 ```
 
-## How this library is verified
+## How it is built and validated
 
-The code is written by AI coding agents. The design decisions are taken by the author: each one is in
-[docs/DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md) with the options it rejected, and
-[docs/DECISIONS.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md) maps it to the tests that enforce it.
-All of the checks below are in this repository.
+The code is written by AI coding agents; the design decisions are Ramez's, each one recorded as the current
+rule in [DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md). CI, the checks required to merge, mutation testing, the rule-to-test
+map and how agent-written pull requests are reviewed: [validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md).
 
-**On every pull request and every push to `main`**
-([ci.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/ci.yml)):
+## Roadmap
 
-- `ruff check`, `ruff format --check` and [zizmor](https://docs.zizmor.sh) on the workflows, at the versions
-  pinned in the `lint` dependency group.
-- The full test suite on Django 4.2, 5.2 and 6.1, each with the lowest and the latest allowed MCP SDK, on
-  Python 3.10, 3.12 and 3.13, with django-subadmin on 5.2 and 6.1; one more job runs Python 3.11, and one
-  runs the search index on Postgres
-  ([noxfile.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/noxfile.py)).
-- Inside that suite: deprecation, resource and runtime warnings fail the run; the query counts of the REST and
-  MCP list and detail paths, `list_models`, `describe_model` and MCP writes are pinned; on an API update, the
-  admin's own `process_changeform` replaces the default pipeline, and `save_form`, `save_model`,
-  `save_related` and `construct_change_message` get the request, form, formsets and `change=True`; the official MCP client drives the real transports (a live HTTP
-  server and a `mcp_serve` subprocess) in both protocol versions
-  ([test_mcp_conformance.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/tests/test_mcp_conformance.py)).
-
-**Required to merge.** Branch protection on `main` requires the lint job and the six Django x MCP SDK test
-jobs (with the job that lists them) to pass.
-
-**On every pull request, as reports** (they do not fail the PR), each posted as one PR comment:
-
-- Mutation testing of the changed lines: [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/`
-  lines the PR changed and lists each surviving mutant with its `file:line`, next to the coverage of those lines
-  ([mutation.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/mutation.yml)).
-- Public API changes: every public name the PR adds, removes or changes, with its signature
-  ([api-surface.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/api-surface.yml)).
-
-**Design and review.** A behaviour change starts as a numbered decision in DESIGN.md, taken by the author
-before an agent writes the code. Pull requests written by an agent open with "As Ramez's Agent:" and list
-what was checked; the author reviews them against the decision and merges.
-
-**On release** ([release.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/release.yml)):
-the tag must equal the package version, the full CI runs again, and the package is published with PyPI trusted
-publishing (no stored token) after the author approves the deployment.
-
-## Shaping the API from the admin
-
-The same `ModelAdmin` drives the HTML admin and the API. Where the API should differ, add an `api_` twin:
-
-```python
-class SalesAdmin(admin_api_mcp.ApiAdminMixin, admin.ModelAdmin):
-    list_display = ["slug", "client", "get_stats_icon", "value"]
-    api_list_display = ["slug", "client", "value"]  # attribute twin
-    mcp_description = "Sales invoices. Totals include tax."  # context for the agent
-
-    def get_api_queryset(self, request):  # method twin
-        return super().get_queryset(request).select_related("client")
-```
-
-Lookup order: `get_api_X(request)`, then `api_X`, then `get_X(request)`, then `X`; the hooks with twins are
-listed in [DESIGN.md §3](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md#3-the-api_-convention).
-Hooks can branch on `request.is_api`, `request.is_mcp` and `request.is_dry_run`. The mixin is optional:
-admins without it are wrapped at runtime.
-
-A custom admin page (a statement, "post this invoice") becomes a REST endpoint and an MCP tool when its
-computing part moves into a method decorated with `@admin_api_mcp.view`:
-[custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md).
-Admins nested with django-subadmin work with no configuration:
-[nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md).
+More tests and stress tests, TOON output for MCP list results, a review against agent-ergonomics ideas, and
+smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md).
 
 ## Documentation
 
@@ -230,8 +225,9 @@ Admins nested with django-subadmin work with no configuration:
 - [OAuth in front of the MCP endpoint](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)
 - [Custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md)
 - [Nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md)
-- [Design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md) and
-  [decision index](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)
+- [Design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md): principles, the `api_` convention, read and write sides, MCP layers
+- [Validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md): CI, required checks, mutation testing, where each rule is tested
+- [Roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md)
 - [Changelog](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md),
   [Releasing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/RELEASING.md),
   [Contributing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CONTRIBUTING.md)

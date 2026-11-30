@@ -22,16 +22,12 @@ Package: `admin_api_mcp`. Repo: `django-admin-api-mcp/`.
    save in the HTML admin, including erp_framework's `whole_changeform_validation`, `pre_save`,
    `post_save` and the `changeform_saved` signal, plus reversion.
 
-### Why not the existing packages
+### Other packages
 
-| | django-api-admin | django-admin-rest-api | django-admin-mcp | **admin_api_mcp** |
-|---|---|---|---|---|
-| Same ModelAdmin | ✗ parallel `APIModelAdmin` | ✓ | ✓ mixin | ✓ |
-| API-specific overrides | n/a | ✗ ("no new features") | few `mcp_*` flags | **api_ twins + `request.is_api`** |
-| Validation | DRF serializers | `get_form()` | `get_form()` | `process_changeform()` pipeline |
-| Runs ERP hooks | ✗ | ✗ | ✗ | ✓ |
-| Uses `ChangeList` | own copy | reimplemented | reimplemented | ✓ |
-| Tokens | DRF | ✗ session only | ✓ | ✓ (OAuth: [oauth.md](oauth.md)) |
+The comparison with the other packages that put the Django admin behind MCP is in the README:
+[choosing a library](../README.md#choosing-a-library). Before MCP, the REST-only packages were
+django-api-admin (a parallel `APIModelAdmin` with DRF serializers) and django-admin-rest-api (the same
+`ModelAdmin`, session auth only).
 
 Ideas borrowed from django-admin-rest-api: delete-preview, nested `inlines` write block
 through real formsets in one transaction, and the error envelope shape.
@@ -252,7 +248,7 @@ GET /api/v1/store/sales/?q=S-00&p=1
 
 Column labels, types, filter choices, actions and form fields live in `GET …/schema/`.
 
-### 5.3 Columnar (your open question): recommendation
+### 5.3 Columnar shape
 
 The columnar shape matches `list_display` well, since rows are already ordered columns:
 
@@ -269,8 +265,8 @@ The columnar shape matches `list_display` well, since rows are already ordered c
 | Generic HTTP clients, JS, Python | natural | must zip columns and rows |
 | Mirrors `list_display` order | implicitly | explicitly |
 
-**Proposal:** object rows by default, and `?_shape=columnar` as an opt-in. The MCP layer
-(later) requests columnar. The detail endpoint always returns an object. → *Decided (round 3).*
+Object rows are the default and `?_shape=columnar` is the opt-in. The MCP layer always requests
+columnar. The detail endpoint always returns an object.
 
 ### 5.4 Foreign keys and query budget (decision R4)
 
@@ -583,13 +579,11 @@ ignore them, so the API used to answer 200 for changes it did not make.
 | Item | Reservation |
 |---|---|
 | Custom admin views (`view_view`, `get_by_slug`) | **built**: `@admin_api_mcp.view` (§16) |
-| slick_reporting reports | `/api/v1/reports/<slug>/` path reserved |
 | MCP server | **built** (§14) |
 | JSON Schema | **built**: `/schema/` → `input_schema` (§14.4) |
-| OpenAPI document | — |
 | OAuth 2.1 (remote MCP connectors) | **documented**: [oauth.md](oauth.md), a project-side authenticator (django-oauth-toolkit) in `AdminMcpSite.authenticators` |
-| `list_editable` bulk edit | — |
-| Async views | — |
+
+The items not built yet (reports, OpenAPI, bulk edit, async views) are on the [roadmap](roadmap.md).
 
 ---
 
@@ -643,14 +637,15 @@ Phase 3:
 
 ### Next
 
-- slick_reporting reports at `/api/v1/reports/<slug>/` + a `run_report` tool.
-- OAuth 2.1: a packaged authenticator. Today it is the project-side class in [oauth.md](oauth.md).
-- Generic inlines on writes; `list_editable` bulk edit.
+The plan ahead is in [roadmap.md](roadmap.md).
+
+### Package name
+
 - PyPI distribution name: settled on `django-admin-api-mcp` (`django-admin-api` was taken, and the first alpha shipped as `django-admin-api2`; the import package is `admin_api_mcp` since 0.1.0, the unrelated package installs `admin_api`).
 
 ---
 
-## 13. Decisions from round 3
+## 13. Request flags and twin routing
 
 1. **Columnar:** object rows by default; `?_shape=columnar` opt-in. MCP uses columnar.
 2. **PrepopulatedAdmin on API writes:** skipped.

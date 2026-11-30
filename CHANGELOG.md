@@ -342,5 +342,4 @@ by an unrelated package); the import package is `admin_api`.
   `dry_run`, JSON Schema write payloads, official-client conformance tests (§14).
 - Nested admins via django-subadmin; custom admin views via `@admin_api.view` (§15, §16).
 
-Decision ids and section numbers refer to [docs/DESIGN.md](docs/DESIGN.md); the index with
-the enforcing tests is [docs/DECISIONS.md](docs/DECISIONS.md).
+Decision ids and section numbers refer to [docs/DESIGN.md](docs/DESIGN.md).
