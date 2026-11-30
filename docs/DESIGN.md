@@ -455,7 +455,8 @@ PATCH /api/v1/store/sales/7/
 `AdminApiSite.api_view` authenticates first (401), then checks the method (405) and the site
 permission (403). Any other exception goes through `errors.server_error` (also used by MCP tools): logged
 to `admin_api_mcp.api`, an `ATOMIC_REQUESTS` transaction rolled back, the JSON 500 returned. Django's
-`Http404`, `PermissionDenied`, `SuspiciousOperation` and `BadRequest` keep Django's own answer.
+`Http404`, `PermissionDenied`, `MultiPartParserError`, `BadRequest` and `SuspiciousOperation` keep Django's
+own answer.
 
 ---
 

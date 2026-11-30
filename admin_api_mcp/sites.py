@@ -7,6 +7,7 @@ from weakref import WeakSet
 from django.contrib import admin
 from django.core.exceptions import BadRequest, PermissionDenied, RequestDataTooBig, SuspiciousOperation
 from django.http import Http404
+from django.http.multipartparser import MultiPartParserError
 from django.urls import path
 from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
@@ -191,7 +192,7 @@ class AdminApiSite:
                 return exc.as_response()
             except RequestDataTooBig:  # a SuspiciousOperation: caught before the clause below
                 return PayloadTooLarge().as_response()
-            except (Http404, PermissionDenied, SuspiciousOperation, BadRequest):
+            except (Http404, PermissionDenied, MultiPartParserError, BadRequest, SuspiciousOperation):
                 raise  # Django answers these with 404, 403 and 400
             except Exception:  # noqa: BLE001 (server_error logs it)
                 return server_error(logger, "REST %s %s failed", request.method, request.path).as_response()

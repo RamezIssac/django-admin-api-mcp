@@ -5,6 +5,7 @@ from django.core import checks
 from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
 from django.db import connection, transaction
 from django.http import Http404
+from django.http.multipartparser import MultiPartParserError
 from django.test import override_settings
 
 from admin_api_mcp import services
@@ -89,7 +90,7 @@ class TestServerError:
             assert api_site.api_view(writes_then_fails)(self._request(rf, superuser)).status_code == 500
         assert not Client.objects.filter(name="A rolled back").exists()
 
-    @pytest.mark.parametrize("exc", [Http404, PermissionDenied, SuspiciousOperation, BadRequest])
+    @pytest.mark.parametrize("exc", [Http404, PermissionDenied, MultiPartParserError, BadRequest, SuspiciousOperation])
     def test_django_client_errors_pass_through(self, rf, superuser, exc):
         """Django answers these with its 404, 403 and 400 handlers, as before."""
 
