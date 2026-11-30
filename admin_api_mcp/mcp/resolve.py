@@ -134,7 +134,9 @@ def allowed_targets(site, request) -> dict[str, Target]:
             label=label,
             admin=model_admin,
             queryset=model_admin.get_queryset(request),
-            search_fields=tuple(f for f in search_fields if not redact(_value_path(model, f) or f.lstrip("^=@"))),
+            search_fields=tuple(
+                f for f in search_fields if not redact.on_path(_value_path(model, f) or f.lstrip("^=@"))
+            ),
         )
     return out
 

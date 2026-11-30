@@ -139,7 +139,7 @@ class ApiChangeList(ChangeList):
         allowed = None
         redactor = Redactor(self.model_admin, request)
         for key in filters[2]:  # the lookups no list filter consumed
-            if any(redactor(part) for part in key.split(LOOKUP_SEP)):  # a redacted value is not a filter either
+            if redactor.on_path(key):  # a redacted value is not a filter either
                 raise DisallowedModelAdminLookup(f"Filtering by {key} not allowed")
             field = _model_field(self.model, key.split(LOOKUP_SEP)[0])
             if field is None:
@@ -233,8 +233,7 @@ def describe_filters(cl: ApiChangeList) -> list[dict]:
 
 def sorts_on_redacted(redactor, key, order_field) -> bool:
     """True when sorting column ``key`` on ``order_field`` would order rows by a redacted value."""
-    parts = order_field.lstrip("-").split(LOOKUP_SEP) if isinstance(order_field, str) else ()
-    return redactor(key) or any(redactor(part) for part in parts)
+    return redactor(key) or (isinstance(order_field, str) and redactor.on_path(order_field.lstrip("-")))
 
 
 def describe_columns(columns, model_admin, request) -> list[dict]:

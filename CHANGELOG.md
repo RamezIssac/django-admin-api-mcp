@@ -46,9 +46,11 @@
 - Hardening: a sensitive column cannot be sorted on (`?o=`, MCP `ordering`), filter errors other than a
   refused lookup answer a fixed detail without field names, `McpUserInstructions` is superuser-only, and a
   new token is shown on the admin's add response, not in a message.
-- REST answers an unhandled exception with `500 {"error": "server_error"}` (it was Django's HTML 500), logs
-  it to the new `admin_api_mcp.api` logger and rolls back an `ATOMIC_REQUESTS` transaction, as MCP tools do.
-  Django's `Http404`, `PermissionDenied`, `SuspiciousOperation` and `BadRequest` keep Django's answer.
+- REST answers an unhandled exception with `500 {"error": "server_error"}` (it was Django's HTML 500) and logs
+  it to the new `admin_api_mcp.api` logger. Django's `Http404`, `PermissionDenied`, `SuspiciousOperation` and
+  `BadRequest` keep Django's answer. REST and MCP share `errors.server_error`: both roll back an
+  `ATOMIC_REQUESTS` transaction, and the MCP payload gains `"status": 500` and reads "The request failed; see
+  the server log."
 - REST authenticates before it checks the method: an anonymous call with a method the route does not take
   answers `401 not_authenticated`, not `405 method_not_allowed`.
 - `resolve_entities` without the search index skips the search fields the API redacts, as the index does.

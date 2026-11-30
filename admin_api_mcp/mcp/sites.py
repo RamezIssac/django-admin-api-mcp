@@ -11,7 +11,7 @@ from django.utils.translation import gettext
 
 from .. import custom_views
 from ..auth import TokenAuthenticator
-from ..errors import ApiError, NotAuthenticated, PermissionDeniedError
+from ..errors import ApiError, NotAuthenticated, PermissionDeniedError, ServerError, server_error
 from ..mixins import ApiAdminMixin
 from .resolve import LiveEntityBackend
 from .tools import ToolResult, ToolSpec
@@ -227,7 +227,7 @@ class AdminMcpSite:
             with self.translation_override(request):
                 result = self._call_tool(request, name, arguments)
         except Exception:
-            audit(request, name, arguments, ToolResult({"error": "server_error"}, is_error=True))
+            audit(request, name, arguments, ToolResult({"error": ServerError.code}, is_error=True))
             raise
         audit(request, name, arguments, result)
         return result
@@ -247,9 +247,8 @@ class AdminMcpSite:
             if exc.hint_capabilities:
                 exc.extra["help"] = gettext("Call list_models to see what you may do on each model.")
             return ToolResult(_error(exc), is_error=True)
-        except Exception:
-            logger.exception("MCP tool %s failed", name)
-            return ToolResult({"error": "server_error", "detail": "The tool failed; see the server log."}, True)
+        except Exception:  # noqa: BLE001 (server_error logs it)
+            return ToolResult(_error(server_error(logger, "MCP tool %s failed", name)), is_error=True)
 
     # --- transports ------------------------------------------------------------------------------
     def get_urls(self):

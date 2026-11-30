@@ -6,7 +6,6 @@ from weakref import WeakSet
 
 from django.contrib import admin
 from django.core.exceptions import BadRequest, PermissionDenied, RequestDataTooBig, SuspiciousOperation
-from django.db import connections
 from django.http import Http404
 from django.urls import path
 from django.utils.translation import gettext
@@ -20,7 +19,7 @@ from .errors import (
     NotAuthenticated,
     PayloadTooLarge,
     PermissionDeniedError,
-    ServerError,
+    server_error,
 )
 from .mixins import ApiAdminMixin
 from .services import _api_base
@@ -176,18 +175,17 @@ class AdminApiSite:
         @wraps(view)
         def inner(request, *args, **kwargs):
             request.is_api = True
+            in_view = False  # before the view, the index would refuse too: no capabilities hint
             try:
-                try:
-                    self.authenticate(request)
-                    if request.method not in methods:
-                        raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
-                    if not self.has_permission(request):
-                        raise PermissionDeniedError()
-                except ApiError as exc:  # the index would refuse too: no capabilities hint
-                    return exc.as_response()
+                self.authenticate(request)
+                if request.method not in methods:
+                    raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
+                if not self.has_permission(request):
+                    raise PermissionDeniedError()
+                in_view = True
                 return view(request, *args, **kwargs)
             except ApiError as exc:
-                index = exc.hint_capabilities and _api_base(self)
+                index = in_view and exc.hint_capabilities and _api_base(self)
                 if index:  # None when the API urls are not mounted under this site's namespace
                     exc.extra["help"] = gettext("GET %(url)s to see what you may do on each model.") % {"url": index}
                 return exc.as_response()
@@ -195,12 +193,8 @@ class AdminApiSite:
                 return PayloadTooLarge().as_response()
             except (Http404, PermissionDenied, SuspiciousOperation, BadRequest):
                 raise  # Django answers these with 404, 403 and 400
-            except Exception:
-                logger.exception("REST %s %s failed", request.method, request.path)
-                for connection in connections.all(initialized_only=True):
-                    if connection.in_atomic_block:  # ATOMIC_REQUESTS: the 500 commits nothing
-                        connection.set_rollback(True)
-                return ServerError().as_response()
+            except Exception:  # noqa: BLE001 (server_error logs it)
+                return server_error(logger, "REST %s %s failed", request.method, request.path).as_response()
 
         return inner
 

@@ -512,7 +512,8 @@ def test_request_flags_and_unexpected_errors(rf, superuser, data):
     assert seen == {"is_api": True, "is_mcp": True, "is_dry_run": False}
     assert result.is_error and result.data == {
         "error": "server_error",
-        "detail": "The tool failed; see the server log.",
+        "status": 500,
+        "detail": "The request failed; see the server log.",
     }
 
 
@@ -578,11 +579,10 @@ def test_query_counts(call, data, django_assert_num_queries, name, args, queries
     assert not err, out
 
 
-def test_list_models_loads_the_permissions_once(call, data, django_assert_num_queries):
+def test_list_models_loads_the_permissions_once(call, data, staff_view_clients, django_assert_num_queries):
     """A staff user's permissions are read once (user, group) for every model listed."""
-    user = get_user_model().objects.create_user("staff", "s@x.io", "pw", is_staff=True)
-    user.user_permissions.add(*Permission.objects.filter(codename__in=["view_client", "view_sales", "change_sales"]))
-    user = get_user_model().objects.get(pk=user.pk)  # no permission cache
+    staff_view_clients.user_permissions.add(*Permission.objects.filter(codename__in=["view_sales", "change_sales"]))
+    user = get_user_model().objects.get(pk=staff_view_clients.pk)  # no permission cache
     with django_assert_num_queries(2):
         out, err = call("list_models", user=user)
     assert not err and [m["model"] for m in out["models"]] == ["testapp.client", "testapp.sales"]

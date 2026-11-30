@@ -1,8 +1,12 @@
 """Behaviour the earlier tests left unpinned: message texts, schema keys, exposure hooks and argument types.
 Each test names the rule it guards."""
 
+import ast
 import dataclasses
+import sys
+import warnings
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from django import forms
@@ -188,10 +192,6 @@ def test_a_write_view_tool_is_annotated_as_a_write():
 def test_the_package_imports_only_its_dependencies():
     """Third-party imports are Django and the mcp SDK (pyproject dependencies) and what each brings:
     asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``."""
-    import ast
-    import sys
-    from pathlib import Path
-
     allowed = {"admin_api_mcp", "django", "asgiref", "mcp", "anyio"}
     found = set()
     for path in Path(admin_api_mcp.__file__).parent.rglob("*.py"):
@@ -205,7 +205,5 @@ def test_the_package_imports_only_its_dependencies():
 
 def test_a_runtime_warning_fails_the_suite():
     """pyproject's filterwarnings turns RuntimeWarning (naive datetimes, unawaited coroutines) into an error."""
-    import warnings
-
     with pytest.raises(RuntimeWarning):
         warnings.warn("naive datetime", RuntimeWarning, stacklevel=1)
