@@ -374,7 +374,7 @@ def test_permission_messages(call, data, clerk, plain_user):
     assert not err, out
 
 
-def test_notes_and_hints(call, data):
+def test_notes_and_hints(call, data, monkeypatch):
     sale = data["sale"].pk
     out, _ = call("delete_object", {"model": "testapp.sales", "id": sale})
     assert out["note"] == "Nothing was deleted. Call again with confirm=true to delete."
@@ -383,7 +383,8 @@ def test_notes_and_hints(call, data):
     statement = {"model": "testapp.client", "view": "statement", "id": data["client"].pk, "dry_run": True}
     out, err = call("run_view", statement)
     assert not err and out["dry_run"] is True and out["note"] == "A read-only view; it ran and changed nothing."
-    gated = AdminMcpSite(api_site, require_dry_run=True)
+    monkeypatch.setattr(api_site, "require_dry_run", True)
+    gated = AdminMcpSite(api_site)
     out, _ = call("update_object", {"model": "testapp.sales", "id": sale, "data": {}, "dry_run": True}, site=gated)
     assert out["note"] == (
         "Valid. Nothing was saved. To save, repeat the call without dry_run and pass this confirm_token."

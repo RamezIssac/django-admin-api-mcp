@@ -139,8 +139,9 @@ def test_a_view_hidden_from_mcp_leaves_get_object_and_the_tool_list(call, ahmed,
 
 
 @pytest.mark.django_db
-def test_update_token_is_bound_to_the_data(call, ahmed):
-    gated = AdminMcpSite(api_site, require_dry_run=True)
+def test_update_token_is_bound_to_the_data(call, ahmed, monkeypatch):
+    monkeypatch.setattr(api_site, "require_dry_run", True)
+    gated = AdminMcpSite(api_site)
     sale = Sales.objects.create(slug="S-1", client=ahmed)
     args = {"model": "testapp.sales", "id": sale.pk, "data": {"status": "posted"}}
     dry, _ = call(gated, "update_object", {**args, "dry_run": True})

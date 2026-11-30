@@ -11,9 +11,11 @@ from django.core import mail
 from django.db.models import QuerySet
 from django.db.models.signals import post_delete, post_save
 
-from admin_api_mcp.mcp import AdminMcpSite, confirm
+from admin_api_mcp import AdminApiSite, confirm
+from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.models import ApiToken
 from tests.testapp import totals_admin
+from tests.testapp.admin import site
 from tests.testapp.models import Client, Sales, SalesItem
 from tests.urls import api_site
 
@@ -103,8 +105,15 @@ def test_rest_write_carries_totals_inside_the_object(rf, superuser, ahmed, heade
 # require_dry_run
 # --------------------------------------------------------------------------------------------
 @pytest.fixture
-def gated():
-    return AdminMcpSite(api_site, require_dry_run=True)
+def gated(monkeypatch):
+    """An MCP site over the test API site, with require_dry_run on that API site."""
+    monkeypatch.setattr(api_site, "require_dry_run", True)
+    return AdminMcpSite(api_site)
+
+
+def gated_site(name):
+    """An MCP site over a second API site ``name`` with require_dry_run."""
+    return AdminMcpSite(AdminApiSite(site, name=name, require_dry_run=True, register_token_admin=False))
 
 
 def test_real_write_is_refused_without_a_dry_run(call, gated, ahmed):
@@ -290,15 +299,15 @@ def test_token_scope_is_checked_before_the_confirm_token(call, gated, ahmed, sup
 
 def test_a_short_lived_site_does_not_expire_another_sites_tokens(call, gated, ahmed):
     dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
-    short = AdminMcpSite(api_site, name="short", require_dry_run=True)
-    short.confirm_token_max_age = 60
+    short = gated_site("short")
+    short.api_site.confirm_token_max_age = 60
     call(short, "create_object", create_args(ahmed, dry_run=True))
     out, err = call(gated, "create_object", create_args(ahmed, confirm_token=dry["confirm_token"]))
     assert not err, out
 
 
 def test_binary_state_hashes_the_same_twice(rf, superuser):
-    from admin_api_mcp.mcp.confirm import fingerprint
+    from admin_api_mcp.confirm import fingerprint
 
     request = rf.post("/mcp/")
     request.user = superuser
@@ -326,19 +335,23 @@ def test_token_is_bound_to_the_user(call, gated, ahmed):
     assert err and out["error"] == "invalid_confirm_token"
 
 
-def test_token_is_bound_to_the_site(call, gated, ahmed):
+def test_token_is_bound_to_the_api_site(call, gated, ahmed):
+    """Two MCP sites over one API site share its tokens; another API site refuses them."""
     dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
-    other_site = AdminMcpSite(api_site, name="other", require_dry_run=True)
-    out, err = call(other_site, "create_object", create_args(ahmed, confirm_token=dry["confirm_token"]))
+    out, err = call(gated_site("other"), "create_object", create_args(ahmed, confirm_token=dry["confirm_token"]))
     assert err and out["error"] == "invalid_confirm_token"
+    out, err = call(
+        AdminMcpSite(api_site, name="twin"), "create_object", create_args(ahmed, confirm_token=dry["confirm_token"])
+    )
+    assert not err, out
 
 
-def test_expired_and_forged_tokens_are_refused(call, gated, ahmed):
+def test_expired_and_forged_tokens_are_refused(call, gated, ahmed, monkeypatch):
     dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
-    gated.confirm_token_max_age = -1
+    monkeypatch.setattr(api_site, "confirm_token_max_age", -1)
     out, err = call(gated, "create_object", create_args(ahmed, confirm_token=dry["confirm_token"]))
     assert err and out["error"] == "invalid_confirm_token" and "expired" in out["detail"]
-    gated.confirm_token_max_age = 900
+    monkeypatch.setattr(api_site, "confirm_token_max_age", 900)
     out, err = call(gated, "create_object", create_args(ahmed, confirm_token="not-a-token"))
     assert err and out["error"] == "invalid_confirm_token"
 
@@ -386,7 +399,7 @@ def test_delete_preview_token_unlocks_the_delete_once(call, gated, ahmed):
     """A gated delete previews with a confirm_token; confirm=true deletes only with it, and only once."""
     sale = Sales.objects.create(slug="S-1", client=ahmed)
     out, err = call(gated, "delete_object", delete_args(sale, confirm=True))
-    assert err and out["error"] == "dry_run_required" and "Call again without confirm" in out["detail"]
+    assert err and out["error"] == "dry_run_required" and "Preview the delete" in out["detail"]
     preview, err = call(gated, "delete_object", delete_args(sale))
     assert not err and preview["deleted"] is False and preview["confirm_token"]
     assert preview["note"] == "Nothing was deleted. To delete, call again with confirm=true and this confirm_token."
@@ -458,20 +471,6 @@ def test_ungated_delete_needs_no_token_and_issues_none(call, ahmed):
     )
     out, err = call(site, "delete_object", delete_args(sale, confirm=True))
     assert not err and out["deleted"] is True
-
-
-def test_rest_delete_stays_one_call_on_a_gated_site(client, superuser, ahmed, monkeypatch):
-    """require_dry_run gates the MCP site only: REST issues no token and DELETE deletes at once."""
-    from tests.urls import mcp_site
-
-    monkeypatch.setattr(mcp_site, "require_dry_run", True)
-    client.force_login(superuser)
-    sale = Sales.objects.create(slug="S-1", client=ahmed)
-    url = f"/api/v1/testapp/sales/{sale.pk}/"
-    preview = client.get(f"{url}delete-preview/")
-    assert preview.status_code == 200 and "confirm_token" not in preview.json()
-    assert client.delete(url).status_code == 200
-    assert not Sales.objects.filter(pk=sale.pk).exists()
 
 
 def action_args(*sales, **extra):
@@ -568,22 +567,22 @@ def test_admin_override_beats_the_site_setting(call, gated, ahmed, monkeypatch):
     monkeypatch.setattr(type(sales_admin), "mcp_require_dry_run", False, raising=False)
     out, err = call(gated, "create_object", create_args(ahmed))
     assert not err, out
+    monkeypatch.setattr(api_site, "require_dry_run", False)
     monkeypatch.setattr(type(sales_admin), "mcp_require_dry_run", True)
-    out, err = call(
-        AdminMcpSite(api_site), "update_object", {"model": "testapp.sales", "pk": Sales.objects.first().pk, "data": {}}
-    )
+    out, err = call(gated, "update_object", {"model": "testapp.sales", "pk": Sales.objects.first().pk, "data": {}})
     assert err and out["error"] == "dry_run_required"
 
 
 def test_admin_override_decides_whether_a_dry_run_issues_a_token(call, gated, ahmed, monkeypatch):
     """The dry run follows the admin's mcp_require_dry_run, not only the site's require_dry_run."""
     admin_class = type(api_site.get_model_admin("testapp", "sales"))
-    monkeypatch.setattr(admin_class, "mcp_require_dry_run", True, raising=False)
-    dry, _ = call(AdminMcpSite(api_site), "create_object", create_args(ahmed, dry_run=True))
-    assert dry["valid"] and dry["confirm_token"]
-    monkeypatch.setattr(admin_class, "mcp_require_dry_run", False)
+    monkeypatch.setattr(admin_class, "mcp_require_dry_run", False, raising=False)
     dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
     assert dry["valid"] and "confirm_token" not in dry
+    monkeypatch.setattr(api_site, "require_dry_run", False)
+    monkeypatch.setattr(admin_class, "mcp_require_dry_run", True)
+    dry, _ = call(gated, "create_object", create_args(ahmed, dry_run=True))
+    assert dry["valid"] and dry["confirm_token"]
 
 
 def test_only_the_gated_real_write_locks_the_row(call, gated, ahmed, monkeypatch):
@@ -608,9 +607,8 @@ def test_only_the_gated_real_write_locks_the_row(call, gated, ahmed, monkeypatch
 
 def test_token_flow_over_stateless_http(client, superuser, ahmed, monkeypatch):
     from tests.test_mcp_http import call_tool
-    from tests.urls import mcp_site
 
-    monkeypatch.setattr(mcp_site, "require_dry_run", True)
+    monkeypatch.setattr(api_site, "require_dry_run", True)
     token = ApiToken.objects.create_token(superuser, "mcp", kind="mcp")[1]
     out, err = call_tool(client, token, "create_object", create_args(ahmed))
     assert err and out["error"] == "dry_run_required"

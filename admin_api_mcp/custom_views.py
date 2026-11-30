@@ -20,7 +20,8 @@ with :func:`admin_api_mcp.view`; the HTML view and the API then share it::
 * ``writes``: defaults to ``True`` when ``permissions`` asks for more than ``view``
   (``writes=True`` with the default permissions means ``permissions=["change"]``). Write views
   are POST only, run in a transaction, need a write scope on tokens, are hidden from read-only
-  MCP sites and support ``dry_run`` in MCP. Read views accept GET (query string) and POST (JSON).
+  MCP sites and support a dry run (MCP ``dry_run``, REST ``?dry_run=1``). Read views accept GET
+  (query string) and POST (JSON).
 * MCP: listed in ``list_models`` and ``describe_model``, run with the ``run_view`` tool;
   ``mcp_tool="name"`` also publishes the view as its own MCP tool (top-level admins only).
 * ``api_enabled=False`` hides the view from both surfaces, ``mcp_enabled=False`` from MCP only.
@@ -398,17 +399,12 @@ def check_view_permission(model_admin, request, spec: ViewSpec, obj=None) -> Non
         scopes.check(request, model_admin.opts, op)
 
 
-def run_view(
-    model_admin, request, name: str, *, object_id=None, data=None, mcp=False, read_only=False, obj=None
-) -> dict:
-    """Check permissions, validate ``data`` and run the view (on ``obj`` when the caller has already
-    loaded it). Returns ``{"view", "result", "messages"}`` (plus ``"pk"`` for a detail view)."""
+def run_view(model_admin, request, spec: ViewSpec, obj=None, data=None) -> dict:
+    """Validate ``data`` and run the view ``spec`` on ``obj``, its permissions checked by the caller
+    (:func:`admin_api_mcp.services.run_view`). Returns ``{"view", "result", "messages"}``, plus ``"pk"``
+    for a detail view."""
     from .writes import capture_messages
 
-    spec = get_view(model_admin, request, name, mcp=mcp, read_only=read_only)
-    if obj is None:
-        obj = view_object(model_admin, request, spec, object_id)
-    check_view_permission(model_admin, request, spec, obj)
     kwargs = clean_params(spec, request, data if data is not None else {})
 
     # a copy, so messages raised by the view are captured and returned instead of stored
@@ -434,7 +430,7 @@ def run_view(
         ) from exc
     if isinstance(result, HttpResponseBase):
         raise ViewNotSupported(
-            f"View {name!r} returned a page/file; nothing was changed. Return JSON-able data from the "
+            f"View {spec.name!r} returned a page/file; nothing was changed. Return JSON-able data from the "
             "@admin_api_mcp.view method and render it in your HTML view instead."
         )
     out = {"view": spec.name}

@@ -8,22 +8,18 @@ from __future__ import annotations
 
 import copy
 import math
-from functools import partial
 
 from django.contrib.admin.utils import NotRelationField, get_fields_from_path
 from django.contrib.admin.views.main import ORDER_VAR, PAGE_VAR, SEARCH_VAR
 from django.core.exceptions import FieldDoesNotExist
-from django.db import router, transaction
 from django.http import QueryDict
 from django.utils.translation import gettext
 
-from .. import actions, custom_views, deletion, services
+from .. import actions, custom_views, services
 from ..changelist import PER_PAGE_PARAM, SHAPE_PARAM, describe_columns, get_columns
 from ..errors import InvalidArguments, NotFound, PermissionDeniedError
 from ..nested import ModelPath
 from ..scopes import OPS
-from ..writes import ValidationFailed
-from . import confirm
 from .resolve import DEFAULT_LIMIT, MAX_LIMIT, MAX_TERMS, resolve_entities
 from .tools import (
     ANY_OBJECT,
@@ -221,56 +217,12 @@ def _ensure_writable(site):
         raise PermissionDeniedError("This MCP server is read-only.", code="read_only")
 
 
-def _write_result(data: dict) -> dict:
+def _write_result(data: dict, dry_run: bool) -> dict:
+    """A create/update result for MCP: the dry run's answer, or ``{"object", "totals", "messages"}``."""
+    if dry_run:
+        return mcp_keys(data)
     extras = {key: data.pop(key, None) for key in ("totals", "messages")}
     return {"object": _object_keys(data), **{key: value for key, value in extras.items() if value}}
-
-
-def _dry_run(site, request, model_admin, check, note: str, operation: str, scope: dict, obj) -> dict:
-    """``check()`` (validation only) with ``request.is_dry_run`` set. With ``require_dry_run``, a valid
-    dry run issues the ``confirm_token`` the real write must present."""
-    request.is_dry_run = True
-    try:
-        check()
-    except (ValidationFailed, custom_views.InvalidParams) as exc:
-        return {"dry_run": True, "valid": False, "errors": mcp_keys(exc.extra)}
-    finally:
-        request.is_dry_run = False
-    out = {"dry_run": True, "valid": True, "note": note}
-    if site.requires_dry_run(model_admin):
-        state = confirm.write_state(model_admin, request, obj)
-        out["confirm_token"] = confirm.issue(site, request, operation, scope, state)
-        out["note"] = gettext(
-            "Valid. Nothing was saved. To save, repeat the call without dry_run and pass this confirm_token."
-        )
-    return out
-
-
-def _write_scope(request, **arguments) -> dict:
-    """What a confirm token covers: the target model and parents plus the write's own arguments."""
-    target = request.admin_api_target
-    return {"model": target.path.label, "parents": target.parents, **arguments}
-
-
-def _confirmed_write(site, request, model_admin, token, operation: str, scope: dict, state, run):
-    """A gated real write: read ``state()`` (it may lock rows), spend ``token`` and write in one
-    transaction. A failed write rolls the token back to unspent."""
-    with transaction.atomic(using=router.db_for_write(model_admin.model)):
-        confirm.verify(site, token, request, operation, scope, state())
-        return run()
-
-
-def _guarded_write(site, request, model_admin, args, run, operation: str, scope: dict, obj=None) -> dict:
-    """A create/update of ``obj`` (``None`` for a create), its permissions already checked. ``run`` is
-    the write service; ``run(dry_run=True)`` validates only."""
-    if _arg(args, "dry_run", bool, required=False, default=False):
-        note = gettext("Valid. Nothing was saved; totals come with the real write.")
-        return _dry_run(site, request, model_admin, partial(run, dry_run=True), note, operation, scope, obj)
-    if site.requires_dry_run(model_admin):
-        token = args.get("confirm_token")
-        state = partial(confirm.write_state, model_admin, request, obj, lock=True)
-        return _write_result(_confirmed_write(site, request, model_admin, token, operation, scope, state, run))
-    return _write_result(run())
 
 
 def _views(site, request, model_admin) -> list:
@@ -300,35 +252,27 @@ def _describe_view(spec) -> dict:
 
 
 def execute_view(site, request, model_admin, name, *, pk=None, params=None, dry_run=False, confirm_token=None) -> dict:
-    """Run a custom view for MCP (``run_view`` and the promoted view tools)."""
+    """Run a custom view for MCP (``run_view`` and the promoted view tools) through :func:`services.run_view`."""
     spec = custom_views.get_view(model_admin, request, name, mcp=True, read_only=site.read_only)
     if not site.is_view_exposed(model_admin, spec):
         raise NotFound(gettext("No view '%(view)s'.") % {"view": name})
     if params is not None and not isinstance(params, dict):
         raise InvalidArguments("'params' must be an object.")
-
-    # 404 and 403 come before the confirm token's 409
-    obj = custom_views.view_object(model_admin, request, spec, pk)
-    custom_views.check_view_permission(model_admin, request, spec, obj)
-
-    def run():
-        out = mcp_keys(services.run_view(model_admin, request, name, object_id=pk, data=params or {}, obj=obj))
-        if "pk" in out:
-            out["id"] = out.pop("pk")
-        return out
-
-    gated = spec.writes and site.requires_dry_run(model_admin)
-    scope = _write_scope(request, view=name, pk=None if pk is None else str(pk), params=params or {})
-    if not dry_run:
-        if gated:
-            state = partial(confirm.write_state, model_admin, request, obj, lock=True)
-            return _confirmed_write(site, request, model_admin, confirm_token, "run_view", scope, state, run)
-        return run()
-    if not spec.writes:
-        return {**run(), "dry_run": True, "note": gettext("A read-only view; it ran and changed nothing.")}
-    check = partial(custom_views.clean_params, spec, request, params or {})
-    note = gettext("Valid. The view did not run; nothing was saved.")
-    return _dry_run(site, request, model_admin, check, note, "run_view", scope, obj)
+    out = services.run_view(
+        model_admin,
+        request,
+        name,
+        object_id=pk,
+        data=params or {},
+        dry_run=dry_run,
+        confirm_token=confirm_token,
+        mcp=True,
+        read_only=site.read_only,
+    )
+    out = mcp_keys(out)
+    if "pk" in out:
+        out["id"] = out.pop("pk")
+    return out
 
 
 # --------------------------------------------------------------------------------------------
@@ -366,8 +310,6 @@ def list_models(site, request, args) -> dict:
 
 
 def describe_model(site, request, args) -> dict:
-    from ..jsonschema import input_schemas
-
     model_admin, label = _model_admin(site, request, args)
     pk = _id_arg(args, required=False)
     instance = None
@@ -375,7 +317,8 @@ def describe_model(site, request, args) -> dict:
         instance = services.get_object(model_admin, request, pk)
         services.check_view_permission(model_admin, request, instance)
 
-    schema = services.schema(site.api_site, model_admin, _with_query(request, QueryDict(mutable=True)))
+    query_free = _with_query(request, QueryDict(mutable=True))
+    schema = services.schema(site.api_site, model_admin, query_free, instance=instance, row_id="id")
     out = {
         "name": schema["model"]["name"],
         "name_plural": schema["model"]["name_plural"],
@@ -411,7 +354,7 @@ def describe_model(site, request, args) -> dict:
         out["input_schema"] = {"create": None, "update": None}
     else:
         out["actions"] = schema["actions"]
-        out["input_schema"] = input_schemas(model_admin, request, instance, row_id="id")
+        out["input_schema"] = schema["input_schema"]
     views = _views(site, request, model_admin)
     if instance is not None:
         views = [
@@ -480,9 +423,9 @@ def create_object(site, request, args) -> dict:
     _ensure_writable(site)
     model_admin, _label = _model_admin(site, request, args)
     data = _input_data(_arg(args, "data", dict))
-    services.check_add_permission(model_admin, request)
-    run = partial(services.create, model_admin, request, data)
-    return _guarded_write(site, request, model_admin, args, run, "create_object", _write_scope(request, data=data))
+    dry_run = _arg(args, "dry_run", bool, required=False, default=False)
+    out = services.create(model_admin, request, data, dry_run=dry_run, confirm_token=args.get("confirm_token"))
+    return _write_result(out, dry_run)
 
 
 def update_object(site, request, args) -> dict:
@@ -490,32 +433,14 @@ def update_object(site, request, args) -> dict:
     model_admin, _label = _model_admin(site, request, args)
     pk = _id_arg(args)
     data = _input_data(_arg(args, "data", dict))
-    obj = services.get_object(model_admin, request, pk)
-    services.check_change_permission(model_admin, request, obj)
-    run = partial(services.update, model_admin, request, pk, data, partial=True, obj=obj)
-    scope = _write_scope(request, pk=str(pk), data=data)
-    return _guarded_write(site, request, model_admin, args, run, "update_object", scope, obj)
+    dry_run = _arg(args, "dry_run", bool, required=False, default=False)
+    token = args.get("confirm_token")
+    out = services.update(model_admin, request, pk, data, partial=True, dry_run=dry_run, confirm_token=token)
+    return _write_result(out, dry_run)
 
 
 def _not_deleted_note() -> str:
     return gettext("Nothing was deleted. Call again with confirm=true to delete.")
-
-
-def _preview_required() -> confirm.DryRunRequired:
-    """The 409 for a gated delete or action called with confirm=true and no confirm_token."""
-    return confirm.DryRunRequired(
-        gettext(
-            "This server requires a preview first. Call again without confirm, then repeat the call "
-            "with confirm=true and the confirm_token the preview returned."
-        )
-    )
-
-
-def _delete_state(model_admin, request, obj, *, lock=False, preview=None) -> dict:
-    """What a delete's confirm token pins: the object's row, the admin's extra state and what the
-    delete would remove (cascades, protected objects)."""
-    state = confirm.write_state(model_admin, request, obj, lock=lock)
-    return {**state, "preview": preview or deletion.delete_preview(model_admin, request, obj)}
 
 
 def delete_object(site, request, args) -> dict:
@@ -524,28 +449,16 @@ def delete_object(site, request, args) -> dict:
     _ensure_writable(site)
     model_admin, _label = _model_admin(site, request, args)
     pk = _id_arg(args)
-    obj = services.get_object(model_admin, request, pk)
-    services.check_delete_permission(model_admin, request, obj)
-    scope = _write_scope(request, pk=str(pk))
-    gated = site.requires_dry_run(model_admin)
-    if not _arg(args, "confirm", bool, required=False, default=False):
-        preview = deletion.delete_preview(model_admin, request, obj)
-        out = {"deleted": False, "confirm_required": True, "preview": mcp_keys(preview), "note": _not_deleted_note()}
-        if gated:
-            state = _delete_state(model_admin, request, obj, preview=preview)
-            out["confirm_token"] = confirm.issue(site, request, "delete_object", scope, state)
-            out["note"] = gettext(
-                "Nothing was deleted. To delete, call again with confirm=true and this confirm_token."
-            )
-        return out
-    run = partial(deletion.delete_object, model_admin, request, obj)
-    if gated:
-        token = args.get("confirm_token")
-        if not token:
-            raise _preview_required()
-        state = partial(_delete_state, model_admin, request, obj, lock=True)
-        run = partial(_confirmed_write, site, request, model_admin, token, "delete_object", scope, state, run)
-    return {"deleted": True, "object": mcp_keys(run())}
+    if _arg(args, "confirm", bool, required=False, default=False):
+        out = services.delete(model_admin, request, pk, confirm_token=args.get("confirm_token"))
+        return {"deleted": True, "object": mcp_keys(out["deleted"])}
+    preview = services.delete_preview(model_admin, request, pk)
+    token = preview.pop("confirm_token", None)
+    out = {"deleted": False, "confirm_required": True, "preview": mcp_keys(preview), "note": _not_deleted_note()}
+    if token:
+        out["confirm_token"] = token
+        out["note"] = gettext("Nothing was deleted. To delete, call again with confirm=true and this confirm_token.")
+    return out
 
 
 def run_action(site, request, args) -> dict:
@@ -558,30 +471,19 @@ def run_action(site, request, args) -> dict:
         payload["all"] = True
     else:
         payload["pks"] = _arg({"ids": args.get("ids", args.get("pks"))}, "ids", list, required=False, default=[])
-    confirmed = _arg(args, "confirm", bool, required=False, default=False)
-    filters = _filters_query(args)
-    request = _with_query(request, filters)
-    selection = actions.select(model_admin, request, _arg(args, "action", str), payload)
-    ids = None if selection.select_all else sorted(str(pk) for pk in selection.pks)
-    scope = _write_scope(request, action=selection.name, ids=ids, filters=dict(filters.lists()))
-    gated = site.requires_dry_run(model_admin)
-    if not confirmed:
-        out = mcp_keys(actions.preview(model_admin, request, selection))
-        if gated:
-            out["confirm_token"] = confirm.issue(site, request, "run_action", scope, selection.state())
-            out["note"] = gettext("Nothing ran. To run it, call again with confirm=true and this confirm_token.")
-        elif "preview" in out:
-            out["note"] = _not_deleted_note()
-        else:
-            out["note"] = gettext("Nothing ran. Call again with confirm=true to run it.")
+    payload["confirm"] = _arg(args, "confirm", bool, required=False, default=False)
+    request = _with_query(request, _filters_query(args))
+    name, token = _arg(args, "action", str), args.get("confirm_token")
+    out = mcp_keys(services.run_action(model_admin, request, name, payload, confirm_token=token))
+    if payload["confirm"]:
         return out
-    run = partial(actions.execute, model_admin, request, selection)
-    if gated:
-        token = args.get("confirm_token")
-        if not token:
-            raise _preview_required()
-        return mcp_keys(_confirmed_write(site, request, model_admin, token, "run_action", scope, selection.state, run))
-    return mcp_keys(run())
+    if "confirm_token" in out:
+        out["note"] = gettext("Nothing ran. To run it, call again with confirm=true and this confirm_token.")
+    elif "preview" in out:
+        out["note"] = _not_deleted_note()
+    else:
+        out["note"] = gettext("Nothing ran. Call again with confirm=true to run it.")
+    return out
 
 
 def run_view(site, request, args) -> dict:

@@ -304,8 +304,9 @@ def test_mcp_dry_run_reports_upload_errors(call):
 
 
 @pytest.mark.django_db
-def test_mcp_confirm_token_write_matches_its_dry_run(call, media):
-    gated = AdminMcpSite(files_api_site, name="files_gated", require_dry_run=True)
+def test_mcp_confirm_token_write_matches_its_dry_run(call, media, monkeypatch):
+    monkeypatch.setattr(files_api_site, "require_dry_run", True)
+    gated = AdminMcpSite(files_api_site, name="files_gated")
     out, err = call("create_object", create_args(), site=gated)
     assert err and out["error"] == "dry_run_required"
     dry, err = call("create_object", create_args(dry_run=True), site=gated)

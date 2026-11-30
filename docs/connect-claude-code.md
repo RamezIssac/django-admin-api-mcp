@@ -143,8 +143,8 @@ Ask in plain words. Claude Code calls the tools and asks you before the first us
    `dry_run=true`: the admin's validation runs and nothing is saved. Check the result, then
    say "go ahead" and it repeats the call without `dry_run`.
 
-Note: ask for the dry run in the prompt, or set `AdminMcpSite(api_site, require_dry_run=True)`,
-because a plain `create_object` writes at once. With `require_dry_run`, a real write is refused
+Note: ask for the dry run in the prompt, or set `AdminApiSite(admin_site=admin.site, require_dry_run=True)`,
+because a plain `create_object` writes at once. With `require_dry_run`, a real write (REST or MCP) is refused
 unless it carries the single-use `confirm_token` that a dry run of the same arguments returned
 (rules in [how confirmation works](confirmation.md)). `delete_object` shows a preview until `confirm=true`.
 

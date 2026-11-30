@@ -62,15 +62,14 @@ TRIMMED_NOTE = "\n(Cut here: the instructions are longer than the client accepts
 class AdminMcpSite:
     """Exposes an :class:`admin_api_mcp.AdminApiSite` as an MCP server.
 
-    Same admins, permissions, token scopes and write pipeline as the REST API. Hide an admin
-    from MCP only with ``mcp_enabled = False``; give the LLM context with ``mcp_description``.
+    Same admins, permissions, token scopes, write pipeline and ``require_dry_run`` gate as the REST
+    API. Hide an admin from MCP only with ``mcp_enabled = False``; give the LLM context with ``mcp_description``.
 
     The transports are ``urls`` (Streamable HTTP) and ``manage.py mcp_serve`` (stdio); both are
     off when ``settings.ADMIN_API_MCP_ENABLED`` is False.
     """
 
     default_per_page = 25
-    confirm_token_max_age = 900  # seconds a dry run's confirm_token stays valid
     list_max_rows = 1000  # list_objects pages through this many rows of a query; None: no cap
     instructions = DEFAULT_INSTRUCTIONS
     instructions_max_length = 4096  # MCP clients cut server instructions past this length
@@ -89,7 +88,6 @@ class AdminMcpSite:
         read_only: bool = False,
         server_name: str | None = None,
         instructions: str | None = None,
-        require_dry_run: bool = False,
         excluded_models=None,
         excluded_tools=None,
     ):
@@ -97,7 +95,6 @@ class AdminMcpSite:
         self.name = name
         self.read_only = read_only
         self.server_name = server_name or name
-        self.require_dry_run = require_dry_run
         if instructions is not None:
             self.instructions = instructions
         if excluded_models is not None:
@@ -127,12 +124,6 @@ class AdminMcpSite:
     def _view_listed(self, model_admin, spec) -> bool:
         return custom_views._enabled(spec, True, self.read_only) and self.is_view_exposed(model_admin, spec)
 
-    def requires_dry_run(self, model_admin) -> bool:
-        """Must writes to ``model_admin`` follow a valid dry run? The admin's ``mcp_require_dry_run``
-        (``True``/``False``) overrides the site's ``require_dry_run``."""
-        override = getattr(model_admin, "mcp_require_dry_run", None)
-        return self.require_dry_run if override is None else bool(override)
-
     def get_entity_backend(self):
         """The backend ``resolve_entities`` finds candidates with (default: each admin's own search)."""
         return self.entity_backend_class(self)
@@ -157,10 +148,6 @@ class AdminMcpSite:
     def translation_override(self, request):
         language = self.get_language(request) if request is not None else None
         return translation.override(language) if language else contextlib.nullcontext()
-
-    @property
-    def confirm_salt(self) -> str:
-        return f"admin_api_mcp.mcp.confirm.{self.name}"
 
     def get_tools(self, request=None) -> list[ToolSpec]:
         """The generic tools plus the views published with ``mcp_tool=``, minus ``excluded_tools``. With a
