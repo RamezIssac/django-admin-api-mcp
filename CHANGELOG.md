@@ -202,6 +202,7 @@
   checks that its versions equal the tag.
 - The nox matrix runs Python 3.11 (Django 5.2, latest MCP SDK), matching the 3.11 classifier.
 - Tests hash passwords with MD5 (suite 13.7 s, was 94.7 s); the CI mutation run starts fresh on every push (no `mutants/` cache) and its report names the PR head commit.
+- The mutation PR comment adds the coverage of the changed lines and lists survivors in a table capped at 40 rows.
 - **Docs:** `docs/confirmation.md` (dry runs, the confirm token and what voids it, delete and action
   previews, REST vs MCP, the settings) and `docs/architecture.md` (the layers from `ModelAdmin` through
   `admin_api_mcp.services` to the REST views and MCP tools, what each tool calls, where permissions and
