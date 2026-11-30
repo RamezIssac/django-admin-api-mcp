@@ -18,4 +18,4 @@ PYTHONPATH=.:../../../django-erp-framework/tests DJANGO_SETTINGS_MODULE=smoke_se
 
 Each request and response is printed.
 
-The framework's `develop` branch still imports `admin_api`, the package name before 0.1.0a4, and this example fails at import until it moves to `admin_api_mcp`.
+The framework's `develop` branch still imports `admin_api`, the package name before 0.1.0, and this example fails at import until it moves to `admin_api_mcp`.

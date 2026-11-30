@@ -295,7 +295,7 @@ FKs are encoded as `{"pk": …, "str": …}`. `str` needs the related row, so:
 the same marking rule as list callables. Inlines are included as nested lists, each read
 through the inline's `get_queryset` and permission checks.
 
-### 5.6 Sensitive fields (0.1.0a4)
+### 5.6 Sensitive fields (0.1.0)
 
 `admin_api_mcp/sensitive.py`. `Redactor(model_admin, request)` decides per output key: the patterns of
 `settings.ADMIN_API_SENSITIVE_FIELDS` (default `DEFAULT_SENSITIVE_FIELDS`: `password`, `passwd`,
@@ -464,7 +464,7 @@ own answer.
 
 `POST /api/v1/<app>/<model>/actions/<name>/` with body `{"pks": [1, 2, 3]}` or `{"all": true}`.
 `all` honours the changelist filters passed as query params, e.g. `…/actions/post/?status__exact=draft`.
-The call returns a preview and runs nothing; `"confirm": true` in the body runs the action (0.1.0a4).
+The call returns a preview and runs nothing; `"confirm": true` in the body runs the action (0.1.0).
 
 - `actions.select` resolves the action, checks its permissions and builds the selection (404, 403
   and `nothing_selected` come from here). `actions.preview` returns `{"action", "description",
@@ -646,7 +646,7 @@ Phase 3:
 - slick_reporting reports at `/api/v1/reports/<slug>/` + a `run_report` tool.
 - OAuth 2.1: a packaged authenticator. Today it is the project-side class in [oauth.md](oauth.md).
 - Generic inlines on writes; `list_editable` bulk edit.
-- PyPI distribution name: settled on `django-admin-api-mcp` (`django-admin-api` was taken, and the first alpha shipped as `django-admin-api2`; the import package is `admin_api_mcp` since 0.1.0a4, the unrelated package installs `admin_api`).
+- PyPI distribution name: settled on `django-admin-api-mcp` (`django-admin-api` was taken, and the first alpha shipped as `django-admin-api2`; the import package is `admin_api_mcp` since 0.1.0, the unrelated package installs `admin_api`).
 
 ---
 
@@ -702,7 +702,7 @@ hint when it is missing. (The planned system check W002 was dropped: the URLconf
 loudly.)
 
 ```python
-# pip install --pre django-admin-api-mcp     (pulls in mcp>=2.3,<3)
+# pip install django-admin-api-mcp           (pulls in mcp>=2.3,<3)
 from admin_api_mcp.mcp import AdminMcpSite
 
 mcp_site = AdminMcpSite(api_site)            # read_only=False, server_name=…, instructions=…
@@ -725,7 +725,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
 | `run_view` | `model`, `view`, `id?`, `params{}`, `dry_run` | `services.run_view` (§16) |
 | *view tools* | `id?`, the view's params, `dry_run?` | views with `mcp_tool=` (§16) |
 
-- MCP speaks `id` and `label` where REST speaks `pk` and `str` (0.1.0a4): object heads, inline
+- MCP speaks `id` and `label` where REST speaks `pk` and `str` (0.1.0): object heads, inline
   rows, every related record (`{"id", "label"}`), `list_objects` `columns[0]`, `describe_model`
   `id_field`. The arguments `pk` and `pks` stay accepted as aliases of `id` and `ids` for one
   release; an inline row sent with `id` updates that row. The rename lives in
@@ -753,7 +753,7 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
   admin overrides to return another attribute, e.g.
   `def get_mcp_description(self, request): return self.description`.
 - `request.is_mcp` (MCP requests are also `is_api`, so all `api_` twins apply).
-- **Dry runs validate only** (0.1.0a4). `services.create/update(dry_run=True)` run the permission
+- **Dry runs validate only** (0.1.0). `services.create/update(dry_run=True)` run the permission
   checks and `get_object` (the admin's queryset), build the POST data and call the admin's
   `validate_changeform(request, obj, change)` when it defines one, else
   `writes.validate_changeform`: `get_form`, `_create_formsets`, `form.is_valid()`, `all_valid`.
@@ -810,7 +810,7 @@ Three generic additions to the create/update/dry-run path. None is specific to o
 admin's queryset after the save, inside the transaction, so values written by signals or
 `QuerySet.update()` show up in `object` and `totals`.
 
-**`require_dry_run`.** `AdminApiSite(admin_site, require_dry_run=True)` (default `False`, 0.1.0a4; before,
+**`require_dry_run`.** `AdminApiSite(admin_site, require_dry_run=True)` (default `False`, 0.1.0; before,
 on `AdminMcpSite`); an admin overrides it with `mcp_require_dry_run = True | False`. The gate lives in
 `services` and covers REST and MCP alike: creates, updates, actions, deletes and write views (MCP
 `create_object`, `update_object`, `run_action`, `delete_object`, `run_view` and promoted view tools; REST
@@ -867,7 +867,7 @@ the lowest Python it supports within our range (3.10 / 3.12 / 3.13), plus a `lin
 
 ---
 
-### 14.9 Resolving names (0.1.0a4)
+### 14.9 Resolving names (0.1.0)
 
 Users type names ("john", "invoices"), tools take ids. `resolve_entities` closes that gap
 across every model the user can see, in one read-only call.
@@ -985,7 +985,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `test_search_engines.py` (settings, an in-memory engine without `scope_pushdown`),
   `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17).
 
-### 14.11 Per-user instructions (0.1.0a4)
+### 14.11 Per-user instructions (0.1.0)
 
 - **Store.** `admin_api_mcp.McpUserInstructions`: `user` (one-to-one, CASCADE) and `instructions`
   (text). `admin_api_mcp` is in the default `excluded_models` and `McpUserInstructionsAdmin` has

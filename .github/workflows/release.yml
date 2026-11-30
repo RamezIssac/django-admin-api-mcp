@@ -1,6 +1,6 @@
 name: Release
 
-# Publish to PyPI on version tags (vX.Y.Z, incl. alphas like v0.1.0a1) via trusted
+# Publish to PyPI on version tags (vX.Y.Z, e.g. v0.1.0) via trusted
 # publishing: no API token is stored anywhere. One-time setup in RELEASING.md.
 
 on:

@@ -7,13 +7,13 @@
     "url": "https://github.com/RamezIssac/django-admin-api-mcp",
     "source": "github"
   },
-  "version": "0.1.0a4",
+  "version": "0.1.0",
   "websiteUrl": "https://github.com/RamezIssac/django-admin-api-mcp#readme",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "django-admin-api-mcp",
-      "version": "0.1.0a4",
+      "version": "0.1.0",
       "transport": {
         "type": "streamable-http",
         "url": "https://{host}/mcp/",

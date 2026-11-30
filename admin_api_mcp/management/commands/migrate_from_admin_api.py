@@ -1,5 +1,5 @@
 """Copy an install's data from the labels of 0.1.0a3 and earlier (``admin_api``, ``admin_api_search``)
-to ``admin_api_mcp`` and ``admin_api_mcp_search``. Steps and order: CHANGELOG, 0.1.0a4.
+to ``admin_api_mcp`` and ``admin_api_mcp_search``. Steps and order: CHANGELOG, 0.1.0.
 
     python manage.py migrate_from_admin_api --dry-run
     python manage.py migrate_from_admin_api
