@@ -380,6 +380,18 @@ def validate_changeform(model_admin, request, obj, change) -> ChangeformResult:
     return ChangeformResult(all_valid(formsets) and form_validated, None, form, formsets, change)
 
 
+def dry_run_changeform(model_admin, request, obj, change) -> ChangeformResult:
+    """Validate the POST ``request`` with the admin's own ``validate_changeform`` when defined, else the default.
+
+    Runs in a transaction that is always rolled back and returns an invalid result without raising.
+    """
+    validate = getattr(model_admin, "validate_changeform", None) or functools.partial(validate_changeform, model_admin)
+    with transaction.atomic(using=router.db_for_write(model_admin.model)):
+        result = validate(request, obj, change)
+        transaction.set_rollback(True)  # writes made by clean() and other hooks are undone
+    return result
+
+
 def default_process_changeform(model_admin, request, obj, change) -> ChangeformResult:
     """``ModelAdmin._changeform_view`` without rendering. ``request`` is a POST request."""
     result = validate_changeform(model_admin, request, obj, change)
@@ -454,13 +466,8 @@ def _form_errors(form) -> dict:
 def save_from_payload(model_admin, request, obj, payload: dict, *, change: bool, partial: bool, dry_run=False):
     data, files = build_post_data(model_admin, request, obj, payload, change=change, partial=partial)
     post_request = as_post_request(request, data, files)
-    if dry_run:  # the admin's own validate_changeform(request, obj, change), else the default one
-        validate = getattr(model_admin, "validate_changeform", None) or functools.partial(
-            validate_changeform, model_admin
-        )
-        with transaction.atomic(using=router.db_for_write(model_admin.model)):
-            result = validate(post_request, obj, change)
-            transaction.set_rollback(True)  # writes made by clean() and other hooks are undone
+    if dry_run:
+        result = dry_run_changeform(model_admin, post_request, obj, change)
         if not result.valid:
             raise ValidationFailed(**result_errors(result))
     else:

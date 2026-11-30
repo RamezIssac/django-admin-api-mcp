@@ -34,6 +34,8 @@ A dry run calls no `save_form`, `save_model`, `save_related`, `log_addition` or 
 `process_changeform`. The validation runs in a transaction that is always rolled back: rows a `clean()`
 writes are undone and nothing is committed. Hooks see `request.is_dry_run = True`.
 `object`, `totals` and values computed on save come with the real write.
+`admin_api_mcp.writes.dry_run_changeform(model_admin, request, obj, change)` runs step 3 on a POST request
+and returns the `writes.ChangeformResult`, invalid or not, without raising.
 
 REST reads `?dry_run=1` or `?dry_run=true` as a dry run and `0`, `false` or no parameter as a real write. Any
 other value answers 400 `invalid_arguments` and writes nothing.
