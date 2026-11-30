@@ -98,6 +98,7 @@ curl -H "Authorization: Bearer aapi_…" "http://localhost:8000/api/v1/blog/post
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
 and takes file uploads as base64:
 [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md).
+`/api/v1/openapi.json` is its OpenAPI 3.1 document for the signed-in user, and `/api/v1/docs/` shows it in Swagger UI.
 Each MCP tool calls the same service function as its REST endpoint, with the same permission checks, admin
 validation, dry run and confirm token: [how the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md).
 

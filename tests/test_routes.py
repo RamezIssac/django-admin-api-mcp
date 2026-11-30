@@ -11,6 +11,8 @@ from tests.urls import api_site
 MODEL = "v1/<str:app_label>/<str:model_name>/"
 ROUTES = [  # pattern, name, view class, methods; in resolution order
     ("v1/", "index", "RegistryView", {"GET"}),
+    ("v1/openapi.json", "openapi", "OpenApiView", {"GET"}),
+    ("v1/docs/", "docs", None, {"GET"}),  # an admin page: login redirect, tested in test_openapi
     (MODEL, "changelist", "ChangeListView", {"GET", "POST"}),
     (f"{MODEL}schema/", "schema", "SchemaView", {"GET"}),
     (f"{MODEL}actions/<str:action_name>/", "action", "ActionView", {"POST"}),
@@ -39,6 +41,8 @@ def test_get_urls_allowed_methods(method, superuser):
     call with a method outside the route's list is a 405."""
     _token, raw = ApiToken.objects.create_token(superuser, "routes")
     for p, (_pattern, name, _view, methods) in zip(api_site.get_urls(), ROUTES):
+        if name == "docs":
+            continue
         assert p.callback(RequestFactory().generic(method, "/")).status_code == 401, (name, method)
         if method not in methods:
             response = p.callback(RequestFactory().generic(method, "/", HTTP_AUTHORIZATION=f"Bearer {raw}"))

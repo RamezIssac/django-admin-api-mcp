@@ -8,6 +8,8 @@
 | Endpoint | |
 |---|---|
 | `GET /api/v1/` | apps/models the user may use, with permissions |
+| `GET /api/v1/openapi.json` | the OpenAPI 3.1 document of what the user may use ([OpenAPI](#openapi-and-swagger-ui)) |
+| `GET /api/v1/docs/` | Swagger UI over that document, behind the admin login |
 | `GET /api/v1/<app>/<model>/` | changelist: admin filters (`?status__exact=`), search `?q=`, ordering `?o=`, page `?p=`, `_per_page`, `_shape=columnar`; free-form lookups only on fields the API shows (`api_lookup_fields` to widen or narrow) |
 | `GET /api/v1/<app>/<model>/schema/` | columns, filters with their params, search, ordering, pagination, actions, `input_schema` (JSON Schema for create/update) |
 | `POST /api/v1/<app>/<model>/` | create, through the admin form + inline formsets; `?dry_run=1` validates and saves nothing ([dry run](#dry-run-and-confirm-token)) |
@@ -22,6 +24,24 @@
 
 Nested admins (django-subadmin) have the same endpoints under their parent's address:
 [nested admins](nested-admins.md).
+
+## OpenAPI and Swagger UI
+
+`GET /api/v1/openapi.json` answers an OpenAPI 3.1 document built for the requesting user. It lists the models
+`GET /api/v1/` lists and, per model, the operations the user's permissions and token scopes allow: a
+view-only user gets the `GET` endpoints, a user who may add gets `POST`. Request bodies are the `input_schema`
+and the custom views' `params_schema` that `schema/` returns, built by the same calls; the error envelope,
+`?dry_run` and the `Confirm-Token` header are shared components. Bearer tokens and the session cookie are the
+security schemes. Nested admins are not in the document: their schema needs a parent object.
+
+`/api/v1/docs/` renders the document with Swagger UI. The page needs the admin login (it redirects to it) and
+sends the CSRF token with "Try it out" requests. Its assets load from jsDelivr:
+
+```python
+class MyApiSite(AdminApiSite):
+    swagger_ui_url = "/static/swagger-ui"   # a copy of swagger-ui-dist 5.x: swagger-ui.css, swagger-ui-bundle.js
+    # swagger_ui_url = None                 # no /docs/ route; openapi.json stays
+```
 
 ## Writes
 

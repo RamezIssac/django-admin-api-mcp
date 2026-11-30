@@ -49,6 +49,8 @@ class AdminApiSite:
     # Nested admins (see admin_api_mcp.nested). Duck-typed: inactive unless the library is used.
     nested_adapters = [SubAdminAdapter]
     confirm_token_max_age = 900  # seconds a dry run's confirm_token stays valid
+    # Swagger UI assets of the docs page (v1/docs/); None turns the page off
+    swagger_ui_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0"
 
     def __init__(
         self,
@@ -215,6 +217,7 @@ class AdminApiSite:
 
     def get_urls(self):
         from .views.nested import NESTED_METHODS, ROUTES, nested_view
+        from .views.openapi import OpenApiView, swagger_ui
         from .views.registry import RegistryView
 
         v = self.version
@@ -229,7 +232,12 @@ class AdminApiSite:
             "delete_preview": "<str:object_id>/delete-preview/",
             "history": "<str:object_id>/history/",
         }
-        routes = [path(f"{v}/", self.api_view(RegistryView.as_view(api_site=self)), name="index")]
+        routes = [
+            path(f"{v}/", self.api_view(RegistryView.as_view(api_site=self)), name="index"),
+            path(f"{v}/openapi.json", self.api_view(OpenApiView.as_view(api_site=self)), name="openapi"),
+        ]
+        if self.swagger_ui_url:
+            routes.append(path(f"{v}/docs/", self.admin_site.admin_view(swagger_ui(self)), name="docs"))
         for name, tail in tails.items():
             view_class, methods = ROUTES[name]
             routes.append(path(f"{model}{tail}", self.api_view(view_class.as_view(api_site=self), methods), name=name))

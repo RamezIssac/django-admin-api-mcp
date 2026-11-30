@@ -581,9 +581,10 @@ ignore them, so the API used to answer 200 for changes it did not make.
 | Custom admin views (`view_view`, `get_by_slug`) | **built**: `@admin_api_mcp.view` (§16) |
 | MCP server | **built** (§14) |
 | JSON Schema | **built**: `/schema/` → `input_schema` (§14.4) |
+| OpenAPI | **built**: `/openapi.json` and Swagger UI at `/docs/`, from the same `schema/` payload ([rest-api.md](rest-api.md#openapi-and-swagger-ui)) |
 | OAuth 2.1 (remote MCP connectors) | **documented**: [oauth.md](oauth.md), a project-side authenticator (django-oauth-toolkit) in `AdminMcpSite.authenticators` |
 
-The items not built yet (reports, OpenAPI, bulk edit, async views) are on the [roadmap](roadmap.md).
+The items not built yet (reports, bulk edit, async views) are on the [roadmap](roadmap.md).
 
 ---
 

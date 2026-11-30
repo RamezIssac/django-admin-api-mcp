@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+### Added
+
 - **`writes.dry_run_changeform(model_admin, request, obj, change)`** is public: it validates a change-form POST
   request with the admin's own `validate_changeform` (else the default) in a transaction that is always rolled
   back, and returns the `ChangeformResult` without raising. REST and MCP dry runs call it.
+- **OpenAPI 3.1 document and Swagger UI.** `GET /api/v1/openapi.json` describes the top-level models and
+  operations the requesting user and token scopes allow: list parameters (filters, search, ordering, paging),
+  create and update bodies (the `input_schema` of `schema/`), delete and its preview, history, actions and custom
+  views, `?dry_run` and the `Confirm-Token` header, the error envelope, bearer and session security schemes.
+  `/api/v1/docs/` renders it with Swagger UI behind the admin login; `AdminApiSite.swagger_ui_url` points at
+  the assets (default: jsDelivr, `swagger-ui-dist@5.36.0`), `None` turns the page off. Nested admins are not
+  in the document.
 
 ## 0.1.0 (2026-11-30)
 

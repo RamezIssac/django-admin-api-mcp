@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="{{ assets }}/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  {{ csrf|json_script:"csrf-token" }}
+  <script src="{{ assets }}/swagger-ui-bundle.js"></script>
+  <script>
+    const csrfToken = JSON.parse(document.getElementById("csrf-token").textContent);
+    SwaggerUIBundle({
+      url: "{{ openapi_url|escapejs }}",
+      dom_id: "#swagger-ui",
+      requestInterceptor: (request) => {
+        request.headers["X-CSRFToken"] = csrfToken;
+        return request;
+      },
+    });
+  </script>
+</body>
+</html>

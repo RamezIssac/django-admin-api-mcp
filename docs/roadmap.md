@@ -25,7 +25,6 @@ before it is built.
 
 ## REST and admin
 
-- **OpenAPI export.** An OpenAPI document generated from the `/schema/` endpoints.
 - **Reports.** django-slick-reporting reports at `/api/v1/reports/<slug>/` and a `run_report` tool.
 - **Packaged OAuth authenticator.** Today it is the project-side class in [oauth.md](oauth.md).
 - **Writes.** Generic inlines on writes; `list_editable` bulk edit.
