@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0a4 (2026-11-30)
+## 0.1.0 (2026-11-30)
+
+First release outside the alpha series. Changes since 0.1.0a3:
 
 ### Breaking changes
 

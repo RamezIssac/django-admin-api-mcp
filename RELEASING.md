@@ -11,7 +11,7 @@ generated code is controlled.
 3. **Tests tie the code to the decision.** Each decision row names the test module that
    enforces it. A change without its test is unfinished.
 4. **CHANGELOG entry** citing the decision ids ([CHANGELOG.md](CHANGELOG.md)).
-5. **Bump `version`** in `pyproject.toml` (PEP 440; alphas look like `0.1.0a2`), and both
+5. **Bump `version`** in `pyproject.toml` (PEP 440, e.g. `0.1.0`), and both
    `version` keys of `server.json` (the MCP Registry entry) to the same value.
 6. **PR merged to `main`** with CI green (lint + the Django × MCP matrix).
 7. **Tag on main:** `git tag vX.Y.Z <merge-commit> && git push origin vX.Y.Z` — the tag must
@@ -32,5 +32,5 @@ so there is no API token to leak. A pending publisher is bound to a project name
    - Workflow name: `release.yml` · Environment name: `pypi`
 2. On GitHub: Settings → Environments -> confirm `pypi` exists (optionally with required
    reviewers, so a pushed tag alone cannot publish).
-3. After the PR is merged to `main`, tag the merge commit: `git tag v0.1.0a2 <merge-commit> && git push origin v0.1.0a2`.
+3. After the PR is merged to `main`, tag the merge commit: `git tag v0.1.0 <merge-commit> && git push origin v0.1.0`.
    PyPI creates the project on first publish and attaches the publisher to it.

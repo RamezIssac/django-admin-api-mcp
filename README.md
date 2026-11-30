@@ -22,13 +22,13 @@ forms, validation, actions and audit log.
   MCP tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
-Status: **alpha** (`0.1.0a4`). Import name: `admin_api_mcp`. Written by coding agents; the design decisions are
+Version: `0.1.0`. Import name: `admin_api_mcp`. Written by coding agents; the design decisions are
 the author's ([design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md), [decision index](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DECISIONS.md)).
 
 ## Quick start
 
 ```bash
-pip install --pre django-admin-api-mcp
+pip install django-admin-api-mcp
 ```
 
 ```python
@@ -140,7 +140,7 @@ project's README as of 2026-11-28, except the lines of code; "No" means the READ
 | MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC |
 | Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP |
 | Django | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 5.0 to 6.0 |
-| Lines of code (Python, tests excluded) | 5,623 (0.1.0a4) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
+| Lines of code (Python, tests excluded) | 5,623 (0.1.0) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
 
 Lines of code: measured on 2026-11-29 (django-admin-api-mcp on 2026-11-30) with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import
 package of each project's latest wheel on PyPI (version in brackets), Python only, the `code` column (blank

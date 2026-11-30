@@ -2,7 +2,7 @@
 # Published as "django-admin-api-mcp": "django-admin-api" is taken on PyPI by an unrelated,
 # inactive package that installs a top-level `admin_api`. The import package is `admin_api_mcp`.
 name = "django-admin-api-mcp"
-version = "0.1.0a4"
+version = "0.1.0"
 description = "MCP-ready Django admin: a REST API and an MCP server for AI agents from your existing ModelAdmins, driven by api_ twins."
 readme = "README.md"
 license = "MIT"
@@ -11,7 +11,7 @@ keywords = ["django", "admin", "rest", "api", "mcp", "model-context-protocol", "
 requires-python = ">=3.10"
 dependencies = ["django>=4.2", "mcp>=2.3,<3"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Framework :: Django",
     "Framework :: Django :: 4.2",
     "Framework :: Django :: 5.2",
