@@ -46,6 +46,19 @@
 - Hardening: a sensitive column cannot be sorted on (`?o=`, MCP `ordering`), filter errors other than a
   refused lookup answer a fixed detail without field names, `McpUserInstructions` is superuser-only, and a
   new token is shown on the admin's add response, not in a message.
+- REST answers an unhandled exception with `500 {"error": "server_error"}` (it was Django's HTML 500), logs
+  it to the new `admin_api_mcp.api` logger and rolls back an `ATOMIC_REQUESTS` transaction, as MCP tools do.
+  Django's `Http404`, `PermissionDenied`, `SuspiciousOperation` and `BadRequest` keep Django's answer.
+- REST authenticates before it checks the method: an anonymous call with a method the route does not take
+  answers `401 not_authenticated`, not `405 method_not_allowed`.
+- `resolve_entities` without the search index skips the search fields the API redacts, as the index does.
+- MCP `list_objects` names the argument for a reserved filter key (`q` is `search`, `o` is `ordering`, `p` is
+  `page`, `_per_page` is `per_page`); `all` points to `page` and `per_page`.
+- The MCP server reads the SDK's wire types as `mcp.types` (no direct import of the `mcp-types` distribution).
+- Development: ruff and zizmor pinned in a `lint` dependency group; the lint session also checks `scripts/` and
+  the workflows (actions pinned to commit SHAs, checkouts without persisted credentials). `RuntimeWarning`
+  fails the suite and the stdio subprocess. Query counts are pinned for `list_models`, `describe_model`,
+  `create_object` and `update_object`.
 - **Breaking: admin actions preview first.** REST `POST .../actions/<name>/` and MCP `run_action`
   run nothing without `"confirm": true` / `confirm=true` and return a preview: `action`,
   `description`, `count`, the first 20 `objects` (`more` counts the rest), `confirm_required`, and

@@ -161,7 +161,12 @@ def stdio_env(tmp_path_factory):
         "from tests.settings import *  # noqa\n"
         f"DATABASES = {{'default': {{'ENGINE': 'django.db.backends.sqlite3', 'NAME': {str(tmp / 'db.sqlite3')!r}}}}}\n"
     )
-    env = {**os.environ, "PYTHONPATH": f"{tmp}{os.pathsep}{ROOT}", "DJANGO_SETTINGS_MODULE": "stdio_settings"}
+    env = {
+        **os.environ,
+        "PYTHONPATH": f"{tmp}{os.pathsep}{ROOT}",
+        "DJANGO_SETTINGS_MODULE": "stdio_settings",
+        "PYTHONWARNINGS": "error",  # the subprocesses run outside pytest's filterwarnings
+    }
     subprocess.run([sys.executable, "-m", "django", "migrate", "-v0"], env=env, check=True, cwd=ROOT)
     out = subprocess.run([sys.executable, "-c", SETUP], env=env, check=True, cwd=ROOT, capture_output=True, text=True)
     customer_pk, raw = out.stdout.split()

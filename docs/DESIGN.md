@@ -316,6 +316,8 @@ request (`Redactor(model_admin, None)`) only the `api_sensitive_*` attributes co
   key inside a JSON value (`Redactor.holds_placeholder`), in the main form and inline rows, with a field error.
 - `contrib.search.indexer.Indexer.index_fields` drops a field any of the model's admins redacts; the
   fingerprint follows, and `search_index ensure` prunes the old rows.
+- `mcp.resolve.allowed_targets` drops a search field whose value path the admin redacts, and
+  `LiveEntityBackend` runs the admin's `get_search_results` over the fields left.
 - The user model's `password` matches the default list. With it excluded, it shows the admin's
   masked summary (`encoders.encode_field_value`).
 
@@ -446,7 +448,13 @@ PATCH /api/v1/store/sales/7/
 404 {"error": "not_found"}
 400 {"error": "bad_lookup", "detail": "…"}
 409 {"error": "conflict"}            # IntegrityError
+405 {"error": "method_not_allowed", "detail": "Allowed: GET"}
+500 {"error": "server_error", "detail": "The request failed; see the server log."}
 ```
+
+`AdminApiSite.api_view` authenticates first (401), then checks the method (405) and the site
+permission (403). Any other exception is logged to `admin_api_mcp.api` and answered as the JSON 500;
+Django's `Http404`, `PermissionDenied`, `SuspiciousOperation` and `BadRequest` keep Django's own answer.
 
 ---
 

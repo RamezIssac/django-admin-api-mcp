@@ -23,8 +23,14 @@ import griffe
 
 MARKER = "<!-- api-surface -->"
 VALUE_KINDS = {
-    "ExprDict": "dict", "ExprDictComp": "dict", "ExprList": "list", "ExprListComp": "list",
-    "ExprTuple": "tuple", "ExprSet": "set", "ExprSetComp": "set", "ExprCall": "call",
+    "ExprDict": "dict",
+    "ExprDictComp": "dict",
+    "ExprList": "list",
+    "ExprListComp": "list",
+    "ExprTuple": "tuple",
+    "ExprSet": "set",
+    "ExprSetComp": "set",
+    "ExprCall": "call",
 }
 
 parser = argparse.ArgumentParser()

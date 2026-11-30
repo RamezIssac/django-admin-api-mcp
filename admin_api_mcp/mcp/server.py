@@ -10,8 +10,8 @@ from __future__ import annotations
 import contextvars
 import json
 
-import mcp_types as types
 from asgiref.sync import sync_to_async
+from mcp import types
 from mcp.server import Server
 
 # The Django request of the current MCP message (HTTP: the view's request; stdio: one per call).

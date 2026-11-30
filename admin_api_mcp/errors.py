@@ -61,3 +61,11 @@ class PayloadTooLarge(ApiError):
     status = 413
     code = "payload_too_large"
     default_detail = gettext_lazy("The request body is larger than the server's DATA_UPLOAD_MAX_MEMORY_SIZE.")
+
+
+class ServerError(ApiError):
+    """An unhandled exception in a REST view, answered as JSON (the MCP tools answer the same code)."""
+
+    status = 500
+    code = "server_error"
+    default_detail = gettext_lazy("The request failed; see the server log.")

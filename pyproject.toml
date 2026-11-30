@@ -52,6 +52,7 @@ dev = [
     "django-subadmin>=5.2",
     "pillow>=12.3.0",
 ]
+lint = ["ruff==0.17.6", "zizmor==1.33.1; python_version >= '3.11'"]  # uvx nox -s lint
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
@@ -63,6 +64,7 @@ filterwarnings = [
     "error::DeprecationWarning",
     "error::PendingDeprecationWarning",
     "error::ResourceWarning",
+    "error::RuntimeWarning",  # naive datetimes under USE_TZ, coroutines never awaited
     "error::pytest.PytestUnraisableExceptionWarning",  # a ResourceWarning raised in __del__ arrives as this
 ]
 

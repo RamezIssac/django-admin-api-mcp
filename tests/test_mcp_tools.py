@@ -6,6 +6,7 @@ import pytest
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 
 from admin_api_mcp import services
 from admin_api_mcp.mcp import AdminMcpSite
@@ -229,7 +230,11 @@ def test_list_objects_search_and_bad_args(call, data):
     out, err = call("list_objects", {"model": "testapp.sales", "ordering": ["badge"]})
     assert err and out["error"] == "invalid_arguments" and "Sortable columns" in out["detail"]
     out, err = call("list_objects", {"model": "testapp.sales", "filters": {"q": "x"}})
-    assert err and out["error"] == "invalid_arguments"
+    assert err and out["detail"] == "'q' is not a filter; pass the 'search' argument."
+    out, err = call("list_objects", {"model": "testapp.sales", "filters": {"all": ""}})
+    assert err and out["detail"] == (
+        "'all' is not a filter; list_objects returns one page; pass 'page' and 'per_page' for the others."
+    )
     out, err = call("list_objects", {"model": "testapp.sales", "filters": {"nope__exact": 1}})
     assert err and out["error"] == "bad_lookup"
     out, err = call("list_objects", {"model": "sales"})
@@ -534,3 +539,50 @@ def test_audit_lines_cannot_be_forged_and_name_deletes(call, data, caplog):
     lines = [r.getMessage() for r in caplog.records if r.name == "admin_api_mcp.mcp.audit"]
     assert len(lines) == 2 and "\n" not in lines[0]
     assert caplog.records[-1].mcp_audit["confirm"] is True and "confirm=True" in lines[1]
+
+
+# --------------------------------------------------------------------------------------------
+# query counts
+# --------------------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "name, args, queries",
+    [
+        ("list_models", lambda data: {}, 0),
+        ("describe_model", lambda data: {"model": "testapp.sales"}, 1),  # the client choices
+        ("describe_model", lambda data: {"model": "testapp.sales", "id": data["sales"][0].pk}, 2),  # + the record
+        (
+            "create_object",
+            lambda data: {
+                "model": "testapp.sales",
+                "data": {
+                    "slug": "S-9",
+                    "client": data["client"].pk,
+                    "inlines": {"items": [{"product": "M", "price": "7"}]},
+                },
+            },
+            16,
+        ),
+        (
+            "update_object",
+            lambda data: {"model": "testapp.sales", "id": data["sales"][0].pk, "data": {"status": "posted"}},
+            20,
+        ),
+    ],
+)
+def test_query_counts(call, data, django_assert_num_queries, name, args, queries):
+    """Pinned per tool call (superuser, cold content type cache): a new count is an N+1 or a new lookup."""
+    arguments = args(data)
+    ContentType.objects.clear_cache()
+    with django_assert_num_queries(queries):
+        out, err = call(name, arguments)
+    assert not err, out
+
+
+def test_list_models_loads_the_permissions_once(call, data, django_assert_num_queries):
+    """A staff user's permissions are read once (user, group) for every model listed."""
+    user = get_user_model().objects.create_user("staff", "s@x.io", "pw", is_staff=True)
+    user.user_permissions.add(*Permission.objects.filter(codename__in=["view_client", "view_sales", "change_sales"]))
+    user = get_user_model().objects.get(pk=user.pk)  # no permission cache
+    with django_assert_num_queries(2):
+        out, err = call("list_models", user=user)
+    assert not err and [m["model"] for m in out["models"]] == ["testapp.client", "testapp.sales"]

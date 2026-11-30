@@ -5,6 +5,7 @@ from django.test import RequestFactory
 
 from admin_api_mcp.mcp import handlers
 from admin_api_mcp.mcp.tools import ANY_OBJECT, MODEL_ARG, PARENTS_ARG, ToolSpec
+from admin_api_mcp.models import ApiToken
 from tests.urls import api_site
 
 MODEL = "v1/<str:app_label>/<str:model_name>/"
@@ -31,12 +32,17 @@ def test_get_urls_patterns_names_and_views():
             assert p.callback.view_initkwargs == {"api_site": api_site}
 
 
+@pytest.mark.django_db
 @pytest.mark.parametrize("method", ["GET", "POST", "PATCH", "PUT", "DELETE"])
-def test_get_urls_allowed_methods(method):
-    """A method outside the route's list is a 405; an allowed one reaches authentication (401)."""
+def test_get_urls_allowed_methods(method, superuser):
+    """Authentication comes first: anonymous is a 401 on every route and method; an authenticated
+    call with a method outside the route's list is a 405."""
+    _token, raw = ApiToken.objects.create_token(superuser, "routes")
     for p, (_pattern, name, _view, methods) in zip(api_site.get_urls(), ROUTES):
-        response = p.callback(RequestFactory().generic(method, "/"))
-        assert response.status_code == (401 if method in methods else 405), (name, method)
+        assert p.callback(RequestFactory().generic(method, "/")).status_code == 401, (name, method)
+        if method not in methods:
+            response = p.callback(RequestFactory().generic(method, "/", HTTP_AUTHORIZATION=f"Bearer {raw}"))
+            assert response.status_code == 405, (name, method)
 
 
 @pytest.mark.django_db

@@ -160,15 +160,16 @@ All of the checks below are in this repository.
 **On every pull request and every push to `main`**
 ([ci.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/ci.yml)):
 
-- `ruff check` and `ruff format --check`.
+- `ruff check`, `ruff format --check` and [zizmor](https://docs.zizmor.sh) on the workflows, at the versions
+  pinned in the `lint` dependency group.
 - The full test suite on Django 4.2, 5.2 and 6.1, each with the lowest and the latest allowed MCP SDK, on
   Python 3.10, 3.12 and 3.13, with django-subadmin on 5.2 and 6.1; one more job runs Python 3.11, and one
   runs the search index on Postgres
   ([noxfile.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/noxfile.py)).
-- Inside that suite: deprecation and resource warnings fail the run; the query counts of the REST and MCP list
-  and detail paths are pinned; on an API update, the admin's own `process_changeform` replaces the default
-  pipeline, and `save_form`, `save_model`, `save_related` and `construct_change_message` get the request,
-  form, formsets and `change=True`; the official MCP client drives the real transports (a live HTTP
+- Inside that suite: deprecation, resource and runtime warnings fail the run; the query counts of the REST and
+  MCP list and detail paths, `list_models`, `describe_model` and MCP writes are pinned; on an API update, the
+  admin's own `process_changeform` replaces the default pipeline, and `save_form`, `save_model`,
+  `save_related` and `construct_change_message` get the request, form, formsets and `change=True`; the official MCP client drives the real transports (a live HTTP
   server and a `mcp_serve` subprocess) in both protocol versions
   ([test_mcp_conformance.py](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/tests/test_mcp_conformance.py)).
 

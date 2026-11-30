@@ -1,20 +1,31 @@
 from __future__ import annotations
 
+import logging
 from functools import wraps
 from weakref import WeakSet
 
 from django.contrib import admin
-from django.core.exceptions import RequestDataTooBig
+from django.core.exceptions import BadRequest, PermissionDenied, RequestDataTooBig, SuspiciousOperation
+from django.db import connections
+from django.http import Http404
 from django.urls import path
 from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
 
 from .auth import SessionAuthenticator, TokenAuthenticator
 from .contrib.subadmin import SubAdminAdapter
-from .errors import ApiError, MethodNotAllowed, NotAuthenticated, PayloadTooLarge, PermissionDeniedError
+from .errors import (
+    ApiError,
+    MethodNotAllowed,
+    NotAuthenticated,
+    PayloadTooLarge,
+    PermissionDeniedError,
+    ServerError,
+)
 from .mixins import ApiAdminMixin
 from .services import _api_base
 
+logger = logging.getLogger("admin_api_mcp.api")
 _all_sites: WeakSet = WeakSet()
 
 
@@ -157,30 +168,39 @@ class AdminApiSite:
 
     # --- view plumbing ----------------------------------------------------------------------
     def api_view(self, view, methods=("GET",)):
-        """Wrap a view: mark request as API, check method, authenticate, check site permission,
-        and turn ``ApiError`` into JSON. CSRF is enforced by the session authenticator only."""
+        """Wrap a view: mark request as API, authenticate, check method and site permission, turn
+        ``ApiError`` into JSON and any other error into a JSON 500. CSRF is enforced by the session
+        authenticator only."""
 
         @csrf_exempt
         @wraps(view)
         def inner(request, *args, **kwargs):
             request.is_api = True
             try:
-                if request.method not in methods:
-                    raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
-                self.authenticate(request)
-                if not self.has_permission(request):
-                    raise PermissionDeniedError()
-            except ApiError as exc:  # the index would refuse too: no capabilities hint
-                return exc.as_response()
-            try:
+                try:
+                    self.authenticate(request)
+                    if request.method not in methods:
+                        raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
+                    if not self.has_permission(request):
+                        raise PermissionDeniedError()
+                except ApiError as exc:  # the index would refuse too: no capabilities hint
+                    return exc.as_response()
                 return view(request, *args, **kwargs)
             except ApiError as exc:
                 index = exc.hint_capabilities and _api_base(self)
                 if index:  # None when the API urls are not mounted under this site's namespace
                     exc.extra["help"] = gettext("GET %(url)s to see what you may do on each model.") % {"url": index}
                 return exc.as_response()
-            except RequestDataTooBig:
+            except RequestDataTooBig:  # a SuspiciousOperation: caught before the clause below
                 return PayloadTooLarge().as_response()
+            except (Http404, PermissionDenied, SuspiciousOperation, BadRequest):
+                raise  # Django answers these with 404, 403 and 400
+            except Exception:
+                logger.exception("REST %s %s failed", request.method, request.path)
+                for connection in connections.all(initialized_only=True):
+                    if connection.in_atomic_block:  # ATOMIC_REQUESTS: the 500 commits nothing
+                        connection.set_rollback(True)
+                return ServerError().as_response()
 
         return inner
 

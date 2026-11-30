@@ -82,7 +82,8 @@ def tests_postgres(session: nox.Session) -> None:
 
 @nox.session(python="3.12")
 def lint(session: nox.Session) -> None:
-    """ruff check + ruff format --check."""
-    session.install("ruff")
+    """ruff check, ruff format --check and zizmor (the workflows), with the versions of the lint group."""
+    session.install(*nox.project.dependency_groups(PYPROJECT, "lint"))
     session.run("ruff", "check", ".")
-    session.run("ruff", "format", "--check", "admin_api_mcp", "tests", "examples", "noxfile.py")
+    session.run("ruff", "format", "--check", "admin_api_mcp", "tests", "examples", "scripts", "noxfile.py")
+    session.run("zizmor", "--offline", ".github/workflows")
