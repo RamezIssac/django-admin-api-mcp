@@ -200,7 +200,8 @@ def test_the_package_imports_only_its_dependencies():
                 found.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 found.add(node.module.split(".")[0])
-    assert found - set(sys.stdlib_module_names) == allowed
+    mutation_run = {"mutmut"}  # mutmut's trampolines in its mutants/ copy (scripts/mutate_changed.py)
+    assert found - set(sys.stdlib_module_names) - mutation_run == allowed
 
 
 def test_a_runtime_warning_fails_the_suite():
