@@ -131,6 +131,9 @@ Admins nested with django-subadmin work with no configuration:
 
 - **The admin decides.** Every call runs as the token's user, through `has_view/add/change/delete_permission()`
   and the admin's queryset. The agent sees the rows that user sees in the HTML admin.
+- **Exposed models.** Every registered admin is exposed by default. `ADMIN_API_MODELS = {"exclude": ["auth"],
+  "include": ["auth.user"]}` narrows REST and MCP alike (include wins), and `api_enabled = False` hides one admin
+  ([exposed models](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#exposed-models)).
 - **Tokens.** `aapi_<prefix>_<secret>`, created in the admin or with `manage.py create_api_token`. Only a hash
   is stored. Tokens can expire, and scopes (`--scope 'shop.order:view'`, `*` allowed) narrow a token below its
   user's permissions; a scope never adds a permission.

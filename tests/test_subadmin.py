@@ -196,6 +196,15 @@ def test_api_enabled_false_hides_the_subadmin_and_its_children(api, data, monkey
     assert "children" not in body
 
 
+def test_excluded_model_hides_its_nested_admins(api, data, settings):
+    """``ADMIN_API_MODELS`` applies to a nested admin's model as to a top-level one."""
+    settings.ADMIN_API_MODELS = {"exclude": ["testapp.sales"]}
+    assert api("get", sales_url(data))[0] == 404
+    assert api("get", "/api/v1/testapp/sales/")[0] == 404
+    status, body = api("get", f"/api/v1/testapp/client/{data['a'].pk}/")
+    assert status == 200 and "children" not in body
+
+
 def test_parent_view_permission_required(client, data):
     client.force_login(staff("view_sales"))
     assert client.get(sales_url(data)).status_code == 403

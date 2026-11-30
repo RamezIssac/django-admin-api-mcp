@@ -132,9 +132,10 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
   by the admin's search, no single field holds the whole term).
 - `status`: `none` without candidates; with `exact` or `exact_code` candidates, `unique` when there
   is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7.
-- `AdminMcpSite(api_site, excluded_models=[...])` takes app labels or `app_label.model_name`; the
-  default is `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`. The list replaces the
-  default.
+- `AdminMcpSite(api_site, excluded_models=[...])` takes app labels or `app_label.model_name` that
+  `resolve_entities` and the search index skip; the models stay listed and readable. The default is
+  `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`, and the list replaces the default.
+  To hide a model from REST and MCP, use `ADMIN_API_MODELS` ([exposed models](rest-api.md#exposed-models)).
 - The search runs through `AdminMcpSite.get_entity_backend()`. Without the search index below,
   `LiveEntityBackend` runs each admin's own search; it needs no index and works on any database.
 

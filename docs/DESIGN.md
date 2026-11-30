@@ -74,7 +74,12 @@ class InternalAdmin(admin.ModelAdmin):
     api_enabled = False
 ```
 
-`AdminApiSite.is_exposed(model_admin)` is the hook for site-wide rules.
+`AdminApiSite.is_exposed(model_admin)` is the hook for site-wide rules. Its default rule is
+`settings.ADMIN_API_MODELS = {"exclude": [...], "include": [...]}` (app labels or `app_label.model`;
+include wins), replaced per site by `AdminApiSite(models=...)`. `api_enabled = False` hides an admin
+whatever the lists say. REST and MCP both read `is_exposed`, so one rule governs both surfaces. The
+setting has no default exclusions: `AdminMcpSite.excluded_models` keeps its own defaults and only
+narrows `resolve_entities` and the search index.
 
 ```python
 # project urls.py

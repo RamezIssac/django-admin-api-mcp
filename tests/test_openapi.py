@@ -106,3 +106,9 @@ def test_docs_page_off_without_assets():
     no_docs.swagger_ui_url = None
     names = {route.name for route in no_docs.get_urls()}
     assert "openapi" in names and "docs" not in names
+
+
+def test_document_follows_admin_api_models(root_client, settings):
+    """``ADMIN_API_MODELS`` narrows the document as it narrows the index: include wins over exclude."""
+    settings.ADMIN_API_MODELS = {"exclude": ["testapp"], "include": ["testapp.client"]}
+    assert models_in(get_document(root_client)) == {"testapp.client"}

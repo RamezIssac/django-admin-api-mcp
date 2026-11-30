@@ -14,6 +14,14 @@
   `/api/v1/docs/` renders it with Swagger UI behind the admin login; `AdminApiSite.swagger_ui_url` points at
   the assets (default: jsDelivr, `swagger-ui-dist@5.36.0`), `None` turns the page off. Nested admins are not
   in the document.
+- `ADMIN_API_MODELS = {"exclude": [...], "include": [...]}` and `AdminApiSite(models={...})`: app labels or
+  `app_label.model` labels that `AdminApiSite.is_exposed()` removes from, or adds back to, the exposed admins, on
+  REST (including `openapi.json`) and MCP alike. Include wins over exclude, the site argument replaces the setting,
+  and `api_enabled = False` still hides an admin. Without the setting every registered admin stays exposed, as
+  before.
+  `AdminMcpSite.excluded_models` keeps its defaults and still narrows only `resolve_entities` and the search index.
+- System checks `admin_api_mcp.E003` (malformed `ADMIN_API_MODELS` or `models=`) and `admin_api_mcp.E004` (unknown
+  or non-lowercase label).
 
 ## 0.1.0 (2026-11-30)
 
