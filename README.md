@@ -91,8 +91,8 @@ tools, business wording and per-user instructions are in the [MCP guide](https:/
 ### Over REST
 
 ```bash
-python manage.py create_api_token alice --name reports --scope 'shop.order:view'
-curl -H "Authorization: Bearer aapi_…" "http://localhost:8000/api/v1/shop/order/?q=ahmed"
+python manage.py create_api_token bob --name reports --scope 'blog.post:view'
+curl -H "Authorization: Bearer aapi_…" "http://localhost:8000/api/v1/blog/post/?q=john+doe"
 ```
 
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
