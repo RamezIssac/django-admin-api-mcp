@@ -87,6 +87,8 @@ user model's `password` is redacted by the default list; excluded, it shows the 
 - The search index (`admin_api_mcp.contrib.search`) leaves sensitive fields out. It has no request: it reads
   `api_sensitive_fields` and `api_sensitive_exclude`, not the getters. After an upgrade or a change to the
   list, `manage.py search_index ensure` rebuilds the affected models.
+- MCP `resolve_entities` without the index searches the admin's search fields minus the sensitive ones. REST
+  `?q=` and MCP `list_objects(search=)` run the admin's own search over all of them.
 
 Note: keep sensitive fields out of `search_fields` and `list_filter` and not only out of the output, because a
 search or a filter choice answers questions about the value.

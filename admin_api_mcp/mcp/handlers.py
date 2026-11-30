@@ -39,7 +39,15 @@ from .tools import (
     obj,
 )
 
-RESERVED_FILTER_KEYS = frozenset({SEARCH_VAR, ORDER_VAR, PAGE_VAR, SHAPE_PARAM, PER_PAGE_PARAM, "all"})
+# The query keys list_objects sets itself, each with the argument that sets it (None: no argument).
+RESERVED_FILTER_KEYS = {
+    SEARCH_VAR: "search",
+    ORDER_VAR: "ordering",
+    PAGE_VAR: "page",
+    PER_PAGE_PARAM: "per_page",
+    SHAPE_PARAM: None,
+    "all": None,
+}
 
 
 # --------------------------------------------------------------------------------------------
@@ -140,7 +148,13 @@ def _filters_query(args) -> QueryDict:
     query = QueryDict(mutable=True)
     for key, value in filters.items():
         if key in RESERVED_FILTER_KEYS:
-            raise InvalidArguments(f"'{key}' is not a filter; use the dedicated argument instead.")
+            argument = RESERVED_FILTER_KEYS[key]
+            hint = (
+                f"pass the '{argument}' argument"
+                if argument
+                else "list_objects returns one page; pass 'page' and 'per_page' for the others"
+            )
+            raise InvalidArguments(f"'{key}' is not a filter; {hint}.")
         values = value if isinstance(value, list) else [value]
         query.setlist(str(key), [_qvalue(v) for v in values])
     return query

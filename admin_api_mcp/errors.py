@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django.db import connections
 from django.http import JsonResponse
 from django.utils.translation import gettext_lazy
 
@@ -61,3 +62,21 @@ class PayloadTooLarge(ApiError):
     status = 413
     code = "payload_too_large"
     default_detail = gettext_lazy("The request body is larger than the server's DATA_UPLOAD_MAX_MEMORY_SIZE.")
+
+
+class ServerError(ApiError):
+    """An unhandled exception in a REST view or an MCP tool (see :func:`server_error`)."""
+
+    status = 500
+    code = "server_error"
+    default_detail = gettext_lazy("The request failed; see the server log.")
+
+
+def server_error(logger, message: str, *args) -> ServerError:
+    """Log the exception being handled, roll back an ``ATOMIC_REQUESTS`` transaction (as DRF does) and
+    return the 500 to answer. REST views and MCP tools both end here."""
+    logger.exception(message, *args)
+    for connection in connections.all(initialized_only=True):
+        if connection.settings_dict.get("ATOMIC_REQUESTS") and connection.in_atomic_block:
+            connection.set_rollback(True)
+    return ServerError()

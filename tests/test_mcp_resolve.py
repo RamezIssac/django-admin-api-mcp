@@ -508,6 +508,22 @@ def test_search_field_prefixes_and_lookups(resolve, data):
     assert [(c["label"], c["match"], c["matched_field"]) for c in vip] == [("Yan", "exact", "notes")]
 
 
+class ClientSensitiveNotesAdmin(ClientSearchAdmin):
+    api_sensitive_fields = ["notes"]
+
+
+def test_sensitive_search_fields_are_not_searched(resolve, data):
+    """The live search skips the search fields the API redacts, as the search index does."""
+    sensitive_site = admin.AdminSite(name="resolve_sensitive")
+    sensitive_site.register(Client, ClientSensitiveNotesAdmin)
+    mcp = LiveMcpSite(AdminApiSite(sensitive_site, name="resolve_sensitive_api"))
+    Client.objects.create(name="Yan", notes="pin4711")
+    pin = resolve({"text": "pin4711", "models": ["testapp.client"]}, site=mcp)["objects"]
+    assert pin["candidates"] == []
+    yan = resolve({"text": "yan", "models": ["testapp.client"]}, site=mcp)["objects"]["candidates"]
+    assert [(c["label"], c["match"], c["matched_field"]) for c in yan] == [("Yan", "exact", "name")]
+
+
 def test_scan_limit_caps_and_keeps_exact_matches(resolve, data, monkeypatch):
     # the newest rows fill the scan; the oldest row still comes back through its exact match
     monkeypatch.setattr(LiveEntityBackend, "scan_limit", 2)

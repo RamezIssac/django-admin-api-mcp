@@ -44,6 +44,10 @@ class Redactor:
             return False
         return name in self.include or any(p in f"_{name.lower()}_" for p in self.patterns)
 
+    def on_path(self, path: str) -> bool:
+        """True when a ``__``-separated part of the lookup or ORM path ``path`` is sensitive."""
+        return any(self(part) for part in path.split("__"))
+
     def redact(self, value):
         """``value`` with the value of each sensitive dict key replaced by :data:`REDACTED`, at every
         nesting level of dicts and lists (JSON values)."""

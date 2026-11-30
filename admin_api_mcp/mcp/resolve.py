@@ -9,6 +9,7 @@ default :class:`LiveEntityBackend` runs each admin's own ``get_search_results`` 
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, replace
 from functools import reduce
@@ -24,6 +25,7 @@ from django.utils import translation
 from .. import scopes
 from ..detail import inline_prefixes
 from ..errors import InvalidArguments, NotFound
+from ..sensitive import Redactor
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
@@ -85,7 +87,7 @@ def list_status(hits) -> str:
 @dataclass
 class Target:
     """A model the request may resolve against: its API admin, the scoped queryset the candidates
-    must come from, and the admin's live search fields."""
+    must come from, and the admin's live search fields minus those the API redacts."""
 
     model: type[models.Model]
     label: str
@@ -125,12 +127,16 @@ def allowed_targets(site, request) -> dict[str, Target]:
         ):
             continue
         label = model._meta.label_lower
+        redact = Redactor(model_admin, request)
+        search_fields = model_admin.get_search_fields(request) or ()
         out[label] = Target(
             model=model,
             label=label,
             admin=model_admin,
             queryset=model_admin.get_queryset(request),
-            search_fields=tuple(model_admin.get_search_fields(request) or ()),
+            search_fields=tuple(
+                f for f in search_fields if not redact.on_path(_value_path(model, f) or f.lstrip("^=@"))
+            ),
         )
     return out
 
@@ -216,7 +222,9 @@ class LiveEntityBackend:
 
     def _search_target(self, request, term: str, target: Target) -> tuple[list[Hit], bool]:
         paths = list(dict.fromkeys(filter(None, (_value_path(target.model, f) for f in target.search_fields))))
-        qs, may_have_duplicates = target.admin.get_search_results(request, target.queryset, term)
+        search_admin = copy.copy(target.admin)  # the admin's search over the fields left after redaction
+        search_admin.get_search_fields = lambda request: target.search_fields
+        qs, may_have_duplicates = search_admin.get_search_results(request, target.queryset, term)
         if may_have_duplicates:
             qs = target.queryset.filter(pk__in=qs.values("pk"))
         ordering = [o for o in (target.admin.get_ordering(request) or ()) if isinstance(o, str)]

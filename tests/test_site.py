@@ -2,9 +2,15 @@ import json
 
 import pytest
 from django.core import checks
+from django.core.exceptions import BadRequest, PermissionDenied, SuspiciousOperation
+from django.db import connection, transaction
+from django.http import Http404
+from django.http.multipartparser import MultiPartParserError
 from django.test import override_settings
 
+from admin_api_mcp import services
 from tests.testapp.models import Client
+from tests.urls import api_site
 
 
 def get_json(client, url="/api/v1/"):
@@ -45,6 +51,54 @@ class TestRegistry:
         client.force_login(superuser)
         resp = client.post("/api/v1/")
         assert resp.status_code == 405
+
+    def test_anonymous_wrong_method_is_401(self, client):
+        """Authentication comes before the method check."""
+        resp = client.delete("/api/v1/")
+        assert resp.status_code == 401 and resp.json()["error"] == "not_authenticated"
+
+
+@pytest.mark.django_db
+class TestServerError:
+    """An unhandled exception in a REST view is logged and answered as a JSON 500."""
+
+    def _request(self, rf, superuser):
+        request = rf.get("/x")
+        request.user = superuser
+        return request
+
+    def test_unhandled_error_is_a_json_500(self, client, superuser, monkeypatch, caplog):
+        def broken(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(services, "history", broken)
+        c = Client.objects.create(name="Ahmed")
+        client.force_login(superuser)
+        resp = client.get(f"/api/v1/testapp/client/{c.pk}/history/")
+        assert resp.status_code == 500 and resp["Content-Type"] == "application/json"
+        assert resp.json() == {"error": "server_error", "detail": "The request failed; see the server log."}
+        record = next(r for r in caplog.records if r.name == "admin_api_mcp.api")
+        assert record.levelname == "ERROR" and record.exc_info[0] is RuntimeError
+
+    def test_atomic_request_is_rolled_back(self, rf, superuser, monkeypatch):
+        def writes_then_fails(request):
+            Client.objects.create(name="A rolled back")
+            raise RuntimeError("boom")
+
+        monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", True)
+        with transaction.atomic():  # what ATOMIC_REQUESTS wraps the view in
+            assert api_site.api_view(writes_then_fails)(self._request(rf, superuser)).status_code == 500
+        assert not Client.objects.filter(name="A rolled back").exists()
+
+    @pytest.mark.parametrize("exc", [Http404, PermissionDenied, MultiPartParserError, BadRequest, SuspiciousOperation])
+    def test_django_client_errors_pass_through(self, rf, superuser, exc):
+        """Django answers these with its 404, 403 and 400 handlers, as before."""
+
+        def raises(request):
+            raise exc("no")
+
+        with pytest.raises(exc):
+            api_site.api_view(raises)(self._request(rf, superuser))
 
 
 @pytest.mark.django_db
