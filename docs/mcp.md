@@ -56,8 +56,8 @@ Results redact [sensitive fields](rest-api.md#sensitive-fields) like REST: `"[re
 
 ## Safer writes
 
-Dry runs, the `require_dry_run` confirm token, and the delete and action previews:
-[how confirmation works](confirmation.md).
+Dry runs, the confirm token of `AdminApiSite(require_dry_run=True)` (it gates REST too), and the delete and
+action previews: [how confirmation works](confirmation.md).
 
 **Totals.** `api_totals = ["value", "quantity"]` on the admin (field names, admin methods or model
 attributes) adds a `totals` entry to the result of `create_object` and `update_object`. The saved
@@ -65,7 +65,8 @@ document is read back first: values written by signals are included.
 
 ## Audit
 
-The LogEntry of an MCP create or update reads, for example, `Changed Status. Via MCP.`
+The LogEntry of an MCP create or update reads, for example, `Changed Status. Via MCP.`; an MCP delete's reads
+`Via MCP.`
 A write view (`@admin_api_mcp.view(writes=True)`) run on one record logs `Ran <view title>.`, without
 its parameter values; write views on no single record log nothing.
 

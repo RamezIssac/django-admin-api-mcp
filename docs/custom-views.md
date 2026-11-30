@@ -40,7 +40,7 @@ class ClientAdmin(admin.ModelAdmin):
 | `detail` | `True`: `method(request, obj, **params)`, at `<pk>/views/<name>/`. `False` (default): `method(request, **params)`, at `views/<name>/` |
 | `params` | a `Form` class (validated; `cleaned_data` passed as arguments; JSON Schema generated from it) or a dict of JSON Schema properties (+ `required=[...]`; `format: date / date-time / time` arrive parsed) |
 | `permissions` | like `@admin.action(permissions=...)`: every `has_<perm>_permission` must pass (`view` = view or change). Default `["view"]` |
-| `writes` | default: `True` when `permissions` asks for more than `view`. Write views are POST only, run in a transaction, need a write token scope, are hidden from read-only MCP sites and support MCP `dry_run` (permissions and params checked, the view not called). Read views take GET (query string) or POST (JSON body) |
+| `writes` | default: `True` when `permissions` asks for more than `view`. Write views are POST only, run in a transaction, need a write token scope, are hidden from read-only MCP sites and support a dry run, MCP `dry_run=true` or REST `POST ?dry_run=1` (permissions and params checked, the view not called). Read views take GET (query string) or POST (JSON body) |
 | `name`, `title`, `description` | default: method name, derived title, docstring |
 | `mcp_tool="name"` | also publish the view as its own MCP tool (top-level admins) |
 | `api_enabled=False` / `mcp_enabled=False` | hide from both / from MCP only |

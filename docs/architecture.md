@@ -3,7 +3,7 @@
 The MCP server does not call the REST endpoints over HTTP. The REST views and the MCP tools are two thin
 adapters over the same Python functions in `admin_api_mcp.services`, which call the `ModelAdmin` you
 registered. A tool call and the matching REST request run the same permission checks, the same admin
-queryset, the same form validation and the same save. The design record is
+queryset, the same form validation, the same dry run and confirm token gate, and the same save. The design record is
 [DESIGN.md §2](DESIGN.md#2-architecture) and [§14.1](DESIGN.md#141-layers).
 
 ## Layers
@@ -13,13 +13,14 @@ ModelAdmin (registered once on your AdminSite)
   │  AdminApiSite wraps the site; admins without ApiAdminMixin get a cached
   │  runtime subclass (ApiAdminMixin, YourAdmin) that routes getters to api_ twins
   ▼
-admin_api_mcp.services        (request, …) -> dict; no HTTP, no MCP
-  │  also: changelist, detail, writes, actions, deletion, custom_views, jsonschema
+admin_api_mcp.services        (request, …) -> dict; no HTTP, no MCP; dry run and confirm token gate
+  │  also: changelist, detail, writes, actions, deletion, custom_views, jsonschema, confirm
   ├──────────────────────────────────┐
   ▼                                  ▼
 REST views                         MCP handlers
-admin_api_mcp/views/*.py               admin_api_mcp/mcp/handlers.py
-JsonResponse per endpoint          id/label keys, dry_run, confirm_token, previews, hints
+admin_api_mcp/views/*.py           admin_api_mcp/mcp/handlers.py
+?dry_run=1, Confirm-Token header   argument checks, id/label keys, notes, hints
+JsonResponse per endpoint
   ▲                                  ▲
 AdminApiSite.api_view              AdminMcpSite.call_tool (tool lookup, site permission, audit log)
 auth: API token or session           ▲
@@ -32,10 +33,10 @@ auth: API token or session           ▲
 | Layer | Module | What it does |
 |---|---|---|
 | Admin | your `admin.py` | Fields, fieldsets, inlines, filters, search, actions, `has_*_permission()`, `get_queryset()`, `save_model()` |
-| API admin | `admin_api_mcp.mixins.ApiAdminMixin`, `admin_api_mcp.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message |
-| Services | `admin_api_mcp.services` and the modules it calls | One function per operation, shared by REST and MCP |
-| REST | `admin_api_mcp.views`, `admin_api_mcp.sites.AdminApiSite` | Parses the HTTP request, calls a service, returns `JsonResponse` |
-| MCP tools | `admin_api_mcp.mcp.handlers`, `tools`, `sites`, `resolve`, `confirm` | Checks the tool arguments, calls a service, adds the MCP-only steps |
+| API admin | `admin_api_mcp.mixins.ApiAdminMixin`, `admin_api_mcp.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message of adds, changes and deletes |
+| Services | `admin_api_mcp.services` and the modules it calls | One function per operation, shared by REST and MCP, with the dry run and the `require_dry_run` gate (`admin_api_mcp.confirm`, policy on `AdminApiSite`) |
+| REST | `admin_api_mcp.views`, `admin_api_mcp.sites.AdminApiSite` | Parses the HTTP request (`?dry_run=1`, the `Confirm-Token` header), calls a service, returns `JsonResponse` |
+| MCP tools | `admin_api_mcp.mcp.handlers`, `tools`, `sites`, `resolve` | Checks the tool arguments, calls a service, reshapes keys and adds the MCP-only steps |
 | MCP transport | `admin_api_mcp.mcp.server`, `bridge`, `views`, `stdio` | The only modules that import the `mcp` SDK |
 
 `server.py` registers `AdminMcpSite.get_tools()` and `call_tool()` with the SDK's `Server`. The SDK
@@ -48,24 +49,26 @@ the request's database connection. The HTTP endpoint builds one stateless SDK se
 | MCP tool | Calls | REST equivalent |
 |---|---|---|
 | `list_models` | `services.registry` | `GET /api/v1/` |
-| `describe_model` | `services.schema`, `jsonschema.input_schemas`; with `id`, `services.get_object` and `check_view_permission` | `GET <app>/<model>/schema/` |
+| `describe_model` | `services.schema` (the input schema built once, for the record when `id` is given); with `id`, `services.get_object` and `check_view_permission` first | `GET <app>/<model>/schema/` |
 | `list_objects` | `services.changelist`, always `_shape=columnar` | `GET <app>/<model>/` |
 | `get_object` | `services.detail` | `GET <app>/<model>/<pk>/` |
 | `get_history` | `services.history` | `GET <app>/<model>/<pk>/history/` |
 | `resolve_entities` | `mcp.resolve`: each admin's `get_search_results` over its `get_queryset`, through `AdminMcpSite.get_entity_backend()` | none |
-| `create_object` | `services.check_add_permission`, `services.create` | `POST <app>/<model>/` |
-| `update_object` | `services.get_object`, `services.check_change_permission`, `services.update(partial=True)` | `PATCH <app>/<model>/<pk>/` |
+| `create_object` | `services.create` | `POST <app>/<model>/` |
+| `update_object` | `services.update(partial=True)` | `PATCH <app>/<model>/<pk>/` |
 | `delete_object` | `services.delete_preview`; with `confirm=true`, `services.delete` | `GET <pk>/delete-preview/`, `DELETE <pk>/` |
-| `run_action` | `actions.select`, then `actions.preview` or, with `confirm=true`, `actions.execute` | `POST <app>/<model>/actions/<name>/` (`services.run_action`, the same three functions) |
-| `run_view`, view tools | `custom_views.get_view`, `view_object`, `check_view_permission`, `services.run_view` | `GET`/`POST <app>/<model>/[<pk>/]views/<name>/` |
+| `run_action` | `services.run_action` | `POST <app>/<model>/actions/<name>/` |
+| `run_view`, view tools | `custom_views.get_view` (for `is_view_exposed`), then `services.run_view` | `GET`/`POST <app>/<model>/[<pk>/]views/<name>/` |
 
 Every tool first resolves its `model` argument with `services.get_model_admin_by_label`, the function
-behind the REST URL's `<app>/<model>/`.
+behind the REST URL's `<app>/<model>/`. The tool arguments `dry_run` and `confirm_token` reach the same service
+arguments as REST's `?dry_run=1` and `Confirm-Token` header. `tests/test_one_flow.py` checks that each tool
+and its REST endpoint call the same service once.
 
 ## What MCP adds on top of the services
 
 - Keys: `id` and `label` where REST says `pk` and `str` (`handlers.mcp_keys`).
-- Write safety: `dry_run`, the delete and action previews, and the `confirm_token` of `require_dry_run`
+- A `note` on every dry run and preview, saying what to call next
   ([how confirmation works](confirmation.md)).
 - `read_only` and `excluded_tools` on the site, and `mcp_enabled = False` on an admin.
 - `resolve_entities`, `list_max_rows` and the hints after an empty search.
@@ -94,10 +97,10 @@ In order, for an MCP tool call:
    record the user cannot see answers 404. Actions come from `get_actions(request)`, filtered by
    `scopes.required_ops`: an action that declares no permissions needs `change`, one that only reads declares
    `permissions=["view"]`. Custom views check their declared `permissions` and the same scope rule.
-6. **Confirmation.** With `require_dry_run`, the `confirm_token` is checked after the steps above: 404
-   and 403 come before 409.
+6. **Confirmation.** With `require_dry_run` on the `AdminApiSite`, the services check the `confirm_token`
+   after the steps above: 404 and 403 come before 409.
 
-REST runs the same steps 4 and 5. Its transport is `AdminApiSite.api_view`: the API token or the session
+REST runs the same steps 4, 5 and 6. Its transport is `AdminApiSite.api_view`: the API token or the session
 (with CSRF), then `has_permission`. Token scopes only narrow the user's permissions
 ([security model](../README.md#security-model)).
 

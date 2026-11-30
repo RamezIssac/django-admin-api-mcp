@@ -10,14 +10,14 @@
 | `GET /api/v1/` | apps/models the user may use, with permissions |
 | `GET /api/v1/<app>/<model>/` | changelist: admin filters (`?status__exact=`), search `?q=`, ordering `?o=`, page `?p=`, `_per_page`, `_shape=columnar`; free-form lookups only on fields the API shows (`api_lookup_fields` to widen or narrow) |
 | `GET /api/v1/<app>/<model>/schema/` | columns, filters with their params, search, ordering, pagination, actions, `input_schema` (JSON Schema for create/update) |
-| `POST /api/v1/<app>/<model>/` | create, through the admin form + inline formsets |
+| `POST /api/v1/<app>/<model>/` | create, through the admin form + inline formsets; `?dry_run=1` validates and saves nothing ([dry run](#dry-run-and-confirm-token)) |
 | `GET /api/v1/<app>/<model>/<pk>/` | detail: fieldsets (or `api_detail_fields`) + inlines; [sensitive fields](#sensitive-fields) redacted here and in lists |
-| `PATCH`/`PUT /api/v1/<app>/<model>/<pk>/` | update; `{"inlines": {"items": [{"pk": 1, "quantity": 2}, {"pk": 2, "_delete": true}, {...new}]}}` |
-| `DELETE /api/v1/<app>/<model>/<pk>/` | `delete_model` + LogEntry; 409 when protected |
+| `PATCH`/`PUT /api/v1/<app>/<model>/<pk>/` | update; `{"inlines": {"items": [{"pk": 1, "quantity": 2}, {"pk": 2, "_delete": true}, {...new}]}}`; `?dry_run=1` validates only |
+| `DELETE /api/v1/<app>/<model>/<pk>/` | `delete_model` + LogEntry; 409 when protected; `?dry_run=1` answers the delete preview |
 | `GET /api/v1/<app>/<model>/<pk>/delete-preview/` | the admin's delete confirmation data as JSON |
 | `GET /api/v1/<app>/<model>/<pk>/history/` | the admin history (LogEntry), newest first; `?limit=` (default 20, max 100) |
 | `POST /api/v1/<app>/<model>/actions/<name>/` | preview an admin action on `{"pks": [...]}` or `{"all": true}` (+ filters); `"confirm": true` runs it ([actions](#actions)); `api_<name>` twin for actions that return files/pages |
-| `GET`/`POST /api/v1/<app>/<model>/views/<name>/` | run a custom view ([custom views](custom-views.md)) |
+| `GET`/`POST /api/v1/<app>/<model>/views/<name>/` | run a custom view ([custom views](custom-views.md)); `POST …?dry_run=1` checks a write view without running it |
 | `GET`/`POST /api/v1/<app>/<model>/<pk>/views/<name>/` | run a custom view on one object |
 
 Nested admins (django-subadmin) have the same endpoints under their parent's address:
@@ -31,6 +31,28 @@ django-erp-framework uses for its `whole_changeform_validation`, `pre_save` and 
 default that mirrors `ModelAdmin._changeform_view`. LogEntry, reversion (`VersionAdmin`) and
 `message_user` work as in the HTML admin. Design: [DESIGN.md §6](DESIGN.md#6-write-side).
 
+## Dry run and confirm token
+
+`?dry_run=1` (or `true`) on `POST`, `PATCH` and `PUT`, and on a `POST` to a custom view, runs the admin's
+validation and saves nothing. It answers 200 with the body MCP's dry run returns: `{"dry_run": true, "valid":
+true, "note": …}`, or `"valid": false` with `"errors"` in the error envelope. `?dry_run=0`, `false` or no
+parameter writes; any other value answers 400 `invalid_arguments`. `DELETE <pk>/?dry_run=1` answers the
+delete preview.
+
+With `AdminApiSite(admin_site, require_dry_run=True)` a valid dry run, a delete preview and an action
+preview carry a `confirm_token`. The real request sends it back in the `Confirm-Token` header:
+
+```text
+PATCH /api/v1/store/order/7/?dry_run=1     {"status": "paid"}
+  -> 200 {"dry_run": true, "valid": true, "confirm_token": "aBc…:1t2…", "note": "…"}
+PATCH /api/v1/store/order/7/               {"status": "paid"}
+      Confirm-Token: aBc…:1t2…
+  -> 200 {"pk": 7, "str": "Order 7", "status": "paid", …}
+```
+
+A write without the header answers 409 `dry_run_required`; a token that is expired, used or for another
+write answers 409 `invalid_confirm_token`. MCP checks the same tokens: [how confirmation works](confirmation.md).
+
 ## Actions
 
 `POST .../actions/<name>/` without `"confirm": true` runs nothing and returns a preview:
@@ -43,8 +65,8 @@ default that mirrors `ModelAdmin._changeform_view`. LogEntry, reversion (`Versio
 `objects` names the first 20 records; `more` counts the rest. `delete_selected` without an API twin adds the
 admin's delete confirmation data as `preview` (`to_delete`, `model_count`, `perms_needed`, `protected`,
 `can_delete`). The same body with `"confirm": true` runs the action and returns
-`{"action", "count", "messages", "result"}`. REST issues no `confirm_token`: the token gate is MCP's
-`require_dry_run` ([how confirmation works](confirmation.md)).
+`{"action", "count", "messages", "result"}`. With `require_dry_run` the preview carries a `confirm_token`
+and the run sends it in the `Confirm-Token` header ([dry run and confirm token](#dry-run-and-confirm-token)).
 
 An action runs when the user holds one of the permissions it declares (`@admin.action(permissions=[...])`),
 as in the admin, and the token has a scope for each built-in one. An action that declares none needs `change`.

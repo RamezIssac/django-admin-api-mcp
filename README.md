@@ -17,8 +17,9 @@ forms, validation, actions and audit log.
   `list_filter`, `search_fields`, fieldsets, inlines, actions and `has_*_permission()`.
 - **Writes go through the admin pipeline.** JSON becomes change-form data and runs through the admin
   form, inline formsets, `save_model()`, `save_related()` and the LogEntry, as a save in the HTML admin does.
-- **Safe for agents.** Validate-only dry runs, an optional confirm token for creates, updates, write views and deletes,
-  a delete preview, per-token scopes, and one audit record per tool call.
+- **Safe for agents.** Validate-only dry runs, delete and action previews, and an optional confirm token for creates,
+  updates, write views, actions and deletes, the same on REST and MCP; per-token scopes, and one audit record per
+  MCP tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
 Status: **alpha** (`0.1.0a4`). Import name: `admin_api_mcp`. Written by coding agents; the design decisions are
@@ -90,8 +91,8 @@ Upgrading from 0.1.0a3 or earlier: the package and app labels are now `admin_api
 The REST API has the same operations under `/api/v1/<app>/<model>/`, with session or bearer-token auth,
 and takes file uploads as base64:
 [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md).
-Each MCP tool calls the same service function as its REST endpoint, with the same permission checks and
-admin validation: [how the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md).
+Each MCP tool calls the same service function as its REST endpoint, with the same permission checks, admin
+validation, dry run and confirm token: [how the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md).
 
 ## Security model
 
@@ -104,10 +105,12 @@ admin validation: [how the MCP is built on top of the API](https://github.com/Ra
   checked. OAuth sign-in can be added in front with django-oauth-toolkit
   ([guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)).
   `ADMIN_API_MCP_ENABLED = False` turns MCP off.
-- **Writes.** Dry runs, previews and the single-use `confirm_token` of `require_dry_run`:
+- **Writes.** Dry runs, previews and the single-use `confirm_token` of `AdminApiSite(require_dry_run=True)`, which
+  holds on REST and MCP alike, for any token kind:
   [how confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md).
-- **Audit.** Writes record the admin's standard LogEntry, marked "Via MCP.". Every tool call logs one INFO record
-  to `admin_api_mcp.mcp.audit`, without the submitted data.
+- **Audit.** Writes and deletes record the admin's standard LogEntry; MCP ones are marked "Via MCP.". Every MCP tool
+  call logs one INFO record to `admin_api_mcp.mcp.audit`, without the submitted data. REST requests log no such
+  record.
 - **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
   Sensitive fields (`password`, `secret`, `token`, `api_key` and similar) come back as `"[redacted]"` in REST and
   MCP, and cannot be filtered or sorted on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and

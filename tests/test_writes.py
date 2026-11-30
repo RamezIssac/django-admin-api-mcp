@@ -297,7 +297,6 @@ class TestPipelineHooks:
     def test_inlines_shown_on_change_only(self, api, rf, superuser, sale, monkeypatch):
         """Inlines the admin shows only for an existing object are validated, saved and logged on update and dry run."""
         from admin_api_mcp import services
-        from admin_api_mcp.writes import ValidationFailed
         from tests.testapp.admin import SalesAdmin
 
         monkeypatch.setattr(
@@ -309,8 +308,8 @@ class TestPipelineHooks:
         request = rf.post("/")
         request.user, request.is_api = superuser, True
         admin = api_site.get_model_admin("testapp", "sales")
-        with pytest.raises(ValidationFailed):
-            services.update(admin, request, sale.pk, bad, partial=True, dry_run=True)
+        out = services.update(admin, request, sale.pk, bad, partial=True, dry_run=True)
+        assert out["valid"] is False and out["errors"]["inlines"]["items"]["rows"][0]["errors"]["price"]
         status, body = api("patch", obj_url(sale), {"inlines": {"items": [{"pk": cheese.pk, "quantity": 5}]}})
         assert status == 200, body
         cheese.refresh_from_db()
@@ -333,7 +332,7 @@ class TestPipelineHooks:
         request = rf.post("/")
         request.user, request.is_api = superuser, True
         admin = api_site.get_model_admin("testapp", "sales")
-        assert services.update(admin, request, sale.pk, {"slug": "S-1g"}, partial=True, dry_run=True) == {}
+        assert services.update(admin, request, sale.pk, {"slug": "S-1g"}, partial=True, dry_run=True)["valid"]
         assert seen == [(sale, True)]
 
     @pytest.mark.parametrize("name", ["Basem", ""])
@@ -342,7 +341,6 @@ class TestPipelineHooks:
         from django import forms
 
         from admin_api_mcp import services
-        from admin_api_mcp.writes import ValidationFailed
         from tests.testapp.admin import ClientAdmin
 
         class WritingForm(forms.ModelForm):
@@ -354,11 +352,7 @@ class TestPipelineHooks:
         request = rf.post("/")
         request.user, request.is_api = superuser, True
         admin = api_site.get_model_admin("testapp", "client")
-        if name:
-            assert services.create(admin, request, {"name": name}, dry_run=True) == {}
-        else:
-            with pytest.raises(ValidationFailed):
-                services.create(admin, request, {"name": name}, dry_run=True)
+        assert services.create(admin, request, {"name": name}, dry_run=True)["valid"] is bool(name)
         assert not Tag.objects.exists() and not Client.objects.exists()
 
 

@@ -8,12 +8,15 @@ adapters over these functions, so both surfaces share permissions, validation an
 
 from __future__ import annotations
 
+import functools
+
 from django.apps import apps
 from django.contrib.admin.utils import unquote
+from django.db import router, transaction
 from django.urls import NoReverseMatch, reverse
 from django.utils.translation import gettext
 
-from . import scopes
+from . import confirm, deletion, scopes
 from .changelist import (
     PER_PAGE_PARAM,
     SHAPE_PARAM,
@@ -243,8 +246,9 @@ def _page_url(request, page):
     return f"{request.path}?{query.urlencode()}"
 
 
-def schema(api_site, model_admin, request) -> dict:
-    """What the list endpoint accepts and returns, plus form fields and actions."""
+def schema(api_site, model_admin, request, *, instance=None, row_id: str = "pk") -> dict:
+    """What the list endpoint accepts and returns, plus form fields and actions. ``input_schema`` is built
+    once, for ``instance`` when given, with inline rows keyed by ``row_id``."""
     from django.contrib.admin.views.main import ALL_VAR, ORDER_VAR, PAGE_VAR, SEARCH_VAR
 
     from .actions import describe_actions
@@ -288,7 +292,7 @@ def schema(api_site, model_admin, request) -> dict:
         },
         "shapes": {"param": SHAPE_PARAM, "values": list(SHAPES), "default": "objects"},
         "form": describe_form(model_admin, request) if model_admin.has_add_permission(request) else None,
-        "input_schema": input_schemas(model_admin, request),
+        "input_schema": input_schemas(model_admin, request, instance, row_id=row_id),
         "actions": describe_actions(model_admin, request),
     }
     payload["views"] = describe_views(model_admin, request)
@@ -394,6 +398,67 @@ def history(model_admin, request, object_id, limit=None) -> dict:
 
 
 # --------------------------------------------------------------------------------------------
+# write safety: dry runs, previews and the confirm token of AdminApiSite(require_dry_run=True)
+# --------------------------------------------------------------------------------------------
+def _gated(model_admin, request) -> bool:
+    """Does the API site of ``request`` require a confirm token for writes to ``model_admin``?
+    ``False`` for a request that did not come through a site (no ``admin_api_target``)."""
+    target = getattr(request, "admin_api_target", None)
+    return target is not None and target.api_site.requires_dry_run(model_admin)
+
+
+def _scope(request, arguments: dict) -> dict:
+    """What a confirm token covers: the target model and parents plus the write's own ``arguments``.
+    Parent IDs count as strings, as REST reads them from the URL."""
+    target = request.admin_api_target
+    return {"model": target.path.label, "parents": [str(pk) for pk in target.parents], **arguments}
+
+
+def _issue(request, operation: str, arguments: dict, state) -> str:
+    """A confirm token for ``operation`` with ``arguments`` on the request's target, pinning ``state``."""
+    return confirm.issue(request.admin_api_target.api_site, request, operation, _scope(request, arguments), state)
+
+
+def _confirmed(model_admin, request, token, operation: str, arguments: dict, state, run, *, missing=""):
+    """A gated real write: read ``state()`` (it may lock rows), spend ``token`` and ``run()`` in one transaction;
+    a failed write leaves the token unspent. Without a token: 409 ``dry_run_required``, ``missing`` its detail."""
+    if not token:
+        raise confirm.DryRunRequired(
+            missing
+            or gettext(
+                "This server requires a dry run first. Call again with dry_run=true, then repeat the call "
+                "without dry_run and pass the confirm_token the dry run returned."
+            )
+        )
+    with transaction.atomic(using=router.db_for_write(model_admin.model)):
+        site = request.admin_api_target.api_site
+        confirm.verify(site, token, request, operation, _scope(request, arguments), state())
+        return run()
+
+
+def _dry_run(model_admin, request, check, note: str, operation: str, arguments: dict, obj) -> dict:
+    """``check()`` with ``request.is_dry_run`` set: ``{"dry_run", "valid", "note"}``, or ``"valid": false`` with
+    ``"errors"``. On a gated admin a valid dry run adds the ``confirm_token`` of the real write."""
+    from .custom_views import InvalidParams
+    from .writes import ValidationFailed
+
+    request.is_dry_run = True
+    try:
+        check()
+    except (ValidationFailed, InvalidParams) as exc:
+        return {"dry_run": True, "valid": False, "errors": exc.extra}
+    finally:
+        request.is_dry_run = False
+    out = {"dry_run": True, "valid": True, "note": note}
+    if _gated(model_admin, request):
+        out["confirm_token"] = _issue(request, operation, arguments, confirm.write_state(model_admin, request, obj))
+        out["note"] = gettext(
+            "Valid. Nothing was saved. To save, repeat the call without dry_run and pass this confirm_token."
+        )
+    return out
+
+
+# --------------------------------------------------------------------------------------------
 # write
 # --------------------------------------------------------------------------------------------
 def _reloaded(model_admin, request, obj):
@@ -406,13 +471,11 @@ def _reloaded(model_admin, request, obj):
     return fresh
 
 
-def _save(model_admin, request, obj, payload, *, change: bool, partial: bool, dry_run: bool) -> dict:
-    """The write, then the saved object as stored. ``payload`` may be a callable: the body is parsed
-    after the caller's permission check. ``dry_run`` validates only and returns ``{}``."""
+def _save(model_admin, request, obj, payload, *, change: bool, partial: bool, dry_run: bool = False) -> dict:
+    """The write, then the saved object as stored. ``dry_run`` validates only and returns ``{}``."""
     from .detail import serialize_object, serialize_totals
     from .writes import save_from_payload
 
-    payload = payload() if callable(payload) else payload
     result, messages = save_from_payload(
         model_admin, request, obj, payload, change=change, partial=partial, dry_run=dry_run
     )
@@ -426,6 +489,23 @@ def _save(model_admin, request, obj, payload, *, change: bool, partial: bool, dr
     if messages:
         out["messages"] = messages
     return out
+
+
+def _write(model_admin, request, obj, payload, arguments: dict, *, partial=False, dry_run, confirm_token):
+    """A create (``obj`` is ``None``) or update whose permission is checked; ``payload`` may be a callable,
+    parsed now. ``dry_run`` and ``confirm_token`` as in :func:`create`."""
+    change = obj is not None
+    operation = "update" if change else "create"
+    payload = payload() if callable(payload) else payload
+    arguments = {**arguments, "data": payload}
+    save = functools.partial(_save, model_admin, request, obj, payload, change=change, partial=partial)
+    if dry_run:
+        note = gettext("Valid. Nothing was saved; totals come with the real write.")
+        return _dry_run(model_admin, request, functools.partial(save, dry_run=True), note, operation, arguments, obj)
+    if _gated(model_admin, request):
+        state = functools.partial(confirm.write_state, model_admin, request, obj, lock=True)
+        return _confirmed(model_admin, request, confirm_token, operation, arguments, state, save)
+    return save()
 
 
 def check_view_permission(model_admin, request, obj) -> None:
@@ -451,46 +531,122 @@ def check_change_permission(model_admin, request, obj) -> None:
     scopes.check(request, model_admin.opts, "change")
 
 
-def create(model_admin, request, payload, *, dry_run=False) -> dict:
-    """``dry_run``: validate only and return ``{}``; raises ``ValidationFailed`` like the real write."""
+def create(model_admin, request, payload, *, dry_run=False, confirm_token=None) -> dict:
+    """Save a new object; ``payload`` may be a callable, parsed after the permission check. ``dry_run``
+    validates only and returns ``{"dry_run", "valid", ...}``; a gated admin needs that dry run's ``confirm_token``."""
     check_add_permission(model_admin, request)
-    return _save(model_admin, request, None, payload, change=False, partial=False, dry_run=dry_run)
+    return _write(model_admin, request, None, payload, {}, dry_run=dry_run, confirm_token=confirm_token)
 
 
-def update(model_admin, request, object_id, payload, *, partial: bool, obj=None, dry_run=False) -> dict:
-    """``obj``: the object of ``object_id`` when the caller has already loaded it. ``dry_run``: as in :func:`create`."""
-    if obj is None:
-        obj = get_object(model_admin, request, object_id)
-    check_change_permission(model_admin, request, obj)
-    return _save(model_admin, request, obj, payload, change=True, partial=partial, dry_run=dry_run)
-
-
-def delete(model_admin, request, object_id) -> dict:
-    from .deletion import delete_object
-
+def update(model_admin, request, object_id, payload, *, partial: bool, dry_run=False, confirm_token=None) -> dict:
+    """Change the object ``object_id``; ``partial`` keeps the fields ``payload`` leaves out. ``dry_run`` and
+    ``confirm_token`` as in :func:`create`."""
     obj = get_object(model_admin, request, object_id)
-    check_delete_permission(model_admin, request, obj)
-    return {"deleted": delete_object(model_admin, request, obj)}
+    check_change_permission(model_admin, request, obj)
+    arguments = {"pk": str(object_id), "partial": partial}
+    options = {"partial": partial, "dry_run": dry_run, "confirm_token": confirm_token}
+    return _write(model_admin, request, obj, payload, arguments, **options)
+
+
+def _delete_state(model_admin, request, obj, *, lock=False, preview=None) -> dict:
+    """What a delete's confirm token pins: the object's row, the admin's extra state and what the
+    delete would remove (cascades, protected objects)."""
+    state = confirm.write_state(model_admin, request, obj, lock=lock)
+    return {**state, "preview": preview or deletion.delete_preview(model_admin, request, obj)}
 
 
 def delete_preview(model_admin, request, object_id) -> dict:
-    from .deletion import delete_preview as _preview
-
+    """What deleting the object would remove, as the admin's confirmation page lists it. On a gated admin
+    it carries the ``confirm_token`` :func:`delete` needs."""
     obj = get_object(model_admin, request, object_id)
     check_delete_permission(model_admin, request, obj)
-    return _preview(model_admin, request, obj)
+    preview = deletion.delete_preview(model_admin, request, obj)
+    if _gated(model_admin, request):
+        state = _delete_state(model_admin, request, obj, preview=preview)
+        return {**preview, "confirm_token": _issue(request, "delete", {"pk": str(object_id)}, state)}
+    return preview
 
 
-def run_view(model_admin, request, name: str, *, object_id=None, data=None, obj=None) -> dict:
-    """Run a custom view (``@admin_api_mcp.view``); see :func:`admin_api_mcp.custom_views.run_view`."""
-    from .custom_views import run_view as _run
+def delete(model_admin, request, object_id, *, confirm_token=None) -> dict:
+    """Delete the object through the admin's ``delete_model``, with its LogEntry. A gated admin needs the
+    ``confirm_token`` of :func:`delete_preview`."""
+    obj = get_object(model_admin, request, object_id)
+    check_delete_permission(model_admin, request, obj)
+    run = functools.partial(deletion.delete_object, model_admin, request, obj)
+    if not _gated(model_admin, request):
+        return {"deleted": run()}
+    state = functools.partial(_delete_state, model_admin, request, obj, lock=True)
+    missing = gettext(
+        "This server requires a preview first. Preview the delete, then repeat it with the "
+        "confirm_token the preview returned."
+    )
+    arguments = {"pk": str(object_id)}
+    return {
+        "deleted": _confirmed(model_admin, request, confirm_token, "delete", arguments, state, run, missing=missing)
+    }
 
-    return _run(model_admin, request, name, object_id=object_id, data=data, obj=obj)
+
+def run_view(
+    model_admin,
+    request,
+    name: str,
+    *,
+    object_id=None,
+    data=None,
+    dry_run=False,
+    confirm_token=None,
+    mcp=False,
+    read_only=False,
+) -> dict:
+    """Run a custom view (:func:`admin_api_mcp.custom_views.run_view`). ``dry_run`` checks a write view's
+    permissions and params without running it, and runs a read view. A gated admin's write view needs the
+    ``confirm_token`` of a valid dry run."""
+    from . import custom_views
+
+    spec = custom_views.get_view(model_admin, request, name, mcp=mcp, read_only=read_only)
+    obj = custom_views.view_object(model_admin, request, spec, object_id)
+    custom_views.check_view_permission(model_admin, request, spec, obj)  # 404 and 403 come before a 409
+    data = {} if data is None else data
+    run = functools.partial(custom_views.run_view, model_admin, request, spec, obj, data)
+    if dry_run and not spec.writes:
+        return {**run(), "dry_run": True, "note": gettext("A read-only view; it ran and changed nothing.")}
+    arguments = {"view": name, "pk": None if object_id is None else str(object_id), "params": data}
+    if dry_run:
+        check = functools.partial(custom_views.clean_params, spec, request, data)
+        note = gettext("Valid. The view did not run; nothing was saved.")
+        return _dry_run(model_admin, request, check, note, "run_view", arguments, obj)
+    if spec.writes and _gated(model_admin, request):
+        state = functools.partial(confirm.write_state, model_admin, request, obj, lock=True)
+        return _confirmed(model_admin, request, confirm_token, "run_view", arguments, state, run)
+    return run()
 
 
-def run_action(model_admin, request, name: str, payload: dict) -> dict:
+def run_action(model_admin, request, name: str, payload: dict, *, confirm_token=None) -> dict:
     """Preview an admin action on ``{"pks": [...]}`` or ``{"all": true}``, or run it with ``"confirm": true``;
-    with ``all``, the changelist filters in ``request.GET`` narrow the queryset."""
-    from .actions import run_action as _run
+    with ``all``, the changelist filters in ``request.GET`` narrow the queryset. On a gated admin the preview
+    carries the ``confirm_token`` the run needs."""
+    from . import actions
+    from .writes import InvalidJson
 
-    return _run(model_admin, request, name, payload)
+    selection = actions.select(model_admin, request, name, payload)
+    confirmed = payload.get("confirm", False)
+    if not isinstance(confirmed, bool):
+        raise InvalidJson("'confirm' must be true or false.")
+    ids = None if selection.select_all else sorted(str(pk) for pk in selection.pks)
+    arguments = {"action": selection.name, "ids": ids, "filters": dict(request.GET.lists())}
+    gated = _gated(model_admin, request)
+    if not confirmed:
+        out = actions.preview(model_admin, request, selection)
+        if gated:
+            out["confirm_token"] = _issue(request, "run_action", arguments, selection.state())
+        return out
+    run = functools.partial(actions.execute, model_admin, request, selection)
+    if not gated:
+        return run()
+    missing = gettext(
+        "This server requires a preview first. Call again without confirm, then repeat the call "
+        "with confirm=true and the confirm_token the preview returned."
+    )
+    return _confirmed(
+        model_admin, request, confirm_token, "run_action", arguments, selection.state, run, missing=missing
+    )

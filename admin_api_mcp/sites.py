@@ -37,6 +37,7 @@ class AdminApiSite:
     max_upload_size = 5 * 1024 * 1024
     # Nested admins (see admin_api_mcp.nested). Duck-typed: inactive unless the library is used.
     nested_adapters = [SubAdminAdapter]
+    confirm_token_max_age = 900  # seconds a dry run's confirm_token stays valid
 
     def __init__(
         self,
@@ -45,9 +46,11 @@ class AdminApiSite:
         name: str = "admin_api",
         version: str | None = None,
         register_token_admin: bool = True,
+        require_dry_run: bool = False,
     ):
         self.admin_site = admin_site or admin.site
         self.name = name
+        self.require_dry_run = require_dry_run
         self._api_admins: dict = {}
         self._adapters = [adapter() for adapter in self.nested_adapters]
         if version is not None:
@@ -72,6 +75,17 @@ class AdminApiSite:
 
     def has_permission(self, request) -> bool:
         return self.admin_site.has_permission(request)
+
+    def requires_dry_run(self, model_admin) -> bool:
+        """Must writes to ``model_admin``, over REST and MCP, present the confirm token of a dry run or
+        preview? The admin's ``mcp_require_dry_run`` (``True``/``False``) overrides ``require_dry_run``."""
+        override = getattr(model_admin, "mcp_require_dry_run", None)
+        return self.require_dry_run if override is None else bool(override)
+
+    @property
+    def confirm_salt(self) -> str:
+        """The signing salt of this site's confirm tokens: a token works on the site that issued it."""
+        return f"admin_api_mcp.confirm.{self.name}"
 
     def authenticate(self, request):
         for authenticator_class in self.authenticators:

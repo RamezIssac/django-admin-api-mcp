@@ -1,10 +1,8 @@
-"""Confirm tokens for ``require_dry_run``: single-use, issued by a dry run for exactly one write.
+"""Confirm tokens for ``AdminApiSite(require_dry_run=True)``, used by REST and MCP through the services.
 
-The token is a timestamp-signed random ``jti`` stored in :class:`admin_api_mcp.models.McpConfirmation`
-with a SHA-256 fingerprint of the user, the API token, the operation, its exact arguments, the
-stored state of the object it writes and the admin's ``get_mcp_confirm_state(request, obj)``.
-The real write recomputes the fingerprint and spends the row in one conditional UPDATE: a token
-works once, for that write, while the object and that state are unchanged.
+A token is a signed random ``jti`` stored in :class:`admin_api_mcp.models.McpConfirmation` with a SHA-256
+fingerprint of the user, API token, operation, arguments and stored state of the write it allows.
+The real write spends it in one conditional UPDATE: once, while that state is unchanged.
 """
 
 from __future__ import annotations
@@ -18,15 +16,19 @@ from django.core import signing
 from django.db import router
 from django.utils import timezone
 
-from ..errors import ApiError
+from .errors import ApiError
 
 
 class DryRunRequired(ApiError):
+    """A gated write was called without a confirm token."""
+
     status = 409
     code = "dry_run_required"
 
 
 class InvalidConfirmToken(ApiError):
+    """The confirm token is expired, used, forged, or for another write or state."""
+
     status = 409
     code = "invalid_confirm_token"
 
@@ -48,6 +50,7 @@ def write_state(model_admin, request, obj, *, lock: bool = False) -> dict:
 
 
 def fingerprint(request, operation: str, scope: dict, state) -> str:
+    """SHA-256 of who writes (user, API token), the operation, its ``scope`` and the ``state`` it depends on."""
     token = getattr(request, "api_token", None)
     body = [request.user.pk, getattr(token, "pk", None), operation, scope, state]
     encode = lambda v: bytes(v).hex() if isinstance(v, (bytes, memoryview)) else str(v)
@@ -55,29 +58,28 @@ def fingerprint(request, operation: str, scope: dict, state) -> str:
 
 
 def _model():
-    from ..models import McpConfirmation
+    """The confirmation model (imported late: this module loads before the app registry)."""
+    from .models import McpConfirmation
 
     return McpConfirmation
 
 
-def issue(site, request, operation: str, scope: dict, state) -> str:
+def issue(api_site, request, operation: str, scope: dict, state) -> str:
+    """A new token for this write on ``api_site``; expired rows are deleted on the way."""
     model, now = _model(), timezone.now()
     model.objects.filter(expires_at__lt=now).delete()
     jti = secrets.token_urlsafe(32)
-    expires_at = now + timedelta(seconds=max(site.confirm_token_max_age, 0))
+    expires_at = now + timedelta(seconds=max(api_site.confirm_token_max_age, 0))
     model.objects.create(jti=jti, fingerprint=fingerprint(request, operation, scope, state), expires_at=expires_at)
-    return signing.TimestampSigner(salt=site.confirm_salt).sign(jti)
+    return signing.TimestampSigner(salt=api_site.confirm_salt).sign(jti)
 
 
-def verify(site, token, request, operation: str, scope: dict, state) -> None:
+def verify(api_site, token, request, operation: str, scope: dict, state) -> None:
     """Spend ``token`` for this write or raise. A token that does not match is left unspent."""
-    if not token:
-        raise DryRunRequired(
-            "This server requires a dry run first. Call again with dry_run=true, then repeat the call "
-            "without dry_run and pass the confirm_token the dry run returned."
-        )
     try:
-        jti = signing.TimestampSigner(salt=site.confirm_salt).unsign(str(token), max_age=site.confirm_token_max_age)
+        jti = signing.TimestampSigner(salt=api_site.confirm_salt).unsign(
+            str(token), max_age=api_site.confirm_token_max_age
+        )
     except signing.SignatureExpired:
         raise InvalidConfirmToken("The confirm_token has expired. Repeat the dry run.") from None
     except signing.BadSignature:

@@ -114,7 +114,7 @@ class ApiToken(AbstractApiToken):
 
 
 class McpConfirmation(models.Model):
-    """One dry run's ``confirm_token`` (see :mod:`admin_api_mcp.mcp.confirm`); ``used_at`` is set when spent."""
+    """One dry run's ``confirm_token`` (see :mod:`admin_api_mcp.confirm`); ``used_at`` is set when spent."""
 
     jti = models.CharField(max_length=64, unique=True)
     fingerprint = models.CharField(max_length=64)

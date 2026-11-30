@@ -704,14 +704,14 @@ urlpatterns += [path("mcp/", mcp_site.urls)]
 | Tool | Arguments | Backed by |
 |---|---|---|
 | `list_models` | – | `services.registry` + `mcp_description`; per model `can` (allowed operations), `actions` (allowed names), `views` |
-| `describe_model` | `model`, `id?` | `services.schema` + `input_schemas` (per object with `id`) |
+| `describe_model` | `model`, `id?` | `services.schema(instance=, row_id="id")`: the input schema built once (per object with `id`) |
 | `list_objects` | `model`, `filters{}`, `search`, `ordering[]`, `page`, `per_page` | `services.changelist`, always columnar, 25/page default |
 | `get_object` | `model`, `id` | `services.detail` |
 | `get_history` | `model`, `id`, `limit` | `services.history`: the object's LogEntry rows (`when`, `user`, `action`, `message` as rendered by `get_change_message`), newest first, 20 by default, at most 100, a `hint` when older rows exist |
 | `create_object` | `model`, `data`, `dry_run` | `services.create` |
 | `update_object` | `model`, `id`, `data`, `dry_run` | `services.update(partial=True)` |
-| `delete_object` | `model`, `id`, `confirm`, `confirm_token` | preview unless `confirm` (with `require_dry_run`, plus a `confirm_token`) |
-| `run_action` | `model`, `action`, `ids[]` or `all` + `filters{}`, `confirm`, `confirm_token` | `actions.select` + `actions.preview` without `confirm` (with `require_dry_run`, plus a `confirm_token`), `actions.execute` with it |
+| `delete_object` | `model`, `id`, `confirm`, `confirm_token` | `services.delete_preview` unless `confirm`, then `services.delete` (with `require_dry_run`, plus a `confirm_token`) |
+| `run_action` | `model`, `action`, `ids[]` or `all` + `filters{}`, `confirm`, `confirm_token` | `services.run_action`: `actions.select`, then `actions.preview` without `confirm` (with `require_dry_run`, plus a `confirm_token`), `actions.execute` with it |
 | `run_view` | `model`, `view`, `id?`, `params{}`, `dry_run` | `services.run_view` (§16) |
 | *view tools* | `id?`, the view's params, `dry_run?` | views with `mcp_tool=` (§16) |
 
@@ -800,26 +800,29 @@ Three generic additions to the create/update/dry-run path. None is specific to o
 admin's queryset after the save, inside the transaction, so values written by signals or
 `QuerySet.update()` show up in `object` and `totals`.
 
-**`require_dry_run`.** `AdminMcpSite(api_site, require_dry_run=True)` (default `False`); an admin
-overrides it with `mcp_require_dry_run = True | False`. The gate covers `create_object`,
-`update_object`, `run_action`, `delete_object` and `run_view` / promoted view tools of views with
-`writes=True`. A valid dry run (for `run_action` and `delete_object`: its preview) returns `confirm_token`; the real write must pass
-it, or fails with 409 `dry_run_required` (no token) or 409 `invalid_confirm_token` (expired,
-forged, already used, for other arguments, or the object changed).
+**`require_dry_run`.** `AdminApiSite(admin_site, require_dry_run=True)` (default `False`, 0.1.0a4; before,
+on `AdminMcpSite`); an admin overrides it with `mcp_require_dry_run = True | False`. The gate lives in
+`services` and covers REST and MCP alike: creates, updates, actions, deletes and write views (MCP
+`create_object`, `update_object`, `run_action`, `delete_object`, `run_view` and promoted view tools; REST
+`POST`, `PATCH`/`PUT`, `actions/<name>/`, `DELETE`, `views/<name>/`). REST asks for a dry run with
+`?dry_run=1` and sends the token in the `Confirm-Token` header. A valid dry run (for actions and deletes:
+the preview) returns `confirm_token`; the real write must pass it, or fails with 409 `dry_run_required`
+(no token) or 409 `invalid_confirm_token` (expired, forged, already used, for other arguments, or the
+object changed).
 
-- The token is a `TimestampSigner` signature (salt `admin_api_mcp.mcp.confirm.<site name>`) over a
+- The token is a `TimestampSigner` signature (salt `admin_api_mcp.confirm.<API site name>`) over a
   random `jti`, stored in `McpConfirmation` (0.1.0a3) with a SHA-256 fingerprint of the user pk,
   the API token pk, the operation, the model path, the parents, the exact `data` / `pk` /
   `params`, the object's stored row (all concrete fields, read fresh; inline rows are not
   included) and the admin's `get_mcp_confirm_state(request, obj)` (default `None`; `obj` is `None`
   for a create). The hook pins state stored outside the row, such as the last row of a status
-  log, and returns plain values. Valid for `AdminMcpSite.confirm_token_max_age` seconds (900).
+  log, and returns plain values. Valid for `AdminApiSite.confirm_token_max_age` seconds (900).
 - Single use: the real write spends the row with one conditional `UPDATE` (`jti`, fingerprint,
   `used_at IS NULL`); a replay or a concurrent second call matches no row. A call that does not
   match leaves the token unspent. The real write reads the object's row `FOR UPDATE`, spends the
   token and saves in one transaction: a failed write leaves the token unspent. Each row has
   `expires_at`; issuing a token deletes expired rows.
-- 404 and 403 come before the 409: the handlers load the object and run the write's permission
+- 404 and 403 come before the 409: the services load the object and run the write's permission
   and scope checks (`services.check_add_permission` / `check_change_permission` / `check_delete_permission`,
   `custom_views.check_view_permission`) before `confirm.verify`.
 - An action's token is bound to the action, the sorted `ids` (or `all`), the `filters` and, as
@@ -836,9 +839,10 @@ action, pks, `all`, `dry_run`, `confirm`, outcome. Caller strings are logged wit
 
 **LogEntry.** For MCP requests `ApiAdminMixin.log_addition` / `log_change` store a plain-text
 message, the rendered change message plus `Via MCP.` (`Changed Status. Via MCP.`). REST and the
-HTML admin keep Django's structured message. Deletions are not annotated: Django's
-`log_deletions` takes no message. A write view run on one record logs a change, `Ran <view
-title>.`, inside its transaction (REST and MCP; a dry run rolls it back). The message carries no
+HTML admin keep Django's structured message. Django's `log_deletions` (`log_deletion` before 5.1)
+takes no message: for an MCP delete the mixin sets `Via MCP.` on the rows it returns. A write view run
+on one record logs a change, `Ran <view title>.`, inside its transaction (REST and MCP; a dry run rolls
+it back). The message carries no
 parameter values. Write views without a record log nothing.
 
 ### 14.8 Tests
@@ -1100,10 +1104,11 @@ its return value with `encode_value` (models → `{pk, str}`, dates ISO, Decimal
 
 ### 16.2 Running
 
-`custom_views.run_view(model_admin, request, name, object_id=, data=)` (also
-`services.run_view`): resolve the spec, load the object through `get_object` (so
-`get_api_queryset` and nested parents apply), check permissions and scopes, validate params,
-call the method on a copy of the request with in-memory message capture. `PermissionDenied` →
+`services.run_view(model_admin, request, name, object_id=, data=)` (REST and MCP): resolve the
+spec, load the object through `get_object` (so `get_api_queryset` and nested parents apply), check
+permissions and scopes, then the dry run or the confirm token gate. `custom_views.run_view(model_admin,
+request, spec, obj, data)` validates params and calls the method on a copy of the request with
+in-memory message capture. `PermissionDenied` →
 403, `ValidationError` → `400 validation_failed`, a returned `HttpResponse` → `400
 view_not_supported` (and a write view is rolled back). Response:
 `{"view", "pk" (detail), "result", "messages"?}`.

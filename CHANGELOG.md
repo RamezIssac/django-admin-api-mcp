@@ -23,7 +23,26 @@
     user and group grants, and moves admin `LogEntry` rows to the new content types. The search
     index is not copied: run `manage.py search_index ensure` after `migrate`. Old tables and rows
     stay in place; a second run copies only what is missing.
-- **`require_dry_run` now gates `delete_object`.** The preview returns a `confirm_token` bound to the record, its row and its deletion summary; `confirm=true` without it answers 409 `dry_run_required`. Breaking for gated sites: a one-call delete is refused. REST `DELETE` is unchanged.
+- **Breaking: `require_dry_run` moves to `AdminApiSite` and gates REST too.** `AdminApiSite(admin_site, require_dry_run=True)`
+  replaces `AdminMcpSite(api_site, require_dry_run=True)`; `confirm_token_max_age` and `requires_dry_run()` move with it.
+  REST creates, updates, write views, actions and deletes now answer 409 `dry_run_required` without the confirm token
+  of a dry run or preview, as MCP does, for the same API token. REST sends the token in the `Confirm-Token` header; a
+  dry run, a delete preview (`GET <pk>/delete-preview/`) and an action preview return it. Tokens are bound to the
+  `AdminApiSite` (signing salt `admin_api_mcp.confirm.<name>`): MCP sites over one API site share them, and the token
+  of an MCP dry run unlocks the same REST write. `mcp_require_dry_run` and `get_mcp_confirm_state` keep their names
+  and govern both surfaces. The token module is `admin_api_mcp.confirm` (was `admin_api_mcp.mcp.confirm`).
+- **REST dry run.** `?dry_run=1` (or `true`) on `POST`, `PATCH`, `PUT` and on a `POST` to a custom view runs the
+  admin's validation, saves nothing and answers 200 with the body of MCP's dry run: `{"dry_run", "valid", "note"}`, or
+  `"valid": false` with `"errors"`. `DELETE <pk>/?dry_run=1` answers the delete preview. A value other than `1`,
+  `true`, `0` or `false` answers 400 `invalid_arguments`. Before, the parameter was ignored and the write ran.
+- **One flow for REST and MCP.** MCP deletes, delete previews and actions call `services.delete`,
+  `services.delete_preview` and `services.run_action`; REST custom views call `services.run_view`; `describe_model`
+  builds the input schema once through `services.schema(instance=, row_id=)`. For direct callers of the services:
+  `services.create` and `services.update` with `dry_run=True` return the dry-run body (they returned `{}` or raised
+  `ValidationFailed`), `services.update` and `services.run_view` lost `obj=`, `actions.run_action` is gone, and
+  `custom_views.run_view(model_admin, request, spec, obj, data)` runs a view whose permissions the caller checked.
+- MCP deletes write "Via MCP." in their LogEntry, as adds and changes do (`delete_object` and `delete_selected`).
+- **`require_dry_run` now gates `delete_object`.** The preview returns a `confirm_token` bound to the record, its row and its deletion summary; `confirm=true` without it answers 409 `dry_run_required`. Breaking for gated sites: a one-call delete is refused.
 - Search index: deleting an object removes its rows on commit, including `QuerySet.delete()` and bulk deletes through the admin, REST and MCP. The `post_delete` receiver turns off Django's fast delete project-wide.
 - **Security fix: a view-only user or `:view` token no longer runs admin actions that declare no permissions.** REST and MCP now require `change` (permission and token scope) for such an action, and `list_models`, `describe_model` and `/schema/` stop listing it. Breaking: an action that only reads declares `permissions=["view"]`.
 - **Security fix for 0.1.0a3 and earlier: the API no longer returns password hashes.** REST
@@ -50,11 +69,11 @@
   run nothing without `"confirm": true` / `confirm=true` and return a preview: `action`,
   `description`, `count`, the first 20 `objects` (`more` counts the rest), `confirm_required`, and
   for `delete_selected` without an API twin the admin's delete confirmation data as `preview`.
-  With `require_dry_run`, the MCP preview carries a `confirm_token` and the run needs it: single
+  With `require_dry_run`, the preview carries a `confirm_token` and the run needs it: single
   use, bound to the user, API token, action, `ids` or `all` + `filters`, and the records the
   selection holds (a record joining or leaving it voids the token). A failed run leaves the token
-  unspent. REST has no dry-run requirement and issues no token. `run_action` takes
-  `confirm_token`; `services.run_action` lost `delete_preview` and reads `confirm` from the payload.
+  unspent. MCP `run_action` takes `confirm_token`, REST the `Confirm-Token` header; `services.run_action`
+  lost `delete_preview`, reads `confirm` from the payload and takes `confirm_token`.
 - The README quick start builds `api_site` before `admin.site.urls` and has its imports: the token
   admin registered after the admin URLs made `GET /admin/` answer 500 (`NoReverseMatch` for
   `app_list`).

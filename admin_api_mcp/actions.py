@@ -195,12 +195,3 @@ def execute(model_admin, request, selection: Selection) -> dict:
         "messages": post_request._messages.captured(),
         "result": encode_value(result),
     }
-
-
-def run_action(model_admin, request, name, payload: dict) -> dict:
-    """The preview of the action, or with ``"confirm": true`` in ``payload`` its run."""
-    selection = select(model_admin, request, name, payload)
-    confirmed = payload.get("confirm", False)
-    if not isinstance(confirmed, bool):
-        raise InvalidJson("'confirm' must be true or false.")
-    return execute(model_admin, request, selection) if confirmed else preview(model_admin, request, selection)
