@@ -5,8 +5,9 @@ Setup, tests and the nox matrix are in the README's [Development](README.md#deve
 ## Mutation testing
 
 The `mutation` workflow (`.github/workflows/mutation.yml`, pull requests only) runs
-[mutmut](https://github.com/boxed/mutmut) on the `admin_api_mcp/` lines the PR changed and posts the mutants, kills and
-survivors (each with its `file:line` and diff) to the job summary and a PR comment. It is a report: survivors do not fail the PR. Run the same check locally:
+[mutmut](https://github.com/boxed/mutmut) on the `admin_api_mcp/` lines the PR changed and measures their coverage
+(the suite under coverage.py). It posts the mutant counts, the changed-lines coverage, up to 40 survivors (`file:line`,
+original and mutant) and the changed lines no test runs to the job summary and a PR comment. It is a report: survivors and uncovered lines do not fail the PR. Run the same check locally:
 
 ```bash
 uv run --with mutmut==3.8.1 python scripts/mutate_changed.py origin/main   # BASE: the branch the PR targets

@@ -29,7 +29,7 @@ from tests.urls import api_site
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = re.compile(r"\b(testapp|auth|admin_api_mcp)\.[a-z_]+")
-SALE = object()  # stands for the pk of the data fixture's sale in parametrized args
+SALE = object()  # stands for the pk of the data fixture's sale in parametrized args; `call` resolves it
 
 
 @pytest.fixture
@@ -44,7 +44,8 @@ def call(rf, superuser, mcp):
         request.user = user
         if scopes is not None:
             request.api_token = ApiToken.objects.create_token(user, "t", scopes=scopes)[0]
-        result = site.call_tool(request, name, args or {})
+        args = {key: Sales.objects.get().pk if value is SALE else value for key, value in (args or {}).items()}
+        result = site.call_tool(request, name, args)
         return result.data, result.is_error
 
     return do
@@ -128,7 +129,6 @@ def test_get_instructions_hook_answers_initialize(rf, superuser):
     ],
 )
 def test_error_detail_has_no_model_path(call, data, clerk, name, args, scopes, as_clerk, code):
-    args = {key: data["sale"].pk if value is SALE else value for key, value in args.items()}
     kwargs = {"scopes": scopes} if scopes else {}
     if as_clerk:
         kwargs["user"] = clerk
@@ -340,14 +340,14 @@ def test_search_with_rows_has_no_hint(call, data):
         ("run_view", {"model": "testapp.sales", "view": "post"}, "View 'post' runs on one record: give its ID."),
         (
             "run_view",
-            {"model": "testapp.sales", "view": "publish_all", "id": 1},
+            {"model": "testapp.sales", "view": "publish_all", "id": SALE},
             "View 'publish_all' does not run on one record: no ID expected.",
         ),
         ("get_object", {"model": "testapp.sales", "id": [1]}, "'id' has the wrong type."),
         ("get_object", {"model": "testapp.sales", "id": True}, "'id' has the wrong type."),
         ("list_objects", {"model": "testapp.sales", "parents": [{}]}, "'parents' must be a list of IDs."),
         ("create_object", {"model": "testapp.sales", "data": "x"}, "'data' has the wrong type."),
-        ("update_object", {"model": "testapp.sales", "id": 1, "data": "x"}, "'data' has the wrong type."),
+        ("update_object", {"model": "testapp.sales", "id": SALE, "data": "x"}, "'data' has the wrong type."),
         ("run_action", {"model": "testapp.sales", "action": "mark_posted", "ids": "x"}, "'ids' has the wrong type."),
         ("resolve_entities", {"terms": [{"text": "a"}], "verbose": "yes"}, "'verbose' must be a boolean."),
         ("post_sale", {}, "'id' is required."),

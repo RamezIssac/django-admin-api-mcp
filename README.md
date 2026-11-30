@@ -178,7 +178,7 @@ jobs (with the job that lists them) to pass.
 **On every pull request, as reports** (they do not fail the PR), each posted as one PR comment:
 
 - Mutation testing of the changed lines: [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/`
-  lines the PR changed and lists each surviving mutant with its `file:line`
+  lines the PR changed and lists each surviving mutant with its `file:line`, next to the coverage of those lines
   ([mutation.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/mutation.yml)).
 - Public API changes: every public name the PR adds, removes or changes, with its signature
   ([api-surface.yml](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/.github/workflows/api-surface.yml)).
