@@ -378,3 +378,25 @@ def test_inline_rows_without_permission_are_rejected_not_ignored(client, db, sal
     assert sale.items.count() == 2
     item.refresh_from_db()
     assert item.quantity == 1
+
+
+def test_dry_run_changeform_returns_invalid_without_raising_and_saves_nothing(
+    rf, superuser, ahmed, sales_admin, monkeypatch
+):
+    """``dry_run_changeform`` returns the admin's invalid result and rolls back writes made by its hooks."""
+    from admin_api_mcp.writes import dry_run_changeform, validate_changeform
+
+    def validate_and_write(request, obj, change):
+        Client.objects.create(name="Written by a hook")
+        return validate_changeform(sales_admin, request, obj, change)
+
+    monkeypatch.setattr(sales_admin, "validate_changeform", validate_and_write, raising=False)
+    request = rf.post("/", {"slug": "X-1", "client": ahmed.pk, "items-TOTAL_FORMS": "0", "items-INITIAL_FORMS": "0"})
+    request.user = superuser
+
+    result = dry_run_changeform(sales_admin, request, None, False)
+
+    assert not result.valid
+    assert result.form.non_field_errors() == ["Slug must start with S-."]
+    assert list(Client.objects.values_list("name", flat=True)) == ["Ahmed"]
+    assert not Sales.objects.exists() and not LogEntry.objects.exists()

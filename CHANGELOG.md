@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **`writes.dry_run_changeform(model_admin, request, obj, change)`** is public: it validates a change-form POST
+  request with the admin's own `validate_changeform` (else the default) in a transaction that is always rolled
+  back, and returns the `ChangeformResult` without raising. REST and MCP dry runs call it.
+
 ## 0.1.0 (2026-11-30)
 
 First release outside the alpha series. Changes since 0.1.0a3:
