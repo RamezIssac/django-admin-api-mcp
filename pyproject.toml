@@ -48,6 +48,7 @@ dev = [
     "pytest>=8.2",
     "pytest-django>=4.8",
     "jsonschema>=4.20",
+    "openapi-spec-validator>=0.7",  # tests/test_openapi.py: the document is valid OpenAPI 3.1
     # optional integration (admin_api_mcp.contrib.subadmin); tests skip without it
     "django-subadmin>=5.2",
     "pillow>=12.3.0",
