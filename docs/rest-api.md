@@ -43,6 +43,25 @@ class MyApiSite(AdminApiSite):
     # swagger_ui_url = None                 # no /docs/ route; openapi.json stays
 ```
 
+## Exposed models
+
+Every admin registered on the wrapped site is exposed, on REST and MCP alike. `ADMIN_API_MODELS` narrows the set:
+
+```python
+# settings.py: hide auth and sessions, but keep users
+ADMIN_API_MODELS = {"exclude": ["auth", "sessions"], "include": ["auth.user"]}
+```
+
+- Entries are app labels (`auth`) or lowercase model labels (`auth.user`).
+- `exclude` removes entries; `include` adds entries back and wins over `exclude`.
+- `AdminApiSite(admin_site, models={...})` takes the same dict and replaces the setting for that site.
+- An admin with `api_enabled = False` stays hidden whatever the lists say; `mcp_enabled = False` still hides it from MCP.
+- A hidden model answers 404 on REST and `not_found` on MCP, is left out of `openapi.json`, and its nested admins
+  are hidden with it.
+- System checks `admin_api_mcp.E003` (malformed value) and `admin_api_mcp.E004` (unknown label) cover the setting
+  and every site's `models`.
+- `AdminMcpSite.excluded_models` is separate: it narrows what `resolve_entities` searches ([MCP guide](mcp.md)).
+
 ## Writes
 
 Writes run the admin's own pipeline. The JSON is translated into the change form's POST data and

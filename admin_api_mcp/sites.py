@@ -4,6 +4,7 @@ import logging
 from functools import wraps
 from weakref import WeakSet
 
+from django.conf import settings
 from django.contrib import admin
 from django.core.exceptions import BadRequest, PermissionDenied, RequestDataTooBig, SuspiciousOperation
 from django.http import Http404
@@ -33,11 +34,16 @@ def all_api_sites():
     return list(_all_sites)
 
 
+def matches_labels(model, labels) -> bool:
+    """Is ``model``'s app label or ``app_label.model`` label in ``labels``?"""
+    return model._meta.app_label in labels or model._meta.label_lower in labels
+
+
 class AdminApiSite:
     """Exposes the ModelAdmins of an existing ``AdminSite`` as a JSON API.
 
     No separate registration: every admin registered on ``admin_site`` is exposed unless
-    ``is_exposed()`` says otherwise (default: ``model_admin.api_enabled`` is not ``False``).
+    ``is_exposed()`` says otherwise (``api_enabled = False``, or the ``models`` exclude and include lists).
     Subclass to change site-wide behaviour, like you would subclass ``AdminSite``.
     """
 
@@ -51,6 +57,8 @@ class AdminApiSite:
     confirm_token_max_age = 900  # seconds a dry run's confirm_token stays valid
     # Swagger UI assets of the docs page (v1/docs/); None turns the page off
     swagger_ui_url = "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0"
+    # {"exclude": [...], "include": [...]} of app labels or "app_label.model"; None: settings.ADMIN_API_MODELS
+    models = None
 
     def __init__(
         self,
@@ -60,10 +68,13 @@ class AdminApiSite:
         version: str | None = None,
         register_token_admin: bool = True,
         require_dry_run: bool = False,
+        models: dict | None = None,
     ):
         self.admin_site = admin_site or admin.site
         self.name = name
         self.require_dry_run = require_dry_run
+        if models is not None:
+            self.models = models
         self._api_admins: dict = {}
         self._adapters = [adapter() for adapter in self.nested_adapters]
         if version is not None:
@@ -84,7 +95,13 @@ class AdminApiSite:
 
     # --- policy hooks -----------------------------------------------------------------------
     def is_exposed(self, model_admin) -> bool:
-        return getattr(model_admin, "api_enabled", True) is not False
+        """Is ``model_admin`` served? Not with ``api_enabled = False``; otherwise unless its app label or
+        ``app_label.model`` is excluded and not included (include wins)."""
+        if getattr(model_admin, "api_enabled", True) is False:
+            return False
+        rule = self.models if self.models is not None else getattr(settings, "ADMIN_API_MODELS", {})
+        model = model_admin.model
+        return not matches_labels(model, rule.get("exclude", ())) or matches_labels(model, rule.get("include", ()))
 
     def has_permission(self, request) -> bool:
         return self.admin_site.has_permission(request)

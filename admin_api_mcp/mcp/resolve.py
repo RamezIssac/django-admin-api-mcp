@@ -26,6 +26,7 @@ from .. import scopes
 from ..detail import inline_prefixes
 from ..errors import InvalidArguments, NotFound
 from ..sensitive import Redactor
+from ..sites import matches_labels
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 20
@@ -111,8 +112,8 @@ class Hit:
 
 
 def is_excluded(site, model) -> bool:
-    excluded = site.excluded_models or ()
-    return model._meta.app_label in excluded or model._meta.label_lower in excluded
+    """Is ``model`` in the MCP site's ``excluded_models`` (skipped by ``resolve_entities`` and the index)?"""
+    return matches_labels(model, site.excluded_models or ())
 
 
 def allowed_targets(site, request) -> dict[str, Target]:
