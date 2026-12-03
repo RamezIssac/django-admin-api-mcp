@@ -1,0 +1,17 @@
+name: qa-gates
+
+# qa-gates hooks on the changed lines plus one PR comment on coverage and mutation testing; advisory, blocks nothing.
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    # The tag v1 keeps this call and the hooks rev in .pre-commit-config.yaml on one qa-gates release.
+    uses: RamezIssac/qa-gates/.github/workflows/qa.yml@v1  # zizmor: ignore[unpinned-uses]
+    permissions: {contents: read, pull-requests: write}
+    with:
+      advisory: true
+      install: python -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e . --group dev
+      test-command: python -m pytest -q -p no:cacheprovider --deselect tests/test_mcp_conformance.py::test_stdio

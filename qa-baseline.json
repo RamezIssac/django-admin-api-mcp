@@ -1,0 +1,20 @@
+{
+  "QA601": {
+    "admin_api_mcp/changelist.py::get_columns": 16,
+    "admin_api_mcp/custom_views.py::_check_value": 17,
+    "admin_api_mcp/custom_views.py::_from_query": 18,
+    "admin_api_mcp/custom_views.py::view": 31,
+    "admin_api_mcp/jsonschema.py::field_schema": 37,
+    "admin_api_mcp/management/commands/migrate_from_admin_api.py::Command.copy_permissions": 24,
+    "admin_api_mcp/mcp/handlers.py::list_models": 26,
+    "admin_api_mcp/mcp/handlers.py::view_tool": 21,
+    "admin_api_mcp/mcp/resolve.py::LiveEntityBackend._search_target": 19,
+    "admin_api_mcp/mcp/resolve.py::_resolve_term": 16,
+    "admin_api_mcp/mcp/sites.py::AdminMcpSite.get_view_tools": 20,
+    "admin_api_mcp/services.py::registry": 19,
+    "admin_api_mcp/views/nested.py::parse_nested": 16,
+    "admin_api_mcp/writes.py::_build_inline": 40,
+    "admin_api_mcp/writes.py::_fill_form": 18,
+    "admin_api_mcp/writes.py::field_post_values": 16
+  }
+}
