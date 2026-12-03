@@ -23,6 +23,12 @@
 - System checks `admin_api_mcp.E003` (malformed `ADMIN_API_MODELS` or `models=`) and `admin_api_mcp.E004` (unknown
   or non-lowercase label).
 
+### Docs
+
+- The README section "How it is built and validated" and `docs/validation.md` define verification as three parts:
+  real use in a pilot ERP project and the ecosystem around it, tests kept meaningful by mutation testing, and proof
+  of work. CI, required checks and the release workflow are described as the automation that keeps them in place.
+
 ## 0.1.0 (2026-11-30)
 
 First release outside the alpha series. Changes since 0.1.0a3:
