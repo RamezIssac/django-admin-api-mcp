@@ -211,8 +211,18 @@ cloc --include-lang=Python --exclude-dir=tests,test --not-match-f='^test_|_test\
 ## How it is built and validated
 
 The code is written by AI coding agents; the design decisions are Ramez's, each one recorded as the current
-rule in [DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md). CI, the checks required to merge, mutation testing, the rule-to-test
-map and how agent-written pull requests are reviewed: [validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md).
+rule in [DESIGN.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md). Verification has three parts:
+
+1. **Real use drives the work.** The library runs in a pilot ERP project and the open-source ecosystem around
+   it (django-erp-framework, django-slick-reporting, django-jazzy-tabler). What that use finds becomes the
+   next change, and the change is used back there before it counts as done.
+2. **Each change ships with tests, kept meaningful by mutation testing.** mutmut mutates the lines a pull
+   request changes and reports every mutant the tests miss.
+3. **Proof of work.** A change is done when there is captured evidence of it running; pull requests show
+   that evidence where it applies.
+
+CI, the checks required to merge and the release workflow keep these in place. Details and the rule-to-test
+map: [validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md).
 
 ## Roadmap
 
@@ -230,7 +240,7 @@ smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp
 - [Custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md)
 - [Nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md)
 - [Design](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/DESIGN.md): principles, the `api_` convention, read and write sides, MCP layers
-- [Validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md): CI, required checks, mutation testing, where each rule is tested
+- [Validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md): real use, tests and mutation testing, proof of work, the CI that keeps them, where each rule is tested
 - [Roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md)
 - [Changelog](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md),
   [Releasing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/RELEASING.md),

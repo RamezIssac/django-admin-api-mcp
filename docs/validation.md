@@ -2,50 +2,56 @@
 
 The code is written by AI coding agents. The design decisions are Ramez's: each one is recorded as the
 current rule in [DESIGN.md](DESIGN.md), and the table at the end of this page names the tests that enforce
-it. All of the checks below are in this repository.
+it.
 
-## On every pull request and every push to `main`
+Verification has three parts, in this order: real use finds the work, tests with mutation testing pin it, and
+proof of work shows it running. CI is the automation that keeps the three in place.
 
-[ci.yml](../.github/workflows/ci.yml):
+## 1. Real use drives the work
 
-- `ruff check`, `ruff format --check` and [zizmor](https://docs.zizmor.sh) on the workflows, at the versions
-  pinned in the `lint` dependency group.
-- The full test suite on Django 4.2, 5.2 and 6.1, each with the lowest and the latest allowed MCP SDK, on
-  Python 3.10, 3.12 and 3.13, with django-subadmin on 5.2 and 6.1; one more job runs Python 3.11, and one
-  runs the search index on Postgres ([noxfile.py](../noxfile.py)).
-- Inside that suite: deprecation, resource and runtime warnings fail the run; the query counts of the REST and
-  MCP list and detail paths, `list_models`, `describe_model` and MCP writes are pinned; on an API update, the
-  admin's own `process_changeform` replaces the default pipeline, and `save_form`, `save_model`,
-  `save_related` and `construct_change_message` get the request, form, formsets and `change=True`; the
-  official MCP client drives the real transports (a live HTTP server and a `mcp_serve` subprocess) in both
-  protocol versions ([test_mcp_conformance.py](../tests/test_mcp_conformance.py)).
+The library runs in a pilot ERP project and in the open-source ecosystem around it:
+[django-erp-framework](https://github.com/RamezIssac/django-erp-framework),
+[django-slick-reporting](https://github.com/RamezIssac/django-slick-reporting) and
+[django-jazzy-tabler](https://github.com/RamezIssac/django-jazzy-tabler). Agents and REST clients work
+there through real admins: documents with inline lines, save hooks that post them, custom permissions and
+querysets, actions and reports. What that use finds (a missing hook, a wrong error, a slow query, an
+awkward tool) becomes the next change, and that change is used back in the project that surfaced it
+before it counts as done.
 
-## Required to merge
+## 2. Each change ships with tests, kept meaningful by mutation testing
 
-Branch protection on `main` requires the lint job and the six Django x MCP SDK test jobs (with the job that
-lists them) to pass.
+A behaviour change ships with the test that pins it; the table below maps each rule to its tests. The suite
+runs against the real admin pipeline: an API update runs the admin's own `process_changeform` and save hooks,
+query counts are pinned, and the official MCP client drives both transports.
 
-## On every pull request, as reports
+Coverage only says a line ran. Mutation testing checks that a test would fail if the line changed:
+[mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/` lines a pull request changes and lists
+each surviving mutant with its `file:line`. A survivor means a missing assertion; the fix is the assertion
+([mutation testing](../CONTRIBUTING.md#mutation-testing)).
 
-These do not fail the PR. Each is posted as one PR comment.
+## 3. Proof of work
 
-- Mutation testing of the changed lines: [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/`
-  lines the PR changed and lists each surviving mutant with its `file:line`, next to the coverage of those lines
-  ([mutation.yml](../.github/workflows/mutation.yml)).
-- Public API changes: every public name the PR adds, removes or changes, with its signature
-  ([api-surface.yml](../.github/workflows/api-surface.yml)).
+A change is done when there is captured evidence of it running: the request and response, the MCP tool
+call and its result, the admin page, the before and after numbers. The evidence is collected per piece of
+work in a report that names the files changed and what was wrong before. Pull requests carry that evidence
+where it applies and makes sense: a changed response or error body, a query count, a screenshot of a
+changed page.
 
-## Design and review
+## The automation that keeps this in place
 
-A behaviour change starts as a decision in DESIGN.md, taken by Ramez before an agent writes the code. Pull
-requests written by an agent open with "As Ramez's Agent:" and list what was checked; Ramez reviews them
-against the decision and merges.
-
-## On release
-
-[release.yml](../.github/workflows/release.yml): the tag must equal the package version, the full CI runs
-again, and the package is published with PyPI trusted publishing (no stored token) after Ramez approves the
-deployment.
+- **CI** ([ci.yml](../.github/workflows/ci.yml)), on every pull request and push to `main`: ruff, ruff
+  format and [zizmor](https://docs.zizmor.sh); the full suite on Django 4.2, 5.2 and 6.1 with the lowest and
+  latest MCP SDK, Python 3.10, 3.11, 3.12 and 3.13, django-subadmin and Postgres for the search index
+  ([noxfile.py](../noxfile.py)). Deprecation, resource and runtime warnings fail the run.
+- **Required to merge**: branch protection on `main` requires the lint job and the six Django x MCP SDK
+  test jobs, with the job that lists them.
+- **PR reports**, posted as comments and not blocking: the mutation report of the changed lines
+  ([mutation.yml](../.github/workflows/mutation.yml)) and the public API names the PR adds, removes or
+  changes ([api-surface.yml](../.github/workflows/api-surface.yml)).
+- **Review**: a behaviour change starts as a decision in DESIGN.md, taken by Ramez. Agent-written pull
+  requests open with "As Ramez's Agent:"; Ramez reviews them against the decision and merges.
+- **Release** ([release.yml](../.github/workflows/release.yml)): the tag must equal the package version, CI
+  runs again, and PyPI trusted publishing uploads the package after Ramez approves the deployment.
 
 ## Where each rule is tested
 
