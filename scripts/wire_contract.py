@@ -20,7 +20,8 @@ from pathlib import Path
 MCP_VERSION = "2025-06-18"
 MCP_ACCEPT = {"HTTP_ACCEPT": "application/json, text/event-stream"}
 MCP = {**MCP_ACCEPT, "HTTP_MCP_PROTOCOL_VERSION": MCP_VERSION}  # pragma: no mutate, these answers ignore it
-HEADERS = ("WWW-Authenticate", "Allow")
+HEADERS = ("WWW-Authenticate", "Allow", "Retry-After")
+THROTTLE = {"HTTP_X_TEST_THROTTLE": "1"}  # tests/urls.py throttles requests that carry it
 SALES = "/api/v1/testapp/sales/"
 
 
@@ -45,10 +46,12 @@ ERRORS = {
     "REST 403 no view permission": ("staff", "get", SALES, None, {}),
     "REST 404 unknown model": ("root", "get", "/api/v1/testapp/nope/", None, {}),
     "REST 405 method": ("root", "delete", SALES, None, {}),
+    "REST 429 throttled": ("root", "get", SALES, None, THROTTLE),
     "MCP 400 JSON-RPC parse error": ("root", "post", "/mcp/", "{", MCP),
     "MCP 401 no token": ("anon", "post", "/mcp/", TOOLS_LIST, MCP),
     "MCP 403 origin": ("root", "post", "/mcp/", TOOLS_LIST, FOREIGN_ORIGIN),
     "MCP 405 GET": ("root", "get", "/mcp/", None, {}),
+    "MCP tool throttled": ("root", "post", "/mcp/", call("list_models", {}), {**MCP, **THROTTLE}),
     "MCP tool not_found": ("root", "post", "/mcp/", call("describe_model", UNKNOWN_MODEL), MCP),
     "MCP tool validation_failed": (
         "root",

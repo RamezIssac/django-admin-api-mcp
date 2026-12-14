@@ -64,6 +64,21 @@ class PayloadTooLarge(ApiError):
     default_detail = gettext_lazy("The request body is larger than the server's DATA_UPLOAD_MAX_MEMORY_SIZE.")
 
 
+class Throttled(ApiError):
+    """Raised by :meth:`AdminApiSite.throttle` to refuse a call; ``retry_after`` (seconds) sets ``Retry-After``."""
+
+    status = 429
+    code = "throttled"
+    default_detail = gettext_lazy("Too many requests. Wait and try again.")
+
+    def as_response(self) -> JsonResponse:
+        """The JSON 429, with ``Retry-After`` when the call says when to retry."""
+        response = super().as_response()
+        if "retry_after" in self.extra:
+            response["Retry-After"] = str(self.extra["retry_after"])  # pragma: no mutate, headers ignore case
+        return response
+
+
 class ServerError(ApiError):
     """An unhandled exception in a REST view or an MCP tool (see :func:`server_error`)."""
 

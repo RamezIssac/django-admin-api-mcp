@@ -15,6 +15,7 @@ _spec.loader.exec_module(wire)
 
 NOT_FOUND = "This kind of record is not available here."
 REQUIRED = {"slug": ["This field is required."], "client": ["This field is required."]}
+THROTTLED = "Too many requests. Wait and try again."
 ERRORS = {
     "REST 400 invalid JSON": (400, {}, {"error": "invalid_json", "detail": "Request body is not valid JSON."}),
     "REST 400 validation_failed": (400, {}, {"error": "validation_failed", "fields": REQUIRED}),
@@ -30,6 +31,7 @@ ERRORS = {
     ),
     "REST 404 unknown model": (404, {}, {"error": "not_found", "detail": NOT_FOUND}),
     "REST 405 method": (405, {}, {"error": "method_not_allowed", "detail": "Allowed: GET, POST"}),
+    "REST 429 throttled": (429, {"Retry-After": "30"}, {"error": "throttled", "detail": THROTTLED, "retry_after": 30}),
     "MCP 400 JSON-RPC parse error": (
         400,
         {},
@@ -48,6 +50,7 @@ ERRORS = {
     "MCP 405 GET": (405, {"Allow": "POST"}, {"error": "method_not_allowed", "detail": "Use POST."}),
 }
 TOOL_ERRORS = {
+    "MCP tool throttled": {"error": "throttled", "status": 429, "detail": THROTTLED, "retry_after": 30},
     "MCP tool not_found": {"error": "not_found", "status": 404, "detail": NOT_FOUND},
     "MCP tool validation_failed": {"error": "validation_failed", "status": 400, "fields": REQUIRED},
 }
@@ -96,7 +99,7 @@ def test_report_without_changes(head):
     text = wire.report(surfaces(), surfaces(), "origin/main", "1234567890")
     assert text == (
         "\n## Wire contract\n\nNo wire contract changes: MCP `initialize` and `tools/list`, REST `openapi.json` and "
-        "12 error responses of the test app, since `origin/main` (merge base `1234567`, commit `abcdef1`).\n"
+        "14 error responses of the test app, since `origin/main` (merge base `1234567`, commit `abcdef1`).\n"
     )
 
 
@@ -121,7 +124,7 @@ def test_report_names_added_removed_and_changed_entries(head):
             "## Wire contract",
             "",
             (
-                "**2 of 4 surfaces changed**: MCP `initialize` and `tools/list`, REST `openapi.json` and 12 error "
+                "**2 of 4 surfaces changed**: MCP `initialize` and `tools/list`, REST `openapi.json` and 14 error "
                 "responses of the test app, since `origin/main` (merge base `1234567`, commit `abcdef1`)."
             ),
             "",

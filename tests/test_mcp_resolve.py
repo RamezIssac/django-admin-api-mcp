@@ -541,6 +541,21 @@ def test_scan_limit_caps_and_keeps_exact_matches(resolve, data, monkeypatch):
     assert len(out["candidates"]) == 2 and out["more"] is False
 
 
+def test_max_searches_caps_terms_times_models_per_call(resolve, data, monkeypatch):
+    assert LiveEntityBackend.max_searches == 100  # the default docs/mcp.md names
+    monkeypatch.setattr(LiveEntityBackend, "max_searches", 4)
+    term = {"text": "ahmed", "models": ["testapp.client", "testapp.sales"]}
+    assert len(resolve(term, term)) == 2
+    assert resolve(term, term, {"text": "ahmed", "models": ["testapp.client"]}) == {
+        "error": "invalid_arguments",
+        "status": 400,
+        "detail": "This call searches more than 4 models in total (terms times models).",
+        "help": "Pass fewer terms per call, or narrow each term with 'models'.",
+    }
+    monkeypatch.setattr(LiveEntityBackend, "max_searches", None)
+    assert len(resolve(*[term] * 20)) == 20
+
+
 def test_api_twins_drive_search_fields_and_ordering(resolve, data):
     Sales.objects.create(slug="S-3", client=data["clients"]["Alpha"])
     Sales.objects.create(slug="S-2", client=data["clients"]["Alpha"])

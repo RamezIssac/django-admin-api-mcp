@@ -221,6 +221,10 @@ class AdminMcpSite:
 
     def _call_tool(self, request, name: str, arguments: dict | None) -> ToolResult:
         self.prepare_request(request)
+        try:
+            self.api_site.throttle(request, name)
+        except ApiError as exc:
+            return ToolResult(_error(exc), is_error=True)
         tool = self.get_tool(name, request)
         if tool is None:
             return ToolResult(_error(ApiError(f"Unknown tool {name!r}.", code="unknown_tool")), is_error=True)

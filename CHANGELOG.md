@@ -10,6 +10,18 @@
   replaced and after each model's rebuild), and `identity()` names the stored index. A non-empty `identity()`
   joins each model's rebuild fingerprint. The `db` engine returns `""` and keeps its 0.1.0 fingerprints:
   an upgrade rebuilds nothing.
+- **Throttle hook.** `AdminApiSite.throttle(request, operation)` runs once per authenticated REST request and
+  MCP tool call (HTTP and stdio), before the view or tool; it refuses nothing by default. Raising
+  `admin_api_mcp.errors.Throttled(retry_after=...)` answers 429 `throttled` with `Retry-After` on REST and the
+  same envelope, plus `retry_after`, in an MCP tool error. `operation` is the REST URL name or the MCP tool name.
+
+### Changed
+
+- **Cost ceilings per call.** `LiveEntityBackend.max_searches` (default 100, `None` for no cap) bounds the
+  model searches of one `resolve_entities` call, terms times models; past it the call answers
+  `invalid_arguments`. `AdminApiSite.max_page_size` (default 500) now also caps the `pks` of an action (MCP
+  `ids`, 400 `invalid_json` past it) and the rows of each inline in a detail, with `inlines_more` counting the
+  rows left out per inline prefix.
 
 ### CI
 
@@ -19,6 +31,7 @@
 - CI adds a "Wire contract" section to the `API surface` PR comment: the changes a PR makes to MCP
   `initialize` (instructions) and `tools/list` (names, schemas, annotations), to REST `openapi.json` and to the
   REST and MCP error responses, from snapshots of the merge base and the PR (`scripts/wire_contract.py`).
+  The error responses include a throttled REST request and a throttled MCP tool call.
 
 ### Docs
 

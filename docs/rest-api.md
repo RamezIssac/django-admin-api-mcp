@@ -175,6 +175,43 @@ caps each file (default 5 MiB).
 Note: raise `DATA_UPLOAD_MAX_MEMORY_SIZE` to about 1.4 times the cap and not leave Django's 2.5 MB
 default, because base64 adds a third and a larger body answers `413 payload_too_large`.
 
+## Cost ceilings and throttling
+
+`AdminApiSite.max_page_size` (default 500) bounds what one call lists or names, on REST and MCP:
+
+- `_per_page` (MCP `per_page`).
+- The `pks` of an action (MCP `ids`): more answers 400 `invalid_json`. `{"all": true}` takes the whole
+  changelist, as the admin's "select all" does.
+- The rows of each inline in a detail. `inlines_more` counts the rows left out, per inline prefix:
+  `{"inlines": {"items": [...]}, "inlines_more": {"items": 12}}`. An update keeps the rows it does not mention.
+
+Many-to-many fields list every member. `resolve_entities` has its own budget
+([resolving names](mcp.md#resolving-names)).
+
+`AdminApiSite.throttle(request, operation)` runs once per authenticated REST request and MCP tool call, before
+the view or tool, and refuses nothing by default. Raise `admin_api_mcp.errors.Throttled` to answer 429
+`throttled`; `retry_after` (seconds) sets the `Retry-After` header and the envelope's `retry_after`.
+`operation` is the REST URL name (`changelist`, `object`, `action`, ...) or the MCP tool name, and
+`request.is_mcp` tells the two apart.
+
+```python
+from django.core.cache import cache
+
+from admin_api_mcp import AdminApiSite
+from admin_api_mcp.errors import Throttled
+
+
+class ApiSite(AdminApiSite):
+    def throttle(self, request, operation):
+        key = f"api-calls:{request.user.pk}"
+        cache.add(key, 0, timeout=60)
+        if cache.incr(key) > 120:  # calls per user per minute
+            raise Throttled(retry_after=60)
+```
+
+Note: count calls in a shared cache (Redis, Memcached, the database) and not in `LocMemCache`, because each
+worker process keeps its own `LocMemCache` counts.
+
 ## Authentication
 
 - **Session**: same login as the admin. CSRF is enforced on unsafe methods.
