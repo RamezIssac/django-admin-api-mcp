@@ -84,5 +84,8 @@ source_paths = ["admin_api_mcp"]
 mutate_only_covered_lines = true
 # tests/test_wire_contract.py loads scripts/wire_contract.py from the mutants/ copy
 also_copy = ["scripts"]
-# test_stdio's subprocess writes to the stderr mutmut captures and closes
-pytest_add_cli_args = ["-p", "no:cacheprovider", "-q", "--deselect", "tests/test_mcp_conformance.py::test_stdio"]
+# test_stdio's subprocess writes to the stderr mutmut captures and closes; test_wire_contract tests scripts/
+pytest_add_cli_args = [
+    "-p", "no:cacheprovider", "-q", "--deselect", "tests/test_mcp_conformance.py::test_stdio",
+    "--ignore", "tests/test_wire_contract.py",
+]
