@@ -189,7 +189,8 @@ def test_checks_read_the_mcp_sites():
 
 def test_excluded_models_argument_is_deprecated():
     with pytest.warns(
-        DeprecationWarning, match=r"^excluded_models= is renamed resolve_excluded_models= and stops working in 0\.5\.0\.$"
+        DeprecationWarning,
+        match=r"^excluded_models= is renamed resolve_excluded_models= and stops working in 0\.5\.0\.$",
     ) as caught:
         mcp_site = AdminMcpSite(api_site, excluded_models=["testapp.sales"])
     assert caught[0].filename == __file__
