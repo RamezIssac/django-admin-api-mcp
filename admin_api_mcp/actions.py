@@ -32,6 +32,7 @@ from .changelist import build_changelist, get_columns, split_api_params
 from .deletion import deletion_summary
 from .encoders import encode_value
 from .errors import ApiError, NotFound, PermissionDeniedError
+from .sites import request_api_site
 from .writes import InvalidJson, as_post_request
 
 
@@ -130,6 +131,9 @@ def select(model_admin, request, name, payload: dict) -> Selection:
     pks = payload.get("pks") or []
     if not select_all and (not isinstance(pks, list) or not pks):
         raise NothingSelected('Send {"pks": [...]} or {"all": true}.')
+    max_pks = request_api_site(request).max_page_size
+    if not select_all and len(pks) > max_pks:
+        raise InvalidJson(f"At most {max_pks} records per call; run the action again for the rest.")
 
     split_api_params(request)
     cl = build_changelist(model_admin, request, get_columns(model_admin, request))

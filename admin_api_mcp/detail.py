@@ -9,6 +9,7 @@ from .decorators import is_api_display
 from .encoders import encode_field_value, encode_value
 from .resolver import resolve
 from .sensitive import Redactor
+from .sites import request_api_site
 
 
 def field_value(obj, field):
@@ -75,8 +76,10 @@ def inline_field_names(FormSet, inline, request, obj) -> list:
     return [n for n in flatten_fieldsets(inline.get_fieldsets(request, obj)) if fk is None or n != fk.name]
 
 
-def serialize_inlines(model_admin, request, obj) -> dict:
-    out = {}
+def serialize_inlines(model_admin, request, obj) -> tuple[dict, dict]:
+    """``({prefix: rows}, {prefix: rows left out})``: each inline lists at most the API's ``max_page_size`` rows."""
+    out, more = {}, {}
+    max_rows = request_api_site(request).max_page_size
     for prefix, FormSet, inline in inline_prefixes(model_admin, request, obj, change=True):
         names = inline_field_names(FormSet, inline, request, obj)
         qs = inline_queryset(FormSet, inline, request, obj)
@@ -89,11 +92,14 @@ def serialize_inlines(model_admin, request, obj) -> dict:
         if not qs.query.order_by and not qs.ordered:
             qs = qs.order_by("pk")
         redactor = Redactor(inline, request)
+        rows = list(qs[: max_rows + 1])
+        if len(rows) > max_rows:
+            rows, more[prefix] = rows[:max_rows], qs.count() - max_rows
         out[prefix] = [
             {"pk": encode_value(row.pk), **redactor.redact(serialize_values(inline, row, names, explicit=False))}
-            for row in qs
+            for row in rows
         ]
-    return out
+    return out, more
 
 
 def serialize_totals(model_admin, request, obj) -> dict:
@@ -109,7 +115,9 @@ def serialize_object(model_admin, request, obj) -> dict:
     names, explicit = detail_fields(model_admin, request, obj)
     payload = {"pk": encode_value(obj.pk), "str": str(obj)}
     payload.update(Redactor(model_admin, request).redact(serialize_values(model_admin, obj, names, explicit)))
-    inlines = serialize_inlines(model_admin, request, obj)
+    inlines, more = serialize_inlines(model_admin, request, obj)
     if inlines:
         payload["inlines"] = inlines
+    if more:
+        payload["inlines_more"] = more
     return payload

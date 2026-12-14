@@ -39,7 +39,7 @@ from .detail import inline_prefixes, inline_queryset
 from .encoders import encode_value
 from .errors import ApiError
 from .sensitive import Redactor
-from .sites import AdminApiSite
+from .sites import request_api_site
 
 IGNORED_KEYS = frozenset({"pk", "str"})
 INLINES_KEY = "inlines"
@@ -265,8 +265,7 @@ def build_post_data(model_admin, request, obj, payload: dict, *, change: bool, p
     rows that are not mentioned are kept unchanged.
     """
     data = QueryDict(mutable=True)
-    target = getattr(request, "admin_api_target", None)
-    files = Uploads((target.api_site if target else AdminApiSite).max_upload_size)
+    files = Uploads(request_api_site(request).max_upload_size)
     errors: dict = {}
     inline_errors: dict = {}
 

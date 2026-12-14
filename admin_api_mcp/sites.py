@@ -106,6 +106,10 @@ class AdminApiSite:
     def has_permission(self, request) -> bool:
         return self.admin_site.has_permission(request)
 
+    def throttle(self, request, operation: str | None) -> None:
+        """Called once per authenticated REST request and MCP tool call; raise ``errors.Throttled`` to refuse it.
+        ``operation`` is the REST URL name (``changelist``, ``object``, ...) or the MCP tool name."""
+
     def requires_dry_run(self, model_admin) -> bool:
         """Must writes to ``model_admin``, over REST and MCP, present the confirm token of a dry run or
         preview? The admin's ``mcp_require_dry_run`` (``True``/``False``) overrides ``require_dry_run``."""
@@ -201,7 +205,7 @@ class AdminApiSite:
 
     # --- view plumbing ----------------------------------------------------------------------
     def api_view(self, view, methods=("GET",)):
-        """Wrap a view: mark request as API, authenticate, check method and site permission, turn
+        """Wrap a view: mark request as API, authenticate, throttle, check method and site permission, turn
         ``ApiError`` into JSON and any other error into a JSON 500. CSRF is enforced by the session
         authenticator only."""
 
@@ -212,6 +216,7 @@ class AdminApiSite:
             in_view = False  # before the view, the index would refuse too: no capabilities hint
             try:
                 self.authenticate(request)
+                self.throttle(request, request.resolver_match and request.resolver_match.url_name)
                 if request.method not in methods:
                     raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
                 if not self.has_permission(request):
@@ -265,3 +270,9 @@ class AdminApiSite:
     @property
     def urls(self):
         return self.get_urls(), "admin_api", self.name
+
+
+def request_api_site(request):
+    """The ``AdminApiSite`` serving ``request``, or the class and its defaults when no API target is resolved."""
+    target = getattr(request, "admin_api_target", None)
+    return target.api_site if target else AdminApiSite

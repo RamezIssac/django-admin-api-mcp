@@ -203,16 +203,24 @@ def _value_path(model, search_field: str) -> str | None:
 class LiveEntityBackend:
     """Finds candidates with each admin's own search (``get_search_results`` over its
     ``get_queryset(request)``) on any database. Needs no index; scores at most ``scan_limit``
-    rows per model, exact matches first."""
+    rows per model, exact matches first, and runs at most ``max_searches`` model searches per call."""
 
     scan_limit = 200
+    max_searches = 100  # terms times models searched in one resolve_entities call; None: no cap
 
     def __init__(self, site):
         self.site = site
+        self.searches = 0
 
     def search_objects(self, request, term: str, targets: list[Target], limit=None) -> tuple[list[Hit], bool]:
         """All scored hits, best first, and whether a model had more rows than were scanned. A
         backend may return only the best ``limit + 1``; this one ignores ``limit``."""
+        self.searches += len(targets)
+        if self.max_searches is not None and self.searches > self.max_searches:
+            raise InvalidArguments(
+                f"This call searches more than {self.max_searches} models in total (terms times models).",
+                help="Pass fewer terms per call, or narrow each term with 'models'.",
+            )
         hits, capped = [], False
         for target in targets:
             found, more = self._search_target(request, term, target)

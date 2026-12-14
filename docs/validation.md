@@ -68,6 +68,7 @@ A behaviour change ships with its test. The rule itself is stated once, in the l
 | One write pipeline (`process_changeform`) for the HTML admin and the API; reversion | [§6.1](DESIGN.md#61-the-pipeline-refactor-decision-11a-as-built), [§6.2](DESIGN.md#62-request-handling-around-the-pipeline) | `tests/test_writes.py` |
 | Inline payload: `pk` updates, `"_delete": true` deletes, no `pk` creates | [§6.3](DESIGN.md#63-inline-payload-decision-12) | `tests/test_writes.py` |
 | File uploads as base64 | [rest-api.md](rest-api.md#file-uploads) | `tests/test_files.py` |
+| Cost ceilings per call (`max_page_size`, `max_searches`) and the throttle hook | [rest-api.md](rest-api.md#cost-ceilings-and-throttling) | `tests/test_cost_ceilings.py`, `tests/test_mcp_resolve.py` |
 | Actions with admin semantics, preview before `confirm` | [§7](DESIGN.md#7-actions-decision-13-as-built) | `tests/test_actions.py` |
 | Delete through `get_deleted_objects()`, 409 when protected, delete preview | [§8](DESIGN.md#8-delete-decision-r5) | `tests/test_detail.py` |
 | Authenticators; a Bearer request never uses the session; only the token hash stored | [§9](DESIGN.md#9-authentication-decisions-15-r6-r7) | `tests/test_tokens.py` |

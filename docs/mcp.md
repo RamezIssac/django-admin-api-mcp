@@ -138,6 +138,9 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
   To hide a model from REST and MCP, use `ADMIN_API_MODELS` ([exposed models](rest-api.md#exposed-models)).
 - The search runs through `AdminMcpSite.get_entity_backend()`. Without the search index below,
   `LiveEntityBackend` runs each admin's own search; it needs no index and works on any database.
+- `LiveEntityBackend.max_searches` (default 100, `None` for no cap) bounds the model searches of one call,
+  terms times the models each term searches; past it the call answers `invalid_arguments`.
+- Tool calls pass through `AdminApiSite.throttle` ([cost ceilings and throttling](rest-api.md#cost-ceilings-and-throttling)).
 
 ## Search index (`admin_api_mcp.contrib.search`)
 

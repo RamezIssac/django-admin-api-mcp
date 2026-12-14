@@ -907,7 +907,8 @@ across every model the user can see, in one read-only call.
   scored hits plus a "scan capped" flag, `search_models(request, term, targets)` returns model
   hits. The tool keeps the contract, the allowed set, the status and the labels. The default
   `LiveEntityBackend` runs `get_search_results` over each target queryset on any database,
-  fetches the exact (`iexact`) rows first, then scores at most `scan_limit` (200) rows per model.
+  fetches the exact (`iexact`) rows first, then scores at most `scan_limit` (200) rows per model, and
+  at most `max_searches` (100) model searches per call.
   Model names are matched under every `settings.LANGUAGES` code when the project sets it, else
   the active language and `LANGUAGE_CODE`.
 - Rejected: one `list_objects` call per model (the agent must guess the models, gets no ranking,
