@@ -37,8 +37,8 @@ ERRORS = {
     "MCP tool not_found": ("root", "tool", "describe_model", {"model": "testapp.nope"}, {}),
     "MCP tool validation_failed": ("root", "tool", "create_object", {"model": "testapp.sales", "data": {}}, {}),
 }
-# The depth at which the summary table names an entry: a tool, an OpenAPI path and method, an error response
-DEPTHS = {"MCP initialize": 1, "MCP tools/list": 1, "REST openapi.json": 3, "Error responses": 1}
+# The summary table names an entry one key deep (a tool, an error response); OpenAPI: path and method
+DEPTHS = {"REST openapi.json": 3}
 MAX_DIFF = 10_000  # characters per surface; four stay under the 65,000 pr-comment.yml posts
 MAX_NAMES = 20
 
@@ -141,15 +141,16 @@ def diff(before: object, after: object) -> str:
 def report(before: dict, after: dict, base: str, base_sha: str) -> str:
     """The comment section: a table of the entries each changed surface adds, removes or changes, and its diff."""
     rows, details = [], []
-    for surface, depth in DEPTHS.items():
-        old, new = entries(before[surface], depth), entries(after[surface], depth)
+    for surface, value in after.items():
+        depth = DEPTHS.get(surface, 1)
+        old, new = entries(before[surface], depth), entries(value, depth)
         changed = [k for k in old.keys() & new.keys() if old[k] != new[k]]
         if not (changed or old.keys() ^ new.keys()):
             continue
         rows.append(
             f"| {surface} | {names(new.keys() - old.keys())} | {names(old.keys() - new.keys())} | {names(changed)} |"
         )
-        text = diff(before[surface], after[surface])
+        text = diff(before[surface], value)
         details += [f"<details><summary>{surface} diff</summary>", "", "````diff", text, "````", "", "</details>"]
     head = os.environ.get("PR_HEAD_SHA") or git("rev-parse", "HEAD").decode()
     scope = f"MCP `initialize` and `tools/list`, REST `openapi.json` and {len(ERRORS)} error responses of the test app"
@@ -161,7 +162,7 @@ def report(before: dict, after: dict, base: str, base_sha: str) -> str:
     return "\n".join(
         [
             *lines,
-            f"**{len(rows)} of {len(DEPTHS)} surfaces changed**: {scope}, {since}.",
+            f"**{len(rows)} of {len(after)} surfaces changed**: {scope}, {since}.",
             "",
             "| Surface | Added | Removed | Changed |",
             "|---|---|---|---|",
@@ -182,7 +183,8 @@ def main() -> None:
     parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.snapshot:
-        return print(json.dumps(snapshot(args.snapshot.resolve())))
+        print(json.dumps(snapshot(args.snapshot.resolve())))
+        return
     base_sha = git("merge-base", args.base, "HEAD").decode().strip()
     with tempfile.TemporaryDirectory() as tmp:
         with tarfile.open(fileobj=io.BytesIO(git("archive", base_sha, "admin_api_mcp", "tests"))) as tar:
