@@ -175,32 +175,36 @@ How the other packages that put the Django admin behind MCP compare: [choosing a
 
 ## Choosing a library
 
-Four packages put the Django admin behind MCP, each with different trade-offs. The table is from each
-project's README as of 2026-11-28, except the lines of code; "No" means the README does not describe it.
+Six packages put the Django admin behind MCP, each with different trade-offs. Each column is read from the
+source of the project's latest release on PyPI (version in the last row) on 2026-12-14; "No" means that
+source has no such feature.
 
-| | django-admin-api-mcp | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) |
-|---|---|---|---|---|
-| Opt-in | Every admin on the site; `mcp_enabled = False` hides one | Every admin; allowlist and denylist settings | Mixin plus `mcp_expose = True` per admin | Every admin |
-| MCP tools | 11 generic | 11 generic | 12 per model, plus `find_models` | 18 generic |
-| REST API from the same admins | Yes | No | No | Yes, with django-admin-rest-api |
-| Auth | Bearer tokens with per-token scopes; OAuth documented with django-oauth-toolkit | OAuth built in (login and consent in the admin) | Tokens with their own permissions and groups | Django session |
-| Dry run of create and update | Yes, optional confirm token | No | No | No |
-| Delete preview | Yes | Yes | No | Yes |
-| Name lookup | `resolve_entities`, across models | Autocomplete | Autocomplete per model | Autocomplete |
-| Custom views as tools | `@admin_api_mcp.view` | `@mcp_tool` | No | Panels |
-| Nested admins (django-subadmin) | Yes | No | No | No |
-| Change history tool | Yes | Yes | Yes | Yes |
-| File uploads | Yes, base64 | No | Yes | No |
-| Bulk writes | No | No | Yes | Yes |
-| MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC |
-| Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP |
-| Django | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 5.0 to 6.0 |
-| Lines of code (Python, tests excluded) | 5,623 (0.1.0) | 2,196 (0.5.0) | 4,496 (0.12.0) | 1,477 (1.5.0) |
+| | django-admin-api-mcp | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) | [django-admin-oauth-mcp](https://github.com/Tirzono/django-admin-oauth-mcp) | [django-xprez-mcp](https://github.com/s-cape/django_xprez_mcp) |
+|---|---|---|---|---|---|---|
+| Opt-in | Every admin on the site; `ADMIN_API_MODELS` include and exclude lists; `mcp_enabled = False` hides one | Every admin; allowlist and denylist settings | Mixin plus `mcp_expose = True` per admin | Every admin | Every admin; each connection is granted read, change or delete per admin section | `register_admin()` for a whole site, or one provider per admin; reads only until writes are listed |
+| MCP tools | 11 generic | 11 generic | 12 per model, plus `find_models` | 18 generic | 13 generic, 2 of them for django-guardian object permissions | 11 generic, or tools per model |
+| REST API from the same admins | Yes | No | No | Yes, with django-admin-rest-api | No | No |
+| Auth | Bearer tokens with per-token scopes; OAuth documented with django-oauth-toolkit | OAuth built in (login and consent in the admin) | Tokens with their own permissions and groups | Django session | OAuth built in (django-oauth-toolkit, consent page) | OAuth built in, or bearer tokens |
+| Dry run of create and update | Yes, optional confirm token | No | No | No | No | No |
+| Delete preview | Yes | Yes | No | Yes | Yes | No |
+| Name lookup: what a typed name turns into | `resolve_entities`: up to 20 names per call, matched against records of every model the user may see and against model names | `autocomplete` on one relation field: up to 20 pk and label pairs from the related admin's search | `autocomplete_<model>`: up to `limit` (default 10) id and text pairs from the admin's search, else `icontains` on up to 3 text fields | `admin.autocomplete` on one model: 20 id and label pairs per page from the admin's search | `search` in `query_records` on one model: a page of records from the admin's search | `query` in `records_search` on one model: a page of records from the admin's search |
+| Several matches or none | Each name answers `unique`, `ambiguous` or `none`, with each candidate's match type and confidence; the server instructions tell the agent to ask the user on `ambiguous` and `none` ([resolving names](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md#resolving-names)) | The matches, no match status; an empty list for none | The matches and their `count`, no match status; `count: 0` for none | The matches and `has_more`, no match status; an empty list for none; a 400 error when the admin has no `search_fields` | The records with `total` and `more`, no match status; `total: 0` for none; an error when the admin has no search fields | The records with `count` and a cursor, no match status; `count: 0` for none; an error when the admin has no search fields |
+| Custom views as tools | `@admin_api_mcp.view` | `@mcp_tool` | No | Panels | No | `@mcp.tool` functions and providers |
+| Nested admins (django-subadmin) | Yes | No | No | No | No | No |
+| Change history tool | Yes | Yes | Yes | Yes | No | No |
+| File uploads | Yes, base64 | No | Yes | REST only (multipart) | Yes, base64 or data URL | Yes, one-time upload URLs |
+| Bulk writes | No | No | Yes | Yes | No | No |
+| MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC | Own JSON-RPC on `mcp-types` | Own JSON-RPC |
+| Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP | HTTP | HTTP |
+| Django (PyPI classifiers) | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 4.2 to 6.0 | 5.2 to 6.1 | 4.1, 4.2, 5.2 |
+| Lines of code (Python, tests excluded) | 5,947 (main) | 2,208 (0.6.0) | 4,496 (0.12.0) | 1,477 (1.5.0) | 2,641 (0.2.0) | 7,306 (0.9.2) |
 
-Lines of code: measured on 2026-11-29 (django-admin-api-mcp on 2026-11-30) with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import
+Lines of code: measured on 2026-12-14 with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import
 package of each project's latest wheel on PyPI (version in brackets), Python only, the `code` column (blank
 lines, comments and docstrings not counted), test files excluded. The django-admin-api-mcp column counts a
-wheel built from `main` (`uv build --wheel`). To refresh a column:
+wheel built from `main` (`uv build --wheel`). django-admin-mcp-api counts the MCP adapter alone
+(django-admin-rest-api 1.8.1: 4,765); django-xprez-mcp counts its whole package, of which the admin provider is one
+part. To refresh a column:
 
 ```bash
 pip download --no-deps --pre --only-binary :all: -d wheels django-admin-fastmcp
