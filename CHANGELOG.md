@@ -40,18 +40,18 @@
 - System checks `admin_api_mcp.E003` (malformed `ADMIN_API_MODELS` or `models=`) and `admin_api_mcp.E004` (unknown
   or non-lowercase label).
 
-### Tests
-
-- **Differential write tests** (`tests/test_differential_writes.py`): one payload per case goes through the HTML
-  admin's change form, REST and MCP, and the saved rows, inline rows, LogEntry rows and validation errors are compared
-  with the HTML admin's. Cases: a create with inline rows and tags, an update that changes, deletes and adds inline
-  rows, an invalid create and an invalid update. MCP LogEntry messages differ only by the documented `Via MCP.` note.
-
 ### Docs
 
 - The README section "How it is built and validated" and `docs/validation.md` define verification as three parts:
   real use in a pilot ERP project and the ecosystem around it, tests kept meaningful by mutation testing, and proof
   of work. CI, required checks and the release workflow are described as the automation that keeps them in place.
+
+### Development
+
+- **Differential write tests** (`tests/test_differential_writes.py`): one payload per case goes through the HTML
+  admin's change form, REST and MCP, and the saved rows, inline rows, LogEntry rows and validation errors are compared
+  with the HTML admin's. Cases: a create with inline rows and tags, an update that changes, deletes and adds inline
+  rows, an invalid create and an invalid update. MCP LogEntry messages differ only by the documented `Via MCP.` note.
 
 ## 0.1.0 (2026-11-30)
 
