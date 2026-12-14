@@ -23,7 +23,6 @@
   MCP tool call (HTTP and stdio), before the view or tool; it refuses nothing by default. Raising
   `admin_api_mcp.errors.Throttled(retry_after=...)` answers 429 `throttled` with `Retry-After` on REST and the
   same envelope, plus `retry_after`, in an MCP tool error. `operation` is the REST URL name or the MCP tool name.
-
 - **Search sources.** `ADMIN_API_SEARCH["SOURCES"] = {name: {"BACKEND", "OPTIONS", "MODELS"}}` lets a search index
   the project already runs answer `resolve_entities` for the models in `MODELS`, read only. A source subclasses
   `admin_api_mcp.contrib.search.sources.base.SearchSource` and returns `(model, pk)` pairs from
