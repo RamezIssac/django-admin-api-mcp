@@ -63,10 +63,8 @@ TRIMMED_NOTE = "\n(Cut here: the instructions are longer than the client accepts
 
 
 class AdminMcpSite:
-    """Exposes an :class:`admin_api_mcp.AdminApiSite` as an MCP server.
-
-    Same permissions, token scopes, write pipeline and ``require_dry_run`` gate as the REST API. Serves the
-    API site's admins that ``models`` leaves in and that do not set ``mcp_enabled = False``.
+    """Exposes an :class:`admin_api_mcp.AdminApiSite` as an MCP server, with its permissions, token scopes, write
+    pipeline and ``require_dry_run`` gate, for the admins ``models`` leaves in and without ``mcp_enabled = False``.
 
     The transports are ``urls`` (Streamable HTTP) and ``manage.py mcp_serve`` (stdio); both are
     off when ``settings.ADMIN_API_MCP_ENABLED`` is False.
