@@ -14,6 +14,9 @@
   MCP tool call (HTTP and stdio), before the view or tool; it refuses nothing by default. Raising
   `admin_api_mcp.errors.Throttled(retry_after=...)` answers 429 `throttled` with `Retry-After` on REST and the
   same envelope, plus `retry_after`, in an MCP tool error. `operation` is the REST URL name or the MCP tool name.
+
+### Changed
+
 - **Cost ceilings per call.** `LiveEntityBackend.max_searches` (default 100, `None` for no cap) bounds the
   model searches of one `resolve_entities` call, terms times models; past it the call answers
   `invalid_arguments`. `AdminApiSite.max_page_size` (default 500) now also caps the `pks` of an action (MCP
