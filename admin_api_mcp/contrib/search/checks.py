@@ -1,6 +1,6 @@
 from django.core import checks
 
-from ...checks import _label_hint
+from ...checks import label_hint
 
 
 @checks.register(checks.Tags.database)
@@ -30,7 +30,7 @@ def check_sources(app_configs=None, **kwargs):
         messages += source.check()
         for label in source.labels:
             where = f"ADMIN_API_SEARCH['SOURCES'][{source.name!r}]['MODELS']"
-            hint = _label_hint(label) if "." in label else "Use a model label ('auth.user')."
+            hint = label_hint(label) if "." in label else "Use a model label ('auth.user')."
             if hint is not None:
                 messages.append(
                     checks.Error(f"{where}: unknown model {label!r}.", hint=hint, id="admin_api_mcp_search.E001")

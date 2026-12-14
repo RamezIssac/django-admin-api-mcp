@@ -200,6 +200,11 @@ def _value_path(model, search_field: str) -> str | None:
     return "__".join(path)
 
 
+def value_paths(target: Target) -> tuple[str, ...]:
+    """The distinct value paths of ``target``'s search fields that end on a concrete field."""
+    return tuple(dict.fromkeys(filter(None, (_value_path(target.model, f) for f in target.search_fields))))
+
+
 class LiveEntityBackend:
     """Finds candidates with each admin's own search (``get_search_results`` over its
     ``get_queryset(request)``) on any database. Needs no index; scores at most ``scan_limit``
@@ -230,7 +235,7 @@ class LiveEntityBackend:
         return hits, capped
 
     def _search_target(self, request, term: str, target: Target) -> tuple[list[Hit], bool]:
-        paths = list(dict.fromkeys(filter(None, (_value_path(target.model, f) for f in target.search_fields))))
+        paths = value_paths(target)
         search_admin = copy.copy(target.admin)  # the admin's search over the fields left after redaction
         search_admin.get_search_fields = lambda request: target.search_fields
         qs, may_have_duplicates = search_admin.get_search_results(request, target.queryset, term)

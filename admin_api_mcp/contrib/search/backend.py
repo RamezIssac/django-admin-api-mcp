@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from difflib import SequenceMatcher
 
-from ...mcp.resolve import CODE_FIELDS, CONFIDENCE, DEFAULT_LIMIT, Hit, _languages, _value_path, match_text
+from ...mcp.resolve import CODE_FIELDS, CONFIDENCE, DEFAULT_LIMIT, Hit, _languages, match_text, value_paths
 from .conf import get_engine, source_for
 from .engines.base import MODEL, OBJECT, Scope, SearchQuery
 from .engines.base import Hit as EngineHit
@@ -116,7 +116,7 @@ class SearchEntityBackend:
         the request's allowed search fields; adds the targets' scopes to ``by_ct``."""
         by_source: dict = {}
         for target in targets:
-            paths = tuple(dict.fromkeys(filter(None, (_value_path(target.model, f) for f in target.search_fields))))
+            paths = value_paths(target)
             if not paths:
                 continue
             codes = CODE_FIELDS | frozenset(getattr(target.admin, "search_index_code_fields", None) or ())
@@ -142,19 +142,25 @@ class SearchEntityBackend:
                 if model in of_model:  # a model outside the query is dropped
                     pks_of.setdefault(model, []).append(model._meta.pk.to_python(pk))
             for model, pks in pks_of.items():
-                target, content_type, paths = of_model[model]
-                for pk, *values in target.queryset.filter(pk__in=pks).order_by("pk").values_list("pk", *paths):
-                    for path, value in zip(paths, values):
-                        norm = fold(value)
-                        if match_text(wanted, norm):
-                            score = 0.0
-                        elif (score := similarity(wanted, norm)) < self.source_similarity:
-                            continue
-                        rows.append(EngineHit(content_type, str(pk), path, norm, engine_score=score))
-                        seen.add((content_type.pk, pk))
+                found_rows = self._live_rows(wanted, *of_model[model], pks)
+                rows.extend(found_rows)
+                seen.update((hit.content_type.pk, hit.object_pk) for hit in found_rows)
             if len(seen) >= count or len(found) < size:
                 return rows, False
         return rows, True
+
+    def _live_rows(self, wanted: str, target, content_type, paths: tuple, pks: list) -> list:
+        """A row per (pk, path) of ``pks`` in the target's queryset, in pk order, whose live value
+        matches ``wanted`` or reaches ``source_similarity``."""
+        rows = []
+        for pk, *values in target.queryset.filter(pk__in=pks).order_by("pk").values_list("pk", *paths):
+            for path, norm in zip(paths, map(fold, values)):
+                if match_text(wanted, norm):
+                    score = 0.0
+                elif (score := similarity(wanted, norm)) < self.source_similarity:
+                    continue
+                rows.append(EngineHit(content_type, str(pk), path, norm, engine_score=score))
+        return rows
 
     # --- models ---------------------------------------------------------------------------------
     def search_models(self, request, term: str, targets, limit: int = DEFAULT_LIMIT) -> list[Hit]:

@@ -31,12 +31,12 @@ def models_rule_errors(rule, where: str, optional=()) -> list:
         errors += [
             checks.Error(f"{where}[{key!r}]: unknown label {label!r}.", hint=hint, id="admin_api_mcp.E004")
             for label in labels
-            if label not in optional and (hint := _label_hint(label)) is not None
+            if label not in optional and (hint := label_hint(label)) is not None
         ]
     return errors
 
 
-def _label_hint(label: str) -> str | None:
+def label_hint(label: str) -> str | None:
     """``None`` when ``label`` names an installed app or model in canonical form, else what to write."""
     from django.apps import apps
 
