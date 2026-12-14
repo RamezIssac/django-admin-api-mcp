@@ -60,6 +60,13 @@
   `initialize` (instructions) and `tools/list` (names, schemas, annotations), to REST `openapi.json` and to the
   REST and MCP error responses, from snapshots of the merge base and the PR (`scripts/wire_contract.py`).
   The error responses include a throttled REST request and a throttled MCP tool call.
+- Release workflow: the tagged commit must be on `main`, and `CHANGELOG.md` must have a dated section for the tag
+  (`## X.Y.Z (YYYY-MM-DD)`). After the PyPI upload it creates a GitHub Release with that section as its notes
+  and the sdist and wheel attached (`--prerelease` for `a`, `b`, `rc` and `.dev` versions).
+- CI's new `build` job runs on every pull request: `uv build`, `twine check --strict`, and the wheel installed
+  in a clean environment and imported from outside the checkout. The release publishes that job's `dist/`
+  artifact; the publish job holds `id-token: write`, downloads the files and uploads them, with no checkout
+  and no build.
 
 ### Docs
 
@@ -96,16 +103,6 @@
   `AdminMcpSite.excluded_models` keeps its defaults and still narrows only `resolve_entities` and the search index.
 - System checks `admin_api_mcp.E003` (malformed `ADMIN_API_MODELS` or `models=`) and `admin_api_mcp.E004` (unknown
   or non-lowercase label).
-
-### Development
-
-- Release workflow: the tagged commit must be on `main`, and `CHANGELOG.md` must have a dated section for the tag
-  (`## X.Y.Z (YYYY-MM-DD)`). After the PyPI upload it creates a GitHub Release with that section as its notes
-  and the sdist and wheel attached (`--prerelease` for `a`, `b`, `rc` and `.dev` versions).
-- CI's new `build` job runs on every pull request: `uv build`, `twine check --strict`, and the wheel installed
-  in a clean environment and imported from outside the checkout. The release publishes that job's `dist/`
-  artifact; the publish job holds `id-token: write`, downloads the files and uploads them, with no checkout
-  and no build.
 
 ### Docs
 
