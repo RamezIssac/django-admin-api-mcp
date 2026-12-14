@@ -47,8 +47,9 @@ changed page.
 - **Required to merge**: branch protection on `main` requires the lint job and the six Django x MCP SDK
   test jobs, with the job that lists them.
 - **PR reports**, posted as comments and not blocking: the mutation report of the changed lines
-  ([mutation.yml](../.github/workflows/mutation.yml)) and the public API names the PR adds, removes or
-  changes ([api-surface.yml](../.github/workflows/api-surface.yml)).
+  ([mutation.yml](../.github/workflows/mutation.yml)), and the public API names and the wire contract (MCP
+  `tools/list` and instructions, REST `openapi.json`, error responses) the PR adds, removes or changes
+  ([api-surface.yml](../.github/workflows/api-surface.yml)).
 - **Review**: a behaviour change starts as a decision in DESIGN.md, taken by Ramez. Agent-written pull
   requests open with "As Ramez's Agent:"; Ramez reviews them against the decision and merges.
 - **Release** ([release.yml](../.github/workflows/release.yml)): the tag must equal the package version, CI

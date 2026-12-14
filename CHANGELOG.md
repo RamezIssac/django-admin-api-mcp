@@ -37,6 +37,12 @@
   real use in a pilot ERP project and the ecosystem around it, tests kept meaningful by mutation testing, and proof
   of work. CI, required checks and the release workflow are described as the automation that keeps them in place.
 
+### Development
+
+- CI adds a "Wire contract" section to the `API surface` PR comment: the changes a PR makes to MCP
+  `initialize` (instructions) and `tools/list` (names, schemas, annotations), to REST `openapi.json` and to the
+  REST and MCP error responses, from snapshots of the merge base and the PR (`scripts/wire_contract.py`).
+
 ## 0.1.0 (2026-11-30)
 
 First release outside the alpha series. Changes since 0.1.0a3:

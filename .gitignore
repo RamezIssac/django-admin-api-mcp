@@ -10,3 +10,4 @@ build/
 .nox/
 mutants/
 api-surface/
+wire-contract/
