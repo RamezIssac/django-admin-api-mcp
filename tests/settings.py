@@ -38,3 +38,5 @@ STATIC_URL = "/static/"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # test-only hasher
 # Django 6.1+ reads MAILERS (the test runner swaps it to locmem); older versions ignore it.
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+# tests/test_search_sources_haystack.py (nox -s tests_sources): haystack reads this on import.
+HAYSTACK_CONNECTIONS = {"default": {"ENGINE": "haystack.backends.whoosh_backend.WhooshEngine", "STORAGE": "ram"}}

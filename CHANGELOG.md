@@ -33,6 +33,10 @@
   `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
   (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
   `SOURCES` keep their fingerprints and do not rebuild.
+- **Haystack source.** `admin_api_mcp.contrib.search.sources.haystack.HaystackSource` answers for its `MODELS`
+  from a django-haystack index: exact, prefix and fuzzy lookups on the document field of the connection
+  `OPTIONS["USING"]` (default `"default"`). Checks `admin_api_mcp_search.E002` (a `MODELS` label the connection has
+  no `SearchIndex` for) and `E003` (an unknown connection). django-haystack stays the project's own dependency.
 
 ### Changed
 

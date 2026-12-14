@@ -6,6 +6,7 @@
     uvx nox -s "tests(django=6.1, mcp=latest)"   # one combination (see `uvx nox -l`)
     uvx nox -s tests -- -k subadmin          # extra args go to pytest
     uvx nox -s tests_postgres                # search contrib on Postgres (POSTGRES_* env vars)
+    uvx nox -s tests_sources                 # search source adapters on their libraries
 
 Each combination gets its own venv (built by uv), with the dev dependencies of pyproject.toml
 and the Django / MCP SDK / django-subadmin versions of that row. ``uv run pytest`` keeps using
@@ -76,6 +77,18 @@ def tests_postgres(session: nox.Session) -> None:
     _PASSWORD / _DB (see tests/settings_postgres.py)."""
     session.install("-e", ".", *_dev_dependencies(), "django>=5.2,<5.3", MCPS["latest"], "psycopg[binary]")
     session.run("pytest", "-q", "-rs", "--ds", "tests.settings_postgres", *(session.posargs or POSTGRES_TESTS))
+
+
+# Libraries the search source adapters read (test-only: admin_api_mcp does not depend on them).
+SOURCE_LIBRARIES = ["django-haystack>=3.4", "whoosh-reloaded>=2.7.5"]
+
+
+@nox.session(python="3.13")
+def tests_sources(session: nox.Session) -> None:
+    """The search source tests with the adapters' libraries installed: Haystack on Whoosh."""
+    session.install("-e", ".", *_dev_dependencies(), "django>=6.1,<6.2", MCPS["latest"], *SOURCE_LIBRARIES)
+    tests = sorted(str(p) for p in Path("tests").glob("test_search_sources*.py"))
+    session.run("pytest", "-q", "-rs", *(session.posargs or tests))
 
 
 @nox.session(python="3.12")
