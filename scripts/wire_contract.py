@@ -18,34 +18,54 @@ import tempfile
 from pathlib import Path
 
 MCP_VERSION = "2025-06-18"
-MCP_HEADERS = {"HTTP_ACCEPT": "application/json, text/event-stream", "HTTP_MCP_PROTOCOL_VERSION": MCP_VERSION}
+MCP_ACCEPT = {"HTTP_ACCEPT": "application/json, text/event-stream"}
+MCP = {**MCP_ACCEPT, "HTTP_MCP_PROTOCOL_VERSION": MCP_VERSION}  # pragma: no mutate, these answers ignore it
 HEADERS = ("WWW-Authenticate", "Allow")
 SALES = "/api/v1/testapp/sales/"
-# name: (client, method, path, body, headers); method "tool" calls the MCP tool named in path with body.
-# Clients: "root" and "staff" (view client only) send API tokens, "anon" sends none.
+
+
+def message(method: str, params: dict) -> dict:
+    """One JSON-RPC request."""
+    return {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+
+
+def call(tool: str, arguments: dict) -> dict:
+    """A JSON-RPC ``tools/call`` request."""
+    return message("tools/call", {"name": tool, "arguments": arguments})
+
+
+TOOLS_LIST = message("tools/list", {})
+FOREIGN_ORIGIN = {**MCP, "HTTP_ORIGIN": "http://evil.example"}  # pragma: no mutate, any foreign origin
+# name: (client, method, path, body, headers); "root" and "staff" (view client only) send API tokens, "anon" none
 ERRORS = {
-    "REST 400 invalid JSON": ("root", "post", SALES, "{", {}),
+    "REST 400 invalid JSON": ("root", "post", SALES, "{", {}),  # pragma: no mutate, any broken JSON
     "REST 400 validation_failed": ("root", "post", SALES, {}, {}),
     "REST 401 no credentials": ("anon", "get", SALES, None, {}),
     "REST 403 no view permission": ("staff", "get", SALES, None, {}),
     "REST 404 unknown model": ("root", "get", "/api/v1/testapp/nope/", None, {}),
     "REST 405 method": ("root", "delete", SALES, None, {}),
-    "MCP 400 JSON-RPC parse error": ("root", "post", "/mcp/", "{", MCP_HEADERS),
-    "MCP 401 no token": ("anon", "post", "/mcp/", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, MCP_HEADERS),
-    "MCP 403 origin": ("root", "post", "/mcp/", {}, {**MCP_HEADERS, "HTTP_ORIGIN": "http://evil.example"}),
+    "MCP 400 JSON-RPC parse error": ("root", "post", "/mcp/", "{", MCP),
+    "MCP 401 no token": ("anon", "post", "/mcp/", TOOLS_LIST, MCP),
+    "MCP 403 origin": ("root", "post", "/mcp/", TOOLS_LIST, FOREIGN_ORIGIN),
     "MCP 405 GET": ("root", "get", "/mcp/", None, {}),
-    "MCP tool not_found": ("root", "tool", "describe_model", {"model": "testapp.nope"}, {}),
-    "MCP tool validation_failed": ("root", "tool", "create_object", {"model": "testapp.sales", "data": {}}, {}),
+    "MCP tool not_found": ("root", "post", "/mcp/", call("describe_model", {"model": "testapp.nope"}), MCP),
+    "MCP tool validation_failed": (
+        "root",
+        "post",
+        "/mcp/",
+        call("create_object", {"model": "testapp.sales", "data": {}}),
+        MCP,
+    ),
 }
 # The summary table names an entry one key deep (a tool, an error response); OpenAPI: path and method
 DEPTHS = {"REST openapi.json": 3}
-MAX_DIFF = 10_000  # characters per surface; four stay under the 65,000 pr-comment.yml posts
+MAX_DIFF = 10_000  # pragma: no mutate, characters per surface; four stay under the 65,000 pr-comment.yml posts
 MAX_NAMES = 20
 
 
 def snapshot(root: Path) -> dict:
     """The wire contract of the package and test app under ``root``, as each surface's JSON."""
-    sys.path.insert(0, str(root))
+    sys.path.insert(0, str(root))  # pragma: no mutate, sys.path[0] is scripts/ and holds no package
     os.environ["DJANGO_SETTINGS_MODULE"] = "tests.settings"
     import logging
 
@@ -54,7 +74,9 @@ def snapshot(root: Path) -> dict:
     django.setup()
     import admin_api_mcp
 
-    assert Path(admin_api_mcp.__file__).is_relative_to(root), f"admin_api_mcp loads from {admin_api_mcp.__file__}"
+    assert Path(admin_api_mcp.__file__).is_relative_to(root), (
+        f"admin_api_mcp loads from {admin_api_mcp.__file__}"
+    )  # pragma: no mutate, message text
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import Permission
     from django.core.management import call_command
@@ -67,38 +89,38 @@ def snapshot(root: Path) -> dict:
     logging.disable(logging.CRITICAL)
     call_command("migrate", verbosity=0)
     users = get_user_model().objects
-    staff = users.create_user("staff", "s@example.com", "pw", is_staff=True)
+    staff = users.create_user("staff", is_staff=True)  # pragma: no mutate, no response names the user
     staff.user_permissions.add(Permission.objects.get(codename="view_client"))
-    logins = {"root": users.create_superuser("root", "r@example.com", "pw"), "staff": staff}
+    logins = {"root": users.create_superuser("root"), "staff": staff}  # pragma: no mutate, no response names the user
     clients = {
         name: Client(HTTP_AUTHORIZATION=f"Bearer {ApiToken.objects.create_token(user, name)[1]}")
         for name, user in logins.items()
     }
     clients["anon"] = Client()
 
-    def rpc(method: str, params: dict, headers: dict = MCP_HEADERS):
-        """POST one JSON-RPC message to ``/mcp/`` as root."""
-        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-        return clients["root"].post("/mcp/", body, content_type="application/json", **headers)
+    def send(client: str, method: str, path: str, body: object, headers: dict):
+        """One request; a dict body is sent as JSON."""
+        data = body if body is None or isinstance(body, str) else json.dumps(body)
+        return getattr(clients[client], method)(path, data, content_type="application/json", **headers)
 
-    def respond(client: str, method: str, path: str, body: object, headers: dict) -> dict:
+    def respond(*request: object) -> dict:
         """One ERRORS request: status, the HEADERS it sets and the JSON body."""
-        if method == "tool":
-            response = rpc("tools/call", {"name": path, "arguments": body})
-        else:
-            data = body if body is None or isinstance(body, str) else json.dumps(body)
-            response = getattr(clients[client], method)(path, data, content_type="application/json", **headers)
+        response = send(*request)
         found = {name: response[name] for name in HEADERS if response.has_header(name)}
         return {"status": response.status_code, "headers": found, "body": json.loads(response.content)}
 
-    hello = {"protocolVersion": MCP_VERSION, "capabilities": {}, "clientInfo": {"name": "wire", "version": "1"}}
-    initialize = json.loads(rpc("initialize", hello, {"HTTP_ACCEPT": MCP_HEADERS["HTTP_ACCEPT"]}).content)["result"]
+    hello = {
+        "protocolVersion": MCP_VERSION,
+        "capabilities": {},
+        "clientInfo": {"name": "wire", "version": "1"},
+    }  # pragma: no mutate, the server echoes no client info
+    initialize = json.loads(send("root", "post", "/mcp/", message("initialize", hello), MCP_ACCEPT).content)["result"]
     del initialize["serverInfo"]["version"]  # the package version, not a contract
-    tools = json.loads(rpc("tools/list", {}).content)["result"]["tools"]
+    tools = json.loads(send("root", "post", "/mcp/", TOOLS_LIST, MCP).content)["result"]["tools"]
     return {
         "MCP initialize": initialize,
         "MCP tools/list": {tool["name"]: tool for tool in tools},
-        "REST openapi.json": clients["root"].get("/api/v1/openapi.json").json(),
+        "REST openapi.json": send("root", "get", "/api/v1/openapi.json", None, {}).json(),
         "Error responses": {name: respond(*request) for name, request in ERRORS.items()},
     }
 
@@ -106,12 +128,17 @@ def snapshot(root: Path) -> dict:
 def dump(root: Path) -> dict:
     """``snapshot(root)``, taken in a fresh interpreter: each tree imports its own package and test app."""
     cmd = [sys.executable, __file__, "--snapshot", str(root)]
-    return json.loads(subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, check=True, text=True).stdout)
+    run = subprocess.run(
+        cmd, cwd=root, stdout=subprocess.PIPE, check=True, text=True
+    )  # pragma: no mutate, json reads bytes; a failed run prints nothing
+    return json.loads(run.stdout)
 
 
 def git(*cmd: str) -> bytes:
     """The stdout of one git command."""
-    return subprocess.run(["git", *cmd], capture_output=True, check=True).stdout
+    return subprocess.run(
+        ["git", *cmd], capture_output=True, check=True
+    ).stdout  # pragma: no mutate, a failed git prints nothing
 
 
 def entries(value: object, depth: int, key: tuple = ()) -> dict:
@@ -134,7 +161,9 @@ def diff(before: object, after: object) -> str:
     )
     text = "\n".join(lines)
     if len(text) > MAX_DIFF:
-        text = text[: text.rfind("\n", 0, MAX_DIFF)] + "\n... cut here; rerun locally for the full diff"
+        text = (
+            text[: text.rfind("\n", 0, MAX_DIFF)] + "\n... cut here; rerun locally for the full diff"
+        )  # pragma: no mutate, text[0] is "-"
     return text
 
 
