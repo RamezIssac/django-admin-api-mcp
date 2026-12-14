@@ -56,8 +56,8 @@ mcp_site = AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["au
 - The argument (or a subclass's `models`) replaces the default, and `include` wins over `exclude`. A model the API
   site hides stays hidden.
 - A hidden model answers `not_found`, like a model that does not exist.
-- A rule set on a site is checked like `ADMIN_API_MODELS` (`admin_api_mcp.E003`, `admin_api_mcp.E004`); the default
-  is not, and may name apps the project does not install.
+- Every MCP site's rule is checked like `ADMIN_API_MODELS` (`admin_api_mcp.E003`, `admin_api_mcp.E004`). The five
+  default labels pass the check when their apps are not installed.
 
 ## Tools
 

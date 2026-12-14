@@ -125,6 +125,12 @@ class AdminMcpSite:
         warn_renamed("excluded_models", "resolve_excluded_models", EXCLUDED_MODELS_REMOVED_IN)
         return self.resolve_excluded_models
 
+    @excluded_models.setter
+    def excluded_models(self, labels) -> None:
+        """Deprecated name of ``resolve_excluded_models``."""
+        warn_renamed("excluded_models", "resolve_excluded_models", EXCLUDED_MODELS_REMOVED_IN)
+        self.resolve_excluded_models = tuple(labels)
+
     # --- policy hooks (override in a subclass) -------------------------------------------------
     def is_exposed(self, model_admin) -> bool:
         """Is ``model_admin`` served over MCP? Only when the API site serves it, ``models`` leaves it in and it

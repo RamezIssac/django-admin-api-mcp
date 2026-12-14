@@ -17,9 +17,9 @@ def check_middleware(app_configs=None, **kwargs):
     return []
 
 
-def models_rule_errors(rule, where: str) -> list:
-    """Errors in ``rule`` (``ADMIN_API_MODELS`` or an ``AdminApiSite(models=...)``): E003 for a malformed value,
-    E004 for a label that is not an installed app label or a lowercase ``app_label.model``."""
+def models_rule_errors(rule, where: str, optional=()) -> list:
+    """Errors in ``rule`` (``ADMIN_API_MODELS`` or a site's ``models``): E003 for a malformed value, E004 for a label
+    that is not an installed app label or a lowercase ``app_label.model``, unless it is in ``optional``."""
     shape = "a dict with 'exclude' and/or 'include' lists of app labels or 'app_label.model' labels"
     if not isinstance(rule, dict) or set(rule) - {"exclude", "include"}:
         return [checks.Error(f"{where} must be {shape}.", id="admin_api_mcp.E003")]
@@ -31,7 +31,7 @@ def models_rule_errors(rule, where: str) -> list:
         errors += [
             checks.Error(f"{where}[{key!r}]: unknown label {label!r}.", hint=hint, id="admin_api_mcp.E004")
             for label in labels
-            if (hint := _label_hint(label)) is not None
+            if label not in optional and (hint := _label_hint(label)) is not None
         ]
     return errors
 
@@ -67,19 +67,22 @@ def check_models_setting(app_configs=None, **kwargs):
 
 @checks.register(checks.Tags.urls)
 def check_site_models(app_configs=None, **kwargs):
-    """The ``models`` rule of every ``AdminApiSite`` and every ``AdminMcpSite`` that sets one must be well formed and
-    name known labels. The ``AdminMcpSite`` default may name apps the project does not install."""
+    """The ``models`` rule of every ``AdminApiSite`` and ``AdminMcpSite`` must be well formed and name known labels.
+    The labels of the ``AdminMcpSite`` default may name apps the project does not install."""
     _load_urlconf()
     from .mcp.sites import AdminMcpSite, all_mcp_sites
     from .sites import all_api_sites
 
-    rules = [(site.models, f"AdminApiSite {site.name!r} models") for site in all_api_sites() if site.models is not None]
-    rules += [
-        (site.models, f"AdminMcpSite {site.name!r} models")
-        for site in all_mcp_sites()
-        if site.models is not AdminMcpSite.models
+    errors = [
+        error
+        for site in all_api_sites()
+        if site.models is not None
+        for error in models_rule_errors(site.models, f"AdminApiSite {site.name!r} models")
     ]
-    return [error for rule, where in rules for error in models_rule_errors(rule, where)]
+    default = AdminMcpSite.models["exclude"]
+    for site in all_mcp_sites():
+        errors += models_rule_errors(site.models, f"AdminMcpSite {site.name!r} models", optional=default)
+    return errors
 
 
 @checks.register(checks.Tags.urls)

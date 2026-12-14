@@ -183,7 +183,7 @@ def test_mcp_rule_never_adds_back_what_the_api_site_hides(mcp, data, settings):
 
 
 def test_checks_read_the_mcp_sites():
-    """The default MCP rule is not checked (it may name apps a project does not install); a rule set on a site is."""
+    """An MCP site's rule is checked; the labels of the default may name apps a project does not install."""
     default = AdminMcpSite(api_site, name="exposed_default_mcp")
     bad = AdminMcpSite(api_site, name="exposed_bad_mcp", models={"include": ["nope"]})
     assert [e.msg for e in checks.check_site_models()] == [
@@ -216,3 +216,18 @@ def test_excluded_models_attribute_is_deprecated():
 
     assert caught[0].filename == __file__
     assert OldSite.resolve_excluded_models == ("testapp.client",)
+
+
+def test_default_labels_pass_the_check_without_their_apps(settings):
+    settings.INSTALLED_APPS = [app for app in settings.INSTALLED_APPS if app != "django.contrib.sessions"]
+    rule = {**AdminMcpSite.models, "include": ["auth.user"]}
+    assert [e.msg for e in checks.models_rule_errors(rule, "r")] == ["r['exclude']: unknown label 'sessions'."]
+    assert checks.models_rule_errors(rule, "r", optional=AdminMcpSite.models["exclude"]) == []
+
+
+def test_excluded_models_attribute_set_is_deprecated():
+    mcp_site = AdminMcpSite(api_site, name="exposed_set_old")
+    with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
+        mcp_site.excluded_models = ["testapp.sales"]
+    assert caught[0].filename == __file__
+    assert mcp_site.resolve_excluded_models == ("testapp.sales",)

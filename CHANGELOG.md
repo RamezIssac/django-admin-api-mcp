@@ -8,8 +8,8 @@
   (and the `models=` argument) takes the `{"exclude": [...], "include": [...]}` rule of `ADMIN_API_MODELS` and
   applies it after the API site's rule, in every MCP tool, `tools/list` view tools, `resolve_entities` and the
   search index. Its default excludes those five labels; REST is unchanged. A project whose agent reads users or
-  groups lists them: `AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["auth.user"]})`. A rule
-  set on a site is checked by `admin_api_mcp.E003` and `admin_api_mcp.E004`.
+  groups lists them: `AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["auth.user"]})`. Every MCP
+  site's rule is checked by `admin_api_mcp.E003` and `admin_api_mcp.E004`; the five default labels pass without their apps.
 
 ### Deprecated
 
