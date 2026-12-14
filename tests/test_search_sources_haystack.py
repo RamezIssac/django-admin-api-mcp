@@ -42,10 +42,9 @@ class PartyIndex(indexes.SearchIndex, indexes.Indexable):
 def index(settings, indexer):
     """The Haystack source owning Client; ``index(*objects)`` writes their documents."""
     settings.ADMIN_API_SEARCH = {"SOURCES": {"site": {"BACKEND": HAYSTACK, "MODELS": ["testapp.client"]}}}
-    connections["default"].get_unified_index().build(indexes=[ClientIndex(), PartyIndex()])
-    backend = connections["default"].get_backend()
+    unified, backend = connections["default"].get_unified_index(), connections["default"].get_backend()
+    unified.build(indexes=[ClientIndex(), PartyIndex()])
     backend.clear()
-    unified = connections["default"].get_unified_index()
     yield lambda *objects: [backend.update(unified.get_index(type(obj)), [obj]) for obj in objects]
     backend.clear()
     get_sources.cache_clear()

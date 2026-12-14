@@ -12,7 +12,7 @@ from django.core.exceptions import ImproperlyConfigured
 from haystack import connections
 from haystack.query import SQ, SearchQuerySet
 
-from .base import SearchSource
+from .base import SearchSource, SourceQuery
 
 
 class HaystackSource(SearchSource):
@@ -24,7 +24,7 @@ class HaystackSource(SearchSource):
         """The Haystack connection alias."""
         return self.options.get("USING", "default")
 
-    def search(self, query):
+    def search(self, query: SourceQuery) -> list[tuple]:
         """``(model, pk)`` of the documents of ``query.models`` matching ``query.text``, best first."""
         text, field = query.text, connections[self.using].get_unified_index().document_field
         lookups = SQ(**{field: text}) | SQ(**{f"{field}__startswith": text}) | SQ(**{f"{field}__fuzzy": text})
