@@ -200,3 +200,10 @@ def test_main_compares_the_merge_base_with_the_working_tree(tmp_path, monkeypatc
     assert f'-      "detail": "{NOT_FOUND}",\n+      "detail": "Gone.",' in text
     assert summary.read_text() == text
     assert capsys.readouterr().out == text + "\n"
+
+
+def test_a_failed_snapshot_or_git_command_raises(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        wire.dump(tmp_path)
+    with pytest.raises(subprocess.CalledProcessError):
+        wire.git("-C", str(tmp_path), "rev-parse", "HEAD")

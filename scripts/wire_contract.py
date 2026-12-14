@@ -35,6 +35,7 @@ def call(tool: str, arguments: dict) -> dict:
 
 
 TOOLS_LIST = message("tools/list", {})
+UNKNOWN_MODEL = {"model": "testapp.nope"}  # pragma: no mutate, any unknown label
 FOREIGN_ORIGIN = {**MCP, "HTTP_ORIGIN": "http://evil.example"}  # pragma: no mutate, any foreign origin
 # name: (client, method, path, body, headers); "root" and "staff" (view client only) send API tokens, "anon" none
 ERRORS = {
@@ -48,7 +49,7 @@ ERRORS = {
     "MCP 401 no token": ("anon", "post", "/mcp/", TOOLS_LIST, MCP),
     "MCP 403 origin": ("root", "post", "/mcp/", TOOLS_LIST, FOREIGN_ORIGIN),
     "MCP 405 GET": ("root", "get", "/mcp/", None, {}),
-    "MCP tool not_found": ("root", "post", "/mcp/", call("describe_model", {"model": "testapp.nope"}), MCP),
+    "MCP tool not_found": ("root", "post", "/mcp/", call("describe_model", UNKNOWN_MODEL), MCP),
     "MCP tool validation_failed": (
         "root",
         "post",
@@ -74,9 +75,7 @@ def snapshot(root: Path) -> dict:
     django.setup()
     import admin_api_mcp
 
-    assert Path(admin_api_mcp.__file__).is_relative_to(root), (
-        f"admin_api_mcp loads from {admin_api_mcp.__file__}"
-    )  # pragma: no mutate, message text
+    assert Path(admin_api_mcp.__file__).is_relative_to(root), admin_api_mcp.__file__
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import Permission
     from django.core.management import call_command
@@ -109,11 +108,8 @@ def snapshot(root: Path) -> dict:
         found = {name: response[name] for name in HEADERS if response.has_header(name)}
         return {"status": response.status_code, "headers": found, "body": json.loads(response.content)}
 
-    hello = {
-        "protocolVersion": MCP_VERSION,
-        "capabilities": {},
-        "clientInfo": {"name": "wire", "version": "1"},
-    }  # pragma: no mutate, the server echoes no client info
+    client_info = {"name": "wire", "version": "1"}  # pragma: no mutate, the server echoes no client info
+    hello = {"protocolVersion": MCP_VERSION, "capabilities": {}, "clientInfo": client_info}
     initialize = json.loads(send("root", "post", "/mcp/", message("initialize", hello), MCP_ACCEPT).content)["result"]
     del initialize["serverInfo"]["version"]  # the package version, not a contract
     tools = json.loads(send("root", "post", "/mcp/", TOOLS_LIST, MCP).content)["result"]["tools"]
@@ -128,17 +124,12 @@ def snapshot(root: Path) -> dict:
 def dump(root: Path) -> dict:
     """``snapshot(root)``, taken in a fresh interpreter: each tree imports its own package and test app."""
     cmd = [sys.executable, __file__, "--snapshot", str(root)]
-    run = subprocess.run(
-        cmd, cwd=root, stdout=subprocess.PIPE, check=True, text=True
-    )  # pragma: no mutate, json reads bytes; a failed run prints nothing
-    return json.loads(run.stdout)
+    return json.loads(subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, check=True).stdout)
 
 
 def git(*cmd: str) -> bytes:
     """The stdout of one git command."""
-    return subprocess.run(
-        ["git", *cmd], capture_output=True, check=True
-    ).stdout  # pragma: no mutate, a failed git prints nothing
+    return subprocess.run(["git", *cmd], capture_output=True, check=True).stdout
 
 
 def entries(value: object, depth: int, key: tuple = ()) -> dict:
@@ -161,9 +152,7 @@ def diff(before: object, after: object) -> str:
     )
     text = "\n".join(lines)
     if len(text) > MAX_DIFF:
-        text = (
-            text[: text.rfind("\n", 0, MAX_DIFF)] + "\n... cut here; rerun locally for the full diff"
-        )  # pragma: no mutate, text[0] is "-"
+        text = text[:MAX_DIFF].rpartition("\n")[0] + "\n... cut here; rerun locally for the full diff"
     return text
 
 
@@ -208,7 +197,7 @@ def report(before: dict, after: dict, base: str, base_sha: str) -> str:
 def main() -> None:
     """Snapshot the merge base of BASE and HEAD and the working tree, and write the report."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("base", nargs="?", default="origin/main")
+    parser.add_argument("base", nargs="?", default="origin/main")  # pragma: no mutate, CI passes BASE
     parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.snapshot:
