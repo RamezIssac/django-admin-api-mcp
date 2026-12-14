@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 
-from ...conf import get_engine
+from ...conf import get_engine, get_sources
 from ...indexer import get_indexer
 
 
@@ -17,7 +17,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, action=None, batch_size=1000, **options):
         engine = get_engine()
-        problems = engine.check()
+        problems = engine.check() + [p for s in get_sources() for p in s.check() if p.is_serious()]
         if problems:
             raise CommandError(" ".join(f"{p.msg} {p.hint}" for p in problems))
         engine.prepare()
