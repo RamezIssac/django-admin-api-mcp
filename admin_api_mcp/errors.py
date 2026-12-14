@@ -75,7 +75,7 @@ class Throttled(ApiError):
         """The JSON 429, with ``Retry-After`` when the call says when to retry."""
         response = super().as_response()
         if "retry_after" in self.extra:
-            response["Retry-After"] = str(self.extra["retry_after"])
+            response["Retry-After"] = str(self.extra["retry_after"])  # pragma: no mutate, headers ignore case
         return response
 
 

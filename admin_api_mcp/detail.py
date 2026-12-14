@@ -92,7 +92,7 @@ def serialize_inlines(model_admin, request, obj) -> tuple[dict, dict]:
         if not qs.query.order_by and not qs.ordered:
             qs = qs.order_by("pk")
         redactor = Redactor(inline, request)
-        rows = list(qs[: max_rows + 1])
+        rows = list(qs[: max_rows + 1])  # pragma: no mutate, a larger slice is cut to max_rows too
         if len(rows) > max_rows:
             rows, more[prefix] = rows[:max_rows], qs.count() - max_rows
         out[prefix] = [
