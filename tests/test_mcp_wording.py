@@ -240,6 +240,37 @@ def test_pk_still_accepted_as_alias(call, data, caplog):
     assert err and out["error"] == "invalid_arguments"
 
 
+def test_alias_schemas_name_the_removal_release(mcp):
+    props = mcp.get_tool("run_action").input_schema["properties"]
+    assert props["pks"] == {
+        "type": "array",
+        "items": {"type": ["integer", "string"], "description": "ID of the record."},
+        "description": "Deprecated alias of 'ids', removed in 0.5.0.",
+    }
+    assert mcp.get_tool("get_object").input_schema["properties"]["pk"]["description"] == (
+        "Deprecated alias of 'id', removed in 0.5.0."
+    )
+
+
+@pytest.mark.parametrize(
+    "properties, args, pk, params",
+    [
+        ({}, {"pk": 5}, 5, {}),  # the deprecated alias of 'id'
+        ({"id": {"type": "integer"}}, {"pk": 5, "id": 9}, 5, {"id": 9}),  # 'id' is the view's own param
+    ],
+)
+def test_view_tool_record_argument(mcp, rf, superuser, monkeypatch, properties, args, pk, params):
+    """A detail view tool reads the record from 'id' (alias 'pk'), or from 'pk' when the view has a param 'id'."""
+    model_admin = dict(api_site.exposed_admins())[Client]
+    spec = mcp_handlers.custom_views.declared_views(model_admin)["statement"]
+    spec = type(spec)(**{**vars(spec), "form_class": None, "properties": properties})
+    monkeypatch.setattr(mcp_handlers, "execute_view", lambda *a, **kw: {"pk": kw["pk"], "params": kw["params"]})
+    request = rf.post("/mcp/")
+    request.user = superuser
+    tool = mcp_handlers.view_tool(mcp, model_admin, spec)
+    assert tool.handler(mcp, request, args) == {"pk": pk, "params": params}
+
+
 def test_inline_row_id_updates_the_row(call, data):
     item = data["item"]
     args = {
