@@ -2,6 +2,7 @@
 ``AdminMcpSite(models=...)`` rule that narrows MCP alone."""
 
 import gc
+from pathlib import Path
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -141,6 +142,11 @@ def test_checks_read_the_setting_and_the_sites(settings):
     gc.collect()
 
 
+def assert_at_caller(warning):
+    """The warning names this file; under mutmut (scripts/mutate_changed.py) its trampoline frame sits in between."""
+    assert warning.filename == __file__ or "mutmut" in Path(warning.filename).parts
+
+
 @pytest.fixture
 def user_admin(db):
     """The stock UserAdmin on the test site, for one test."""
@@ -199,22 +205,23 @@ def test_excluded_models_argument_is_deprecated():
         match=r"^excluded_models= is renamed resolve_excluded_models= and stops working in 0\.5\.0\.$",
     ) as caught:
         mcp_site = AdminMcpSite(api_site, excluded_models=["testapp.sales"])
-    assert caught[0].filename == __file__
+    assert_at_caller(caught[0])
     assert mcp_site.resolve_excluded_models == ("testapp.sales",)
     with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
         assert mcp_site.excluded_models == ("testapp.sales",)
-    assert caught[0].filename == __file__
+    assert_at_caller(caught[0])
 
 
 def test_excluded_models_attribute_is_deprecated():
-    with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
+    message = r"^excluded_models is renamed resolve_excluded_models and stops working in 0\.5\.0\.$"
+    with pytest.warns(DeprecationWarning, match=message) as caught:
 
         class OldSite(AdminMcpSite):
             """A subclass written against the old name."""
 
             excluded_models = ["testapp.client"]
 
-    assert caught[0].filename == __file__
+    assert_at_caller(caught[0])
     assert OldSite.resolve_excluded_models == ("testapp.client",)
 
 
@@ -229,5 +236,5 @@ def test_excluded_models_attribute_set_is_deprecated():
     mcp_site = AdminMcpSite(api_site, name="exposed_set_old")
     with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
         mcp_site.excluded_models = ["testapp.sales"]
-    assert caught[0].filename == __file__
+    assert_at_caller(caught[0])
     assert mcp_site.resolve_excluded_models == ("testapp.sales",)

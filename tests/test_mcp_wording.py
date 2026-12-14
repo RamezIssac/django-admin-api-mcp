@@ -254,17 +254,18 @@ def test_alias_schemas_name_the_removal_release(mcp):
 
 
 @pytest.mark.parametrize(
-    "properties, args, pk, params",
+    "detail, properties, args, pk, params",
     [
-        ({}, {"pk": 5}, 5, {}),  # the deprecated alias of 'id'
-        ({"id": {"type": "integer"}}, {"pk": 5, "id": 9}, 5, {"id": 9}),  # 'id' is the view's own param
+        (True, {}, {"pk": 5}, 5, {}),  # the deprecated alias of 'id'
+        (True, {"id": {"type": "integer"}}, {"pk": 5, "id": 9}, 5, {"id": 9}),  # 'id' is the view's own param
+        (False, {}, {"pk": 5}, None, {}),  # a list view takes no record
     ],
 )
-def test_view_tool_record_argument(mcp, rf, superuser, monkeypatch, properties, args, pk, params):
+def test_view_tool_record_argument(mcp, rf, superuser, monkeypatch, detail, properties, args, pk, params):
     """A detail view tool reads the record from 'id' (alias 'pk'), or from 'pk' when the view has a param 'id'."""
     model_admin = dict(api_site.exposed_admins())[Client]
     spec = mcp_handlers.custom_views.declared_views(model_admin)["statement"]
-    spec = type(spec)(**{**vars(spec), "form_class": None, "properties": properties})
+    spec = type(spec)(**{**vars(spec), "form_class": None, "properties": properties, "detail": detail})
     monkeypatch.setattr(mcp_handlers, "execute_view", lambda *a, **kw: {"pk": kw["pk"], "params": kw["params"]})
     request = rf.post("/mcp/")
     request.user = superuser

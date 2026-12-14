@@ -138,7 +138,7 @@ class AdminMcpSite:
         return (
             self.api_site.is_exposed(model_admin)
             and rule_allows(model_admin.model, self.models)
-            and getattr(model_admin, "mcp_enabled", True) is not False
+            and getattr(model_admin, "mcp_enabled", True) is not False  # pragma: no mutate, None is not False either
         )
 
     def get_model_description(self, model_admin, request) -> str | None:

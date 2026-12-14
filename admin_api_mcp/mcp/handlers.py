@@ -481,7 +481,8 @@ def run_action(site, request, args) -> dict:
     if _arg(args, "all", bool, required=False, default=False):
         payload["all"] = True
     else:
-        payload["pks"] = _arg({"ids": _aliased(args, "ids", "pks")}, "ids", list, required=False, default=[])
+        ids = _aliased(args, "ids", "pks")
+        payload["pks"] = _arg({"ids": ids}, "ids", list, required=False)  # pragma: no mutate, None is falsy too
     payload["confirm"] = _arg(args, "confirm", bool, required=False, default=False)
     request = _with_query(request, _filters_query(args))
     name, token = _arg(args, "action", str), args.get("confirm_token")
