@@ -864,7 +864,8 @@ the test client, gatekeeping, ASGI), `test_mcp_stdio.py` (official client in-pro
 `test_mcp_conformance.py` (official client vs. live HTTP server and a real `mcp_serve`
 subprocess, in both the 2025-11-25 handshake era and the 2026-07-28 stateless era).
 `noxfile.py` (`uvx nox`): Django 4.2 / 5.2 / 6.1 × `mcp` 2.3.0 / latest `<3`, each Django on
-the lowest Python it supports within our range (3.10 / 3.12 / 3.13), plus a `lint` session.
+the lowest Python it supports within our range (3.10 / 3.12 / 3.13), one row each for Python 3.11
+(Django 5.2), Django 6.0 (Python 3.12) and Python 3.14 (Django 6.1), plus a `lint` session.
 
 ---
 

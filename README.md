@@ -196,7 +196,7 @@ source of the project's latest release on PyPI (version in the last row), django
 | Bulk writes | No | No | Yes | Yes | No | No |
 | MCP implementation | Official Python SDK | FastMCP | Own JSON-RPC | Own JSON-RPC | Own JSON-RPC on `mcp-types` | Own JSON-RPC |
 | Transports | Streamable HTTP, stdio | Streamable HTTP | HTTP, stdio | HTTP | HTTP | HTTP |
-| Django (PyPI classifiers) | 4.2, 5.2, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 4.2 to 6.0 | 5.2 to 6.1 | 4.1, 4.2, 5.2 |
+| Django (PyPI classifiers) | 4.2, 5.2, 6.0, 6.1 | 5.2 to 6.1 | 3.2 to 6.0 | 4.2 to 6.0 | 5.2 to 6.1 | 4.1, 4.2, 5.2 |
 | Lines of code (Python, tests excluded) | 5,947 (main) | 2,208 (0.6.0) | 4,496 (0.12.0) | 1,477 (1.5.0) | 2,641 (0.2.0) | 7,306 (0.9.2) |
 
 Lines of code: measured on 2026-12-14 with [cloc](https://github.com/AlDanial/cloc) 2.12 on the import

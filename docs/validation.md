@@ -41,8 +41,9 @@ changed page.
 
 - **CI** ([ci.yml](../.github/workflows/ci.yml)), on every pull request and push to `main`: ruff, ruff
   format and [zizmor](https://docs.zizmor.sh); the full suite on Django 4.2, 5.2 and 6.1 with the lowest and
-  latest MCP SDK, Python 3.10, 3.11, 3.12 and 3.13, django-subadmin and Postgres for the search index
-  ([noxfile.py](../noxfile.py)). Deprecation, resource and runtime warnings fail the run.
+  latest MCP SDK, Django 6.0 with the latest, Python 3.10 to 3.14, django-subadmin and Postgres for the search
+  index ([noxfile.py](../noxfile.py)). A weekly run on `main` picks up new releases. Deprecation, resource and
+  runtime warnings fail the run.
 - **Required to merge**: branch protection on `main` requires the lint job and the six Django x MCP SDK
   test jobs, with the job that lists them.
 - **PR reports**, posted as comments and not blocking: the mutation report of the changed lines
