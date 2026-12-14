@@ -42,6 +42,18 @@ uv run scripts/api_surface.py origin/main   # BASE: the branch the PR targets; g
 
 The report prints and stays in `api-surface/comment.md`.
 
+The same workflow appends a "Wire contract" section: what the PR changes in the test app's MCP `initialize` result
+(instructions, capabilities) and `tools/list` (names, input and output schemas, annotations), the REST
+`openapi.json` and a fixed list of error responses (REST and MCP, status, headers and body). It snapshots the merge
+base and the working tree in their own interpreter and lists the tools, OpenAPI operations and error responses
+added, removed or changed, with a diff per surface. Run the same check locally:
+
+```bash
+uv run python scripts/wire_contract.py origin/main   # BASE: the branch the PR targets
+```
+
+The section prints and stays in `wire-contract/comment.md`. The error responses are the `ERRORS` table in the script.
+
 The `PR comment` workflow (`.github/workflows/pr-comment.yml`) posts both reports on the PR, fork PRs included: one
 comment per report, found by the marker on its first line and updated on each push.
 
