@@ -125,8 +125,8 @@ class SearchEntityBackend:
             if not paths:
                 continue
             codes, content_type = code_fields(target), content_type_of(target.model)
-            code_paths = frozenset(p for p in paths if p.rsplit("__", 1)[-1] in codes)
-            by_ct[content_type.pk] = (target, Scope([content_type], paths, code_paths, target.queryset))
+            code_paths = frozenset(p for p in paths if p.split("__")[-1] in codes)
+            by_ct[content_type.pk] = (target, Scope([], code_fields=code_paths))  # scoring reads code_fields only
             by_source.setdefault(source_for(target.model), {})[target.model] = (target, content_type, paths)
         rows, capped = [], False
         for source, of_model in by_source.items():
@@ -160,7 +160,7 @@ class SearchEntityBackend:
         for pk, *values in target.queryset.filter(pk__in=pks).order_by("pk").values_list("pk", *paths):
             for path, norm in zip(paths, map(fold, values)):
                 if match_text(wanted, norm):
-                    score = 0.0
+                    score = 0.0  # pragma: no mutate, engine_score is read for fuzzy rows only
                 elif (score := similarity(wanted, norm)) < self.source_similarity:
                     continue
                 rows.append(EngineHit(content_type, str(pk), path, norm, engine_score=score))

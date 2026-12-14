@@ -13,10 +13,11 @@ from admin_api_mcp.contrib.search.checks import check_sources
 from admin_api_mcp.contrib.search.conf import get_sources, search_settings, source_for
 from admin_api_mcp.contrib.search.models import SearchEntry, SearchIndexState
 from admin_api_mcp.contrib.search.sources.base import SearchSource, SourceQuery
+from tests import search_site
 from tests.search_site import picks
 from tests.test_search_index import rows
 from tests.testapp import admin as testadmin
-from tests.testapp.models import Client, Party, Sales
+from tests.testapp.models import Client, Party, Payment, PaymentLine, Sales
 
 MEMORY = "tests.test_search_sources.MemorySource"
 
@@ -140,6 +141,25 @@ def test_a_target_without_allowed_fields_skips_the_source(source, search_resolve
     assert source.queries == []
 
 
+def test_a_target_without_value_paths_leaves_the_next_one(settings, indexer, search_resolve, monkeypatch):
+    settings.ADMIN_API_SEARCH = sources_setting("testapp.client", "testapp.party")
+    source = get_sources()[0]
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_search_fields", ["nope"], raising=False)  # no value path
+    party = Party.objects.create(name="Zed works")
+    source.add(party)
+    out = search_resolve({"text": "zed", "models": ["testapp.client", "testapp.party"]})
+    assert picks(out["objects"], "model", "id") == [("testapp.party", party.pk)]
+    get_sources.cache_clear()
+
+
+def test_a_contains_match_is_kept_below_the_similarity_floor(source, search_resolve):
+    client = Client.objects.create(name="Abcdefzed")
+    source.add(client)
+    assert similarity("zed", "abcdefzed") < 0.7
+    out = search_resolve({"text": "zed", "models": ["testapp.client"]})
+    assert picks(out["objects"], "id", "match") == [(client.pk, "contains")]
+
+
 def test_the_admin_queryset_scopes_source_rows(source, search_resolve):
     source.add(Client.objects.create(name="Bzed hidden"))  # ClientAdmin's API queryset: names starting with "A"
     visible = Client.objects.create(name="Azed")
@@ -184,6 +204,20 @@ def test_code_fields_and_relation_paths_are_rematched(settings, indexer, search_
     get_sources.cache_clear()
 
 
+def test_a_code_field_at_the_end_of_a_long_relation_path(settings, indexer, search_resolve, monkeypatch):
+    settings.ADMIN_API_SEARCH = sources_setting("testapp.payment")
+    source = get_sources()[0]
+    api_admin = search_site.api_site.get_api_admin(search_site.site._registry[Payment])
+    monkeypatch.setattr(api_admin, "search_fields", ["lines__sales__slug"])
+    sale = Sales.objects.create(slug="S-9", client=Client.objects.create(name="Acme"))
+    payment = Payment.objects.create(client=sale.client)
+    PaymentLine.objects.create(payment=payment, sales=sale)
+    source.add(payment, "S-9")
+    out = search_resolve({"text": "s-9", "models": ["testapp.payment"]})
+    assert picks(out["objects"], "id", "match", "matched_field") == [(payment.pk, "exact_code", "lines__sales__slug")]
+    get_sources.cache_clear()
+
+
 # --- the similarity floor -------------------------------------------------------------------
 @pytest.mark.parametrize(
     "term, value, expected",
@@ -198,6 +232,7 @@ def test_code_fields_and_relation_paths_are_rematched(settings, indexer, search_
         ("zebre", " ".join(["x"] * 63 + ["zebra"]), 0.8),
         ("zebre", " ".join(["x"] * 64 + ["zebra"]), 0.0),  # past the first 64 words
         ("zebre", "", 0.0),
+        ("ali x", "foo ali", 0.5),  # runs of two words only: not "ali" alone (0.75)
     ],
 )
 def test_similarity(term, value, expected):
