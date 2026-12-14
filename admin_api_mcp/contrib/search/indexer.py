@@ -213,7 +213,7 @@ class Indexer:
         total, done, label = queryset.count(), 0, model._meta.label_lower
         batch: list = []
 
-        def write_batch():
+        def write_batch() -> None:
             entries = []
             for obj in batch:
                 content_type, admin_model = self.row_target(obj)
