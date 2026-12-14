@@ -13,5 +13,5 @@ jobs:
     permissions: {contents: read, pull-requests: write}
     with:
       advisory: true
-      install: python -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e . --group dev
-      test-command: python -m pytest -q -p no:cacheprovider --deselect tests/test_mcp_conformance.py::test_stdio
+      install: python -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e . --group dev --group sources
+      test-command: python -m pytest -q -p no:cacheprovider --ds tests.settings_sources --deselect tests/test_mcp_conformance.py::test_stdio

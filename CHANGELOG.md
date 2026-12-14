@@ -74,8 +74,8 @@
   and no build.
 - CI job `sources` (nox session `tests_sources`, `tests/settings_sources.py`) runs the search source adapter tests
   with the libraries they read: modelsearch on SQLite FTS5, its index written by the django-tasks immediate backend.
-  The libraries live in the `sources` dependency group of `pyproject.toml`; the Mutation workflow installs it and runs
-  under `tests.settings_sources`.
+  The libraries live in the `sources` dependency group of `pyproject.toml`; the Mutation and qa-gates workflows install
+  it and run under `tests.settings_sources`.
 
 ### Docs
 
