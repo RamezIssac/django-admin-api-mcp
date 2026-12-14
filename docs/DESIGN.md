@@ -952,12 +952,16 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `rebuild_search_index` iterates each model's base manager in batches (one transaction each,
   progress per batch), then prunes rows of that model not written by the run. `search_index
   ensure` refreshes model rows and rebuilds models whose fingerprint (index fields, `LANGUAGES`,
-  engine, `INDEX_FORMAT`) differs from `SearchIndexState`; models no longer indexed lose their
-  rows.
+  engine, `INDEX_FORMAT`, and the engine's `identity()` when it is not empty) differs from
+  `SearchIndexState`; models no longer indexed lose their rows.
 - **Engines.** `ADMIN_API_SEARCH = {"DEFAULT_ENGINE": ..., "ENGINES": {name: {"BACKEND", "OPTIONS"}}}`
   merged over the `db` default. Interface `engines.base.SearchEngine`: `upsert(entries)`,
   `delete_rows(content_type, object_pk, fields)`, `replace_model_rows(rows)`,
-  `prune(content_types, older_than)`, `search(query) -> list[Hit]`, flag `scope_pushdown`. `Hit`
+  `prune(content_types, older_than)`, `search(query) -> list[Hit]`, flag `scope_pushdown`, and three
+  hooks with no-op defaults: `prepare()` (create the index, apply its settings; both commands call it
+  before their first write), `flush()` (wait for queued writes, raise on a failed one; called after
+  the model rows are replaced and after each model's prune) and `identity() -> str` (names the stored
+  index; a non-empty value joins the fingerprint, `""` keeps the `db` fingerprints of 0.1.0). `Hit`
   carries `content_type`, `object_pk`, `field`, `norm`, `engine_score` (0 to 1). One engine holds the rows; with an external engine the table stays empty.
 - **Query.** The backend turns the tool's targets into scopes (content types incl. owned
   subclasses, the live search fields, code fields, the target queryset with `limit_choices_to`)
