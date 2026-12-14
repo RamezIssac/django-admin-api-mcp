@@ -27,6 +27,7 @@ from tests.sourcesapp.admin import mcp_site
 from tests.sourcesapp.models import Customer, Product
 
 BACKEND = "admin_api_mcp.contrib.search.sources.modelsearch.ModelSearchSource"
+TYPO_BACKENDS = {"typo": {"BACKEND": "tests.test_search_sources_modelsearch.TypoBackend"}}
 
 
 class TypoBackend(SQLiteSearchBackend):
@@ -111,7 +112,7 @@ def test_models_come_one_after_another_and_an_unindexed_model_finds_nothing(sour
 
 
 def test_fuzzy_runs_where_the_backend_supports_it(settings, indexer):
-    settings.MODELSEARCH_BACKENDS = {"typo": {"BACKEND": "tests.test_search_sources_modelsearch.TypoBackend"}}
+    settings.MODELSEARCH_BACKENDS = TYPO_BACKENDS
     acme = Customer.objects.create(name="Acme Trading")
     sqlite = ModelSearchSource("site", {}, ["sourcesapp.customer"])
     assert sqlite.search(SourceQuery("acmee", (Customer,), limit=10)) == []  # SQLite raises on Fuzzy
@@ -181,7 +182,7 @@ def test_the_admin_queryset_scopes_modelsearch_rows(source, resolve):
 def test_a_typo_is_found_only_with_fuzzy(settings, source, resolve):
     acme = Customer.objects.create(name="Acme Trading")
     assert resolve({"text": "acmee", "models": ["sourcesapp.customer"]})["objects"]["status"] == "none"
-    settings.MODELSEARCH_BACKENDS = {"typo": {"BACKEND": "tests.test_search_sources_modelsearch.TypoBackend"}}
+    settings.MODELSEARCH_BACKENDS = TYPO_BACKENDS
     settings.ADMIN_API_SEARCH = sources_setting("sourcesapp.customer", BACKEND="typo")
     out = resolve({"text": "acmee", "models": ["sourcesapp.customer"]})
     assert picks(out["objects"], "id", "match", "confidence") == [(acme.pk, "fuzzy", 0.53)]  # 0.6 x 0.89
