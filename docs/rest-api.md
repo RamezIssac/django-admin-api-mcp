@@ -213,6 +213,34 @@ class ApiSite(AdminApiSite):
 Note: count calls in a shared cache (Redis, Memcached, the database) and not in `LocMemCache`, because each
 worker process keeps its own `LocMemCache` counts.
 
+## Audit
+
+Every REST request and MCP tool call logs one INFO record to the `admin_api_mcp.audit` logger, with the record as
+`extra={"audit": {...}}`:
+
+| Key | REST | MCP |
+|---|---|---|
+| `channel` | `API` | `MCP` |
+| `operation` | method and URL name, `PATCH object` | tool name, `update_object` |
+| `user`, `token`, `ip` | user pk, token prefix, `REMOTE_ADDR` | the same |
+| `model`, `pk`, `view`, `action` | from the URL; `model` is the resolved path, `app.parent/child` when nested | the arguments |
+| `pks`, `all` | an action's body | `ids`, `all` |
+| `dry_run` | `?dry_run=1` | `dry_run` |
+| `confirm` | a `Confirm-Token` header was sent | `confirm=true` |
+| `outcome` | `ok` or the error code | the same |
+
+Request bodies, `data`, `params` and confirm tokens are left out; caller strings are logged with `repr`.
+Refused requests are recorded too: a 401 has `user` `None`.
+
+API writes and deletes record the admin's LogEntry with a note naming the channel and the token prefix:
+`Changed Status. Via API, token 1a2b3c4d.`, `Via MCP, token 1a2b3c4d.` for a delete, and `Via API.` for a
+session login. A write view run on one record logs `Ran <view title>.` with the same note, without its parameter
+values; write views on no single record log no LogEntry. The HTML admin keeps Django's structured message.
+
+The logger was `admin_api_mcp.mcp.audit` (MCP only, record attribute `mcp_audit` with `tool`) until 0.2.0. While
+a project configures that name (a handler or a level), MCP records go there, with `mcp_audit` beside `audit`,
+and it gets one warning; both names stop working in 0.5.0 ([deprecations](../CONTRIBUTING.md#deprecations)).
+
 ## Authentication
 
 - **Session**: same login as the admin. CSRF is enforced on unsafe methods.

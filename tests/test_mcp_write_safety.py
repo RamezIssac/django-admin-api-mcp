@@ -766,13 +766,13 @@ def test_mcp_log_entries_say_via_mcp(call, ahmed):
     assert changed.get_change_message() == "Changed Status. Via MCP."
 
 
-def test_rest_log_entries_keep_the_structured_message(client, superuser, ahmed):
+def test_rest_log_entries_name_the_api(client, superuser, ahmed):
     client.force_login(superuser)
     body = json.dumps({"slug": "S-9", "client": ahmed.pk})
     resp = client.post("/api/v1/testapp/sales/", data=body, content_type="application/json")
     assert resp.status_code == 201
     entry = LogEntry.objects.get(object_id=str(json.loads(resp.content)["pk"]))
-    assert json.loads(entry.change_message) == [{"added": {}}]
+    assert entry.change_message == "Added. Via API."
 
 
 @pytest.mark.parametrize("slug", ["S-9", "X-1"])  # valid and invalid dry runs

@@ -32,7 +32,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, token=None, user=None, site=None, **options):
-        from admin_api_mcp.auth import get_token_model
+        from admin_api_mcp.auth import get_active_token
         from admin_api_mcp.mcp.sites import mcp_enabled
         from admin_api_mcp.mcp.stdio import StdioRequestFactory, serve
 
@@ -43,8 +43,8 @@ class Command(BaseCommand):
         if raw and user:
             raise CommandError("Use either a token or --user, not both.")
         if raw:
-            api_token = get_token_model().objects.get_for_raw(raw)
-            if api_token is None or not api_token.user.is_active:
+            api_token = get_active_token(raw)
+            if api_token is None:
                 raise CommandError("Invalid, revoked or expired token.")
             factory = StdioRequestFactory(mcp_site, raw_token=raw)
             who = f"{api_token.user} (token {api_token.prefix})"

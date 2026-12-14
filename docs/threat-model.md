@@ -35,8 +35,8 @@ The library does not decide whether the agent obeys such text. It bounds what an
   `"[redacted]"` on both surfaces, and cannot be filtered or sorted on. An injected request for them returns the
   placeholder.
 - **Validation.** Every write runs the admin's form, inline formsets and `clean()`.
-- **Audit.** MCP writes record a LogEntry marked "Via MCP." and every tool call logs one INFO record to
-  `admin_api_mcp.mcp.audit`.
+- **Audit.** API writes and deletes record a LogEntry marked with the channel and token prefix
+  ("Via MCP, token 1a2b3c4d."), and every REST request and tool call logs one INFO record to `admin_api_mcp.audit`.
 
 Trusted text reaches the agent only through the site's `instructions`, `get_mcp_description` of each admin, and
 `McpUserInstructions`. All three are written by the developer or a superuser.

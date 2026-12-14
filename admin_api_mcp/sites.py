@@ -13,14 +13,16 @@ from django.urls import path
 from django.utils.translation import gettext
 from django.views.decorators.csrf import csrf_exempt
 
-from .auth import SessionAuthenticator, TokenAuthenticator
+from . import audit
+from .auth import SessionAuthenticator, TokenAuthenticator, authenticate
 from .contrib.subadmin import SubAdminAdapter
 from .errors import (
     ApiError,
     MethodNotAllowed,
-    NotAuthenticated,
+    NotFound,
     PayloadTooLarge,
     PermissionDeniedError,
+    ServerError,
     server_error,
 )
 from .mixins import ApiAdminMixin
@@ -126,12 +128,8 @@ class AdminApiSite:
         return f"admin_api_mcp.confirm.{self.name}"
 
     def authenticate(self, request):
-        for authenticator_class in self.authenticators:
-            user = authenticator_class().authenticate(request)
-            if user is not None:
-                request.user = user
-                return user
-        raise NotAuthenticated()
+        """Set ``request.user`` from the first of ``authenticators`` that recognizes the request."""
+        return authenticate(request, self.authenticators)
 
     def get_api_admin(self, model_admin):
         """The admin instance the API uses.
@@ -211,33 +209,42 @@ class AdminApiSite:
     def api_view(self, view, methods=("GET",)):
         """Wrap a view: mark request as API, authenticate, throttle, check method and site permission, turn
         ``ApiError`` into JSON and any other error into a JSON 500. CSRF is enforced by the session
-        authenticator only."""
+        authenticator only. Every request is logged to ``admin_api_mcp.audit`` (see :func:`audit.log`)."""
 
         @csrf_exempt
         @wraps(view)
         def inner(request, *args, **kwargs):
             request.is_api = True
+            url_name = request.resolver_match and request.resolver_match.url_name
             in_view = False  # before the view, the index would refuse too: no capabilities hint
+            outcome = ServerError.code
             try:
                 self.authenticate(request)
-                self.throttle(request, request.resolver_match and request.resolver_match.url_name)
+                self.throttle(request, url_name)
                 if request.method not in methods:
                     raise MethodNotAllowed(f"Allowed: {', '.join(methods)}")
                 if not self.has_permission(request):
                     raise PermissionDeniedError()
                 in_view = True
-                return view(request, *args, **kwargs)
+                response = view(request, *args, **kwargs)
+                outcome = "ok"
+                return response
             except ApiError as exc:
+                outcome = exc.code
                 index = in_view and exc.hint_capabilities and _api_base(self)
                 if index:  # None when the API urls are not mounted under this site's namespace
                     exc.extra["help"] = gettext("GET %(url)s to see what you may do on each model.") % {"url": index}
                 return exc.as_response()
             except RequestDataTooBig:  # a SuspiciousOperation: caught before the clause below
+                outcome = PayloadTooLarge.code
                 return PayloadTooLarge().as_response()
-            except (Http404, PermissionDenied, MultiPartParserError, BadRequest, SuspiciousOperation):
+            except (Http404, PermissionDenied, MultiPartParserError, BadRequest, SuspiciousOperation) as exc:
+                outcome = _django_error_code(exc)
                 raise  # Django answers these with 404, 403 and 400
             except Exception:  # noqa: BLE001 (server_error logs it)
                 return server_error(logger, "REST %s %s failed", request.method, request.path).as_response()
+            finally:
+                audit.log(request, f"{request.method} {url_name}", audit.rest_arguments(request), outcome)
 
         return inner
 
@@ -274,6 +281,13 @@ class AdminApiSite:
     @property
     def urls(self):
         return self.get_urls(), "admin_api", self.name
+
+
+def _django_error_code(exc) -> str:
+    """The audit outcome of an error Django answers itself: ``not_found``, ``permission_denied`` or ``bad_request``."""
+    if isinstance(exc, Http404):
+        return NotFound.code
+    return PermissionDeniedError.code if isinstance(exc, PermissionDenied) else ApiError.code
 
 
 def request_api_site(request):

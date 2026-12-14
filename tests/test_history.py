@@ -181,7 +181,7 @@ def test_write_view_logs_through_rest(client, superuser, sale):
     client.force_login(superuser)
     resp = client.post(f"/api/v1/testapp/sales/{sale.pk}/views/post/", "{}", content_type="application/json")
     assert resp.status_code == 200, resp.content
-    assert LogEntry.objects.get(object_id=str(sale.pk)).change_message == "Ran Post."
+    assert LogEntry.objects.get(object_id=str(sale.pk)).change_message == "Ran Post. Via API."
 
 
 def test_write_view_without_a_change_logs_nothing(call, sale):

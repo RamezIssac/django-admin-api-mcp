@@ -845,15 +845,18 @@ object changed).
   deletion summary of the preview: a cascade row added or removed voids it.
 - An invalid dry run returns no token. Read tools are not gated.
 
-**Audit log.** `AdminMcpSite.call_tool` logs one INFO record per call to `admin_api_mcp.mcp.audit`
-(`extra={"mcp_audit": {...}}`): tool, user pk, token prefix, `REMOTE_ADDR`, model, pk, view,
-action, pks, `all`, `dry_run`, `confirm`, outcome. Caller strings are logged with `repr`. `data`,
-`params` and `confirm_token` are left out. A tool that raises is logged as `server_error`.
+**Audit log.** `admin_api_mcp.audit.log` writes one INFO record per REST request (`AdminApiSite.api_view`) and
+MCP tool call (`AdminMcpSite.call_tool`) to `admin_api_mcp.audit` (`extra={"audit": {...}}`): channel,
+operation, user pk, token prefix, `REMOTE_ADDR`, model, pk, view, action, pks, `all`, `dry_run`, `confirm`,
+outcome. REST fills the MCP argument names from the URL, `?dry_run`, `Confirm-Token` and an action's body
+(`audit.rest_arguments`). Caller strings are logged with `repr`. `data`, `params` and `confirm_token` are left
+out. A view or tool that raises is logged as `server_error`; a 404, 403 or 400 Django answers itself as
+`not_found`, `permission_denied` or `bad_request`.
 
-**LogEntry.** For MCP requests `ApiAdminMixin.log_addition` / `log_change` store a plain-text
-message, the rendered change message plus `Via MCP.` (`Changed Status. Via MCP.`). REST and the
-HTML admin keep Django's structured message. Django's `log_deletions` (`log_deletion` before 5.1)
-takes no message: for an MCP delete the mixin sets `Via MCP.` on the rows it returns. A write view run
+**LogEntry.** For API requests `ApiAdminMixin.log_addition` / `log_change` store a plain-text
+message, the rendered change message plus the note of `audit.note` (`Changed Status. Via API, token 1a2b3c4d.`).
+The HTML admin keeps Django's structured message. Django's `log_deletions` (`log_deletion` before 5.1)
+takes no message: for an API delete the mixin sets the note on the rows it returns. A write view run
 on one record logs a change, `Ran <view title>.`, inside its transaction (REST and MCP; a dry run rolls
 it back). The message carries no
 parameter values. Write views without a record log nothing.

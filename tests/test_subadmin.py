@@ -159,7 +159,7 @@ def test_update_delete_preview_delete(api, data):
     status, body = api("get", sales_url(data, s1.pk, "delete-preview"))
     assert status == 200
     status, body = api("get", sales_url(data, s1.pk, "history"))
-    assert status == 200 and body["history"][0]["message"] == "Changed Value."
+    assert status == 200 and body["history"][0]["message"] == "Changed Value. Via API."
     status, body = api("post", sales_url(data, s1.pk, "history"))
     assert (status, body["error"]) == (405, "method_not_allowed")
     status, body = api("delete", sales_url(data, s1.pk))

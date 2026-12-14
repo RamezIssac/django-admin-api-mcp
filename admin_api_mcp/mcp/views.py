@@ -13,7 +13,6 @@ from urllib.parse import urlsplit
 from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
-from django.http import JsonResponse
 from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 
@@ -32,36 +31,28 @@ def _origin_allowed(request) -> bool:
     return urlsplit(origin).netloc.lower() == request.get_host().lower()
 
 
-def _error(exc: ApiError, **headers) -> JsonResponse:
-    response = exc.as_response()
-    for key, value in headers.items():
-        response[key] = value
-    return response
-
-
 def make_view(mcp_site):
     @csrf_exempt
     def mcp_view(request):
         request.is_api = True
         if not mcp_enabled():
-            return _error(ApiError("MCP is disabled (ADMIN_API_MCP_ENABLED = False).", status=404, code="mcp_disabled"))
+            disabled = ApiError("MCP is disabled (ADMIN_API_MCP_ENABLED = False).", status=404, code="mcp_disabled")
+            return disabled.as_response()
         if request.method != "POST":
             # Stateless server: no SSE stream to GET, no session to DELETE.
-            response = _error(ApiError("Use POST.", status=405, code="method_not_allowed"))
-            response["Allow"] = "POST"
-            return response
+            return ApiError("Use POST.", status=405, code="method_not_allowed").as_response({"Allow": "POST"})
         if not _origin_allowed(request):
-            return _error(PermissionDeniedError("Origin not allowed.", code="origin_not_allowed"))
+            return PermissionDeniedError("Origin not allowed.", code="origin_not_allowed").as_response()
         try:
             mcp_site.authenticate(request)
         except ApiError as exc:
-            return _error(exc, **{"WWW-Authenticate": 'Bearer realm="mcp"'})
+            return exc.as_response({"WWW-Authenticate": 'Bearer realm="mcp"'})
         if not mcp_site.api_site.has_permission(request):
-            return _error(PermissionDeniedError())
+            return PermissionDeniedError().as_response()
         try:
             request.body  # noqa: B018 (read now: over DATA_UPLOAD_MAX_MEMORY_SIZE the SDK gives no JSON error)
         except RequestDataTooBig:
-            return _error(PayloadTooLarge())
+            return PayloadTooLarge().as_response()
         mcp_site.prepare_request(request)
         # one Server per request: the instructions may depend on the user
         server = build_server(mcp_site, instructions=mcp_site.get_instructions(request))

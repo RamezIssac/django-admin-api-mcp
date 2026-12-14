@@ -9,17 +9,16 @@ from django.core.exceptions import ImproperlyConfigured
 from django.utils import translation
 from django.utils.translation import gettext
 
-from .. import custom_views
-from ..auth import TokenAuthenticator
+from .. import audit, custom_views
+from ..auth import TokenAuthenticator, authenticate
 from ..deprecation import warn_renamed
-from ..errors import ApiError, NotAuthenticated, PermissionDeniedError, ServerError, server_error
+from ..errors import ApiError, PermissionDeniedError, ServerError, server_error
 from ..mixins import ApiAdminMixin
 from ..sites import rule_allows
 from .resolve import LiveEntityBackend
 from .tools import ToolResult, ToolSpec
 
 logger = logging.getLogger("admin_api_mcp.mcp")
-audit_logger = logging.getLogger("admin_api_mcp.mcp.audit")
 EXCLUDED_MODELS_REMOVED_IN = "0.5.0"
 
 _all_sites: WeakSet = WeakSet()
@@ -225,12 +224,7 @@ class AdminMcpSite:
 
     def authenticate(self, request):
         """Set ``request.user`` from the first authenticator that recognizes the request."""
-        for authenticator_class in self.authenticators:
-            user = authenticator_class().authenticate(request)
-            if user is not None:
-                request.user = user
-                return user
-        raise NotAuthenticated("Send 'Authorization: Bearer <api token>'.")
+        return authenticate(request, self.authenticators, "Send 'Authorization: Bearer <api token>'.")
 
     # --- calling tools -------------------------------------------------------------------------
     @staticmethod
@@ -243,15 +237,15 @@ class AdminMcpSite:
 
     def call_tool(self, request, name: str, arguments: dict | None) -> ToolResult:
         """Run a tool for ``request.user``. Errors become ``is_error`` results with the REST envelope.
-        Every call is logged to ``admin_api_mcp.mcp.audit`` (see :func:`audit`)."""
+        Every call is logged to ``admin_api_mcp.audit`` (see :func:`admin_api_mcp.audit.log`)."""
+        outcome = ServerError.code  # a tool that raises
         try:
             with self.translation_override(request):
                 result = self._call_tool(request, name, arguments)
-        except Exception:
-            audit(request, name, arguments, ToolResult({"error": ServerError.code}, is_error=True))
-            raise
-        audit(request, name, arguments, result)
-        return result
+            outcome = result.data.get("error", "error") if result.is_error else "ok"
+            return result
+        finally:
+            audit.log(request, name, arguments, outcome)
 
     def _call_tool(self, request, name: str, arguments: dict | None) -> ToolResult:
         self.prepare_request(request)
@@ -286,37 +280,6 @@ class AdminMcpSite:
         return self.get_urls(), "admin_mcp", self.name
 
 
-def audit(request, name: str, arguments, result: ToolResult) -> None:
-    """One INFO record per tool call: who, from where, which tool and target, and the outcome.
-    ``data``, ``params`` and ``confirm_token`` are not logged; caller strings are logged with repr."""
-    args = arguments if isinstance(arguments, dict) else {}
-    token = getattr(request, "api_token", None)
-    record = {
-        "tool": name,
-        "user": getattr(getattr(request, "user", None), "pk", None),
-        "token": getattr(token, "prefix", None),
-        "ip": request.META.get("REMOTE_ADDR"),
-        "model": args.get("model"),
-        "pk": args.get("id", args.get("pk")),
-        "view": args.get("view"),
-        "action": args.get("action"),
-        "pks": args.get("ids", args.get("pks")),
-        "all": args.get("all") is True,
-        "dry_run": args.get("dry_run") is True,
-        "confirm": args.get("confirm") is True,
-        "outcome": result.data.get("error", "error") if result.is_error else "ok",
-    }
-    audit_logger.info(
-        "MCP %(tool)r user=%(user)s token=%(token)r ip=%(ip)r model=%(model)r pk=%(pk)r view=%(view)r "
-        "action=%(action)r pks=%(pks)r all=%(all)s dry_run=%(dry_run)s confirm=%(confirm)s outcome=%(outcome)r",
-        record,
-        extra={"mcp_audit": record},
-    )
-
-
 def _error(exc: ApiError) -> dict:
-    payload = {"error": exc.code, "status": exc.status}
-    if exc.detail:
-        payload["detail"] = exc.detail
-    payload.update(exc.extra)
-    return payload
+    """The REST envelope of ``exc`` with its HTTP ``status`` after ``error``, as an MCP tool error carries it."""
+    return {"error": exc.code, "status": exc.status, **exc.as_dict()}
