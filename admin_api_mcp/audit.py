@@ -27,7 +27,7 @@ def channel(request) -> str | None:
     """``"MCP"`` for an MCP tool call, ``"API"`` for a REST request, ``None`` for the HTML admin."""
     if getattr(request, "is_mcp", False):  # pragma: no mutate, a None default is as falsy
         return "MCP"
-    return "API" if getattr(request, "is_api", False) else None
+    return "API" if getattr(request, "is_api", False) else None  # pragma: no mutate, a None default is as falsy
 
 
 def token_prefix(request) -> str | None:
