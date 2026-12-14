@@ -242,7 +242,7 @@ class AdminMcpSite:
         try:
             with self.translation_override(request):
                 result = self._call_tool(request, name, arguments)
-            outcome = result.data.get("error", "error") if result.is_error else "ok"
+            outcome = result.data["error"] if result.is_error else "ok"
             return result
         finally:
             audit.log(request, name, arguments, outcome)

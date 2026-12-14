@@ -56,8 +56,8 @@ def test_throttled_answers_429_with_retry_after():
         "detail": "Too many requests. Wait and try again.",
         "retry_after": 30,
     }
-    response = Throttled("Slow down.").as_response()
-    assert not response.has_header("Retry-After")
+    response = Throttled("Slow down.").as_response({"X-Limit": "120"})
+    assert not response.has_header("Retry-After") and response["X-Limit"] == "120"
     assert json.loads(response.content) == {"error": "throttled", "detail": "Slow down."}
 
 

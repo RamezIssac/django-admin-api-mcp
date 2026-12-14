@@ -106,6 +106,7 @@ PING = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
 def test_requires_token(client, superuser):
     resp = post(client, PING)
     assert resp.status_code == 401 and resp["WWW-Authenticate"] == 'Bearer realm="mcp"'
+    assert json.loads(resp.content)["detail"] == "Send 'Authorization: Bearer <api token>'."
     client.force_login(superuser)  # a session is not enough
     assert post(client, PING).status_code == 401
 

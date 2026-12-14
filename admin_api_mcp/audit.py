@@ -11,6 +11,7 @@ from django.core.exceptions import SuspiciousOperation
 
 from .deprecation import renamed
 from .errors import ApiError
+from .nested import ModelPath
 
 logger = logging.getLogger("admin_api_mcp.audit")
 LEGACY_LOGGER = "admin_api_mcp.mcp.audit"
@@ -24,7 +25,7 @@ MESSAGE = (
 
 def channel(request) -> str | None:
     """``"MCP"`` for an MCP tool call, ``"API"`` for a REST request, ``None`` for the HTML admin."""
-    if getattr(request, "is_mcp", False):
+    if getattr(request, "is_mcp", False):  # pragma: no mutate, a None default is as falsy
         return "MCP"
     return "API" if getattr(request, "is_api", False) else None
 
@@ -70,33 +71,34 @@ def _legacy_logger():
         return None
     if not _warned:
         legacy.warning(renamed(f"The logger {LEGACY_LOGGER}", logger.name, LEGACY_REMOVED_IN))
-        _warned.append(LEGACY_LOGGER)
+        _warned.append(LEGACY_LOGGER)  # pragma: no mutate, any item marks it warned
     return legacy
 
 
 def rest_arguments(request) -> dict:
-    """The target of a REST request under the MCP argument names: ``model`` (the resolved path, nested ones
-    included), ``id``, ``view``, ``action``, an action's ``ids`` and ``all``, ``dry_run``, and ``confirm`` when
+    """The target of a REST request under the MCP argument names: ``model`` (``app.model``, ``app.parent/child``
+    when nested), ``id``, ``view``, ``action``, an action's ``ids`` and ``all``, ``dry_run``, and ``confirm`` when
     the request carries a ``Confirm-Token``."""
     from .views.changelist import CONFIRM_TOKEN_HEADER, DRY_RUN_VALUES
     from .views.nested import parse_nested
     from .writes import parse_json_body
 
-    kwargs = dict(request.resolver_match.kwargs) if request.resolver_match else {}
+    kwargs, segments = dict(request.resolver_match.kwargs) if request.resolver_match else {}, ()
     if "nested" in kwargs:
         with contextlib.suppress(ApiError):
-            kwargs.update(parse_nested(kwargs["nested"])[3])
-    target = getattr(request, "admin_api_target", None)
-    model = target.path.label if target else kwargs.get("app_label") and f"{kwargs['app_label']}.{kwargs['model_name']}"
+            segments, _, _, tail = parse_nested(kwargs["nested"])
+            kwargs.update(tail)
+    path = ModelPath(kwargs["app_label"], kwargs["model_name"], tuple(segments)) if "app_label" in kwargs else None
     arguments = {
-        "model": model,
+        "model": path and path.label,
         "id": kwargs.get("object_id"),
         "view": kwargs.get("view_name"),
         "action": kwargs.get("action_name"),
         "confirm": CONFIRM_TOKEN_HEADER in request.headers,
     }
     with contextlib.suppress(ApiError, SuspiciousOperation):  # a query or body the request was refused for
-        arguments["dry_run"] = DRY_RUN_VALUES.get(request.GET.get("dry_run", "").lower(), False)
+        dry_run = request.GET.get("dry_run", "")  # pragma: no mutate, absent and "" both miss DRY_RUN_VALUES
+        arguments["dry_run"] = DRY_RUN_VALUES.get(dry_run.lower())
         if arguments["action"]:
             payload = parse_json_body(request)
             arguments.update(ids=payload.get("pks"), all=payload.get("all") is True)

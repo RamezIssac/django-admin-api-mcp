@@ -4,7 +4,8 @@ channel note on LogEntry."""
 import logging
 
 import pytest
-from django.contrib.admin.models import LogEntry
+from django.contrib.admin.models import DELETION, LogEntry
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import Http404, JsonResponse
 from django.test import Client as HttpClient
@@ -81,14 +82,16 @@ def test_refused_and_unresolved_rest_requests_are_recorded(db, records):
     assert anonymous.get("/api/v1/testapp/client/1/nochild/7/views/v/").status_code == 401
     assert [(r["operation"], r["user"], r["model"], r["pk"], r["view"], r["outcome"]) for r in records()] == [
         ("GET changelist", None, "testapp.client", None, None, "invalid_token"),
-        ("GET nested", None, "testapp.client", "7", "v", "invalid_token"),
+        ("GET nested", None, "testapp.client/nochild", "7", "v", "invalid_token"),
     ]
 
 
 def test_a_nested_target_is_recorded_by_its_path(rest, records):
     assert rest.get("/api/v1/testapp/client/1/no_such_child/").status_code == 404
+    assert rest.get("/api/v1/testapp/client/1/Bad-Child/").status_code == 404
     assert rest.get("/api/v1/testapp/client/1/").status_code == 404
     assert [(r["model"], r["pk"], r["outcome"]) for r in records()] == [
+        ("testapp.client/no_such_child", None, "not_found"),
         ("testapp.client", None, "not_found"),
         ("testapp.client", "1", "not_found"),
     ]
@@ -117,11 +120,26 @@ def test_every_exit_of_a_rest_view_is_recorded(rf, superuser, records, exc, outc
     assert [(r["operation"], r["model"], r["outcome"]) for r in records()] == [("GET None", None, outcome)]
 
 
-def test_a_rest_view_answering_normally_is_ok(rf, superuser, records):
-    request = rf.get("/x/?dry_run=maybe")
+@pytest.mark.parametrize("query, dry_run", [("?dry_run=maybe", False), ("?dry_run=true", True), ("", False)])
+def test_a_rest_view_answering_normally_is_ok(rf, superuser, records, query, dry_run):
+    request = rf.get(f"/x/{query}")
     request.user = superuser
     assert api_site.api_view(lambda request: JsonResponse({}))(request).status_code == 200
-    assert [(r["outcome"], r["dry_run"]) for r in records()] == [("ok", False)]
+    assert [(r["outcome"], r["dry_run"]) for r in records()] == [("ok", dry_run)]
+
+
+def test_an_mcp_call_with_bad_arguments_or_a_raising_tool_is_recorded(rf, superuser, records, monkeypatch):
+    request = rf.post("/mcp/")
+    request.user = superuser
+    site = AdminMcpSite(api_site)
+    assert site.call_tool(request, "list_models", ["x"]).is_error
+    monkeypatch.setattr(site, "_call_tool", lambda *args: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        site.call_tool(request, "list_models", {"model": "testapp.client"})
+    assert [(r["model"], r["outcome"]) for r in records()] == [
+        (None, "invalid_arguments"),
+        ("testapp.client", "server_error"),
+    ]
 
 
 def test_a_query_or_body_django_refuses_is_recorded_without_it(rest, settings, records):
@@ -192,6 +210,21 @@ def test_a_session_rest_write_notes_the_api_without_a_token(client, superuser):
     resp = client.patch(f"/api/v1/testapp/client/{ahmed.pk}/", {"name": "B"}, content_type=JSON)
     assert resp.status_code == 200, resp.content
     assert LogEntry.objects.get().change_message == "Changed Name. Via API."
+
+
+def test_a_request_outside_the_api_has_no_channel(rf):
+    assert (audit.channel(rf.get("/")), audit.note(rf.get("/"))) == (None, None)
+
+
+def test_deletion_notes_take_one_entry_and_skip_other_values(api_request, superuser):
+    ahmed = Client.objects.create(name="Ahmed")
+    ct = ContentType.objects.get_for_model(Client)
+    entry = LogEntry.objects.create(
+        user=superuser, content_type=ct, object_id=str(ahmed.pk), object_repr="Ahmed", action_flag=DELETION
+    )
+    assert audit.note_deletions(api_request, entry) is entry
+    assert audit.note_deletions(api_request, [entry, "not an entry"]) == [entry, "not an entry"]
+    assert LogEntry.objects.get().change_message == "Via API."
 
 
 def test_the_html_admin_keeps_the_structured_message(html_request, api_request):
