@@ -152,7 +152,10 @@ Admins nested with django-subadmin work with no configuration:
   MCP, and cannot be filtered or sorted on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
   `api_sensitive_exclude` adjust it per admin ([sensitive fields](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#sensitive-fields)).
 
-Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md).
+Details: [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md). The
+[threat model](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/threat-model.md) covers prompt
+injection, what a confirm token proves and what scopes cover. Report vulnerabilities as described in
+[SECURITY.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/SECURITY.md).
 
 ## Why this exists
 
@@ -240,6 +243,7 @@ smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp
 - [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, audit, business wording, per-user instructions, name resolution, search index
 - [How confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md): dry runs, the confirm token, delete and action previews, REST vs MCP
 - [How the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md): layers, what each tool calls, where permissions and validation run
+- [Threat model](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/threat-model.md): prompt injection, what a confirm token proves, what token scopes cover
 - [OAuth in front of the MCP endpoint](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/oauth.md)
 - [Custom views](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/custom-views.md)
 - [Nested admins](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/nested-admins.md)
@@ -248,7 +252,8 @@ smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp
 - [Roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md)
 - [Changelog](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CHANGELOG.md),
   [Releasing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/RELEASING.md),
-  [Contributing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CONTRIBUTING.md)
+  [Contributing](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CONTRIBUTING.md),
+  [Security policy](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/SECURITY.md)
 
 ## Development
 
