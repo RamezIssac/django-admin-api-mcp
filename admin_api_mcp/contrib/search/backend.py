@@ -126,7 +126,8 @@ class SearchEntityBackend:
                 continue
             codes, content_type = code_fields(target), content_type_of(target.model)
             code_paths = frozenset(p for p in paths if p.split("__")[-1] in codes)
-            by_ct[content_type.pk] = (target, Scope([], code_fields=code_paths))  # scoring reads code_fields only
+            scope = Scope([], code_fields=code_paths)  # pragma: no mutate, only code_fields is read
+            by_ct[content_type.pk] = (target, scope)
             by_source.setdefault(source_for(target.model), {})[target.model] = (target, content_type, paths)
         rows, capped = [], False
         for source, of_model in by_source.items():
