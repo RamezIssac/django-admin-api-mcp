@@ -7,8 +7,8 @@ from io import StringIO
 
 import pytest
 from django.contrib import admin
-from django.core import checks
 from django.contrib.contenttypes.models import ContentType
+from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
 from django.db import connection
