@@ -247,9 +247,10 @@ def test_alias_schemas_name_the_removal_release(mcp):
         "items": {"type": ["integer", "string"], "description": "ID of the record."},
         "description": "Deprecated alias of 'ids', removed in 0.5.0.",
     }
-    assert mcp.get_tool("get_object").input_schema["properties"]["pk"]["description"] == (
-        "Deprecated alias of 'id', removed in 0.5.0."
-    )
+    assert mcp.get_tool("get_object").input_schema["properties"]["pk"] == {
+        "type": ["integer", "string"],
+        "description": "Deprecated alias of 'id', removed in 0.5.0.",
+    }
 
 
 @pytest.mark.parametrize(

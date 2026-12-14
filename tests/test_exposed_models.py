@@ -149,6 +149,12 @@ def user_admin(db):
     site.unregister(get_user_model())
 
 
+def test_mcp_defaults():
+    """MCP leaves out Django's own apps and this package's; resolve_entities searches every model MCP serves."""
+    assert AdminMcpSite.models == {"exclude": ("auth", "sessions", "contenttypes", "admin", "admin_api_mcp")}
+    assert AdminMcpSite.resolve_excluded_models == ()
+
+
 def test_mcp_leaves_system_apps_out_by_default(rest, mcp, data, user_admin):
     """REST serves auth.user; MCP serves it only when the MCP site's rule lists it."""
     assert "auth.user" in rest()[0]
