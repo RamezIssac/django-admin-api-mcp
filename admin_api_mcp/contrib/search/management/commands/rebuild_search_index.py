@@ -22,6 +22,7 @@ class Command(BaseCommand):
             unknown = sorted(labels - known)
             if unknown:
                 raise CommandError(f"Not indexed: {', '.join(unknown)}. Indexed: {', '.join(sorted(known)) or 'none'}.")
+        indexer.engine.prepare()
         rows = indexer.refresh_model_rows()
         self.stdout.write(f"model rows: {rows}")
         if not models_only:

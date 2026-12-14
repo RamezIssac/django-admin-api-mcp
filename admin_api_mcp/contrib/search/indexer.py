@@ -193,24 +193,27 @@ class Indexer:
         return rows
 
     def refresh_model_rows(self) -> int:
+        """Replace the stored model rows and flush the engine. Returns the number of rows."""
         rows = self.model_entries()
         self.engine.replace_model_rows(rows)
+        self.engine.flush()
         return len(rows)
 
     # --- rebuild --------------------------------------------------------------------------------
     def rebuild_model(self, model, *, batch_size: int = 1000, stdout=None) -> int:
         """Rewrite every row of ``model``, one transaction per batch, then prune rows this run did
-        not write. Returns the number of objects processed."""
+        not write, and flush the engine. Returns the number of objects processed."""
         started = timezone.now()
         owned_types = [content_type_of(m) for m in owned_models(model, self.admins)]
         if not self.index_fields(model):
             self.engine.prune(owned_types, older_than=started)
+            self.engine.flush()
             return 0
         queryset = model._base_manager.order_by("pk")
         total, done, label = queryset.count(), 0, model._meta.label_lower
         batch: list = []
 
-        def flush():
+        def write_batch() -> None:
             entries = []
             for obj in batch:
                 content_type, admin_model = self.row_target(obj)
@@ -227,14 +230,16 @@ class Indexer:
             batch.append(obj)
             done += 1
             if len(batch) >= batch_size:
-                flush()
+                write_batch()
         if batch:
-            flush()
+            write_batch()
         self.engine.prune(owned_types, older_than=started)
+        self.engine.flush()
         return done
 
     def fingerprint(self, model) -> str:
-        """What the rows of ``model`` derive from: its index fields, the languages, the engine."""
+        """What the rows of ``model`` derive from: its index fields, the languages, the engine and the
+        engine's ``identity()`` when it is not empty (a ``db`` site keeps its 0.1.0 fingerprints)."""
         conf = search_settings()
         engine = conf["DEFAULT_ENGINE"]
         payload = [
@@ -245,6 +250,8 @@ class Indexer:
             engine,
             conf["ENGINES"].get(engine, {}).get("BACKEND"),
         ]
+        if identity := self.engine.identity():
+            payload.append(identity)
         return hashlib.sha256(json.dumps(payload, default=str).encode()).hexdigest()
 
     def rebuild(self, labels=None, *, batch_size: int = 1000, force: bool = True, stdout=None) -> list[str]:

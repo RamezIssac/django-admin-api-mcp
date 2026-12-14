@@ -16,9 +16,11 @@ class Command(BaseCommand):
         ensure.add_argument("--batch-size", type=int, default=1000, help="Objects per transaction (default 1000).")
 
     def handle(self, *args, action=None, batch_size=1000, **options):
-        problems = get_engine().check()
+        engine = get_engine()
+        problems = engine.check()
         if problems:
             raise CommandError(" ".join(f"{p.msg} {p.hint}" for p in problems))
+        engine.prepare()
         indexer = get_indexer()
         self.stdout.write(f"model rows: {indexer.refresh_model_rows()}")
         rebuilt = indexer.rebuild(batch_size=batch_size, force=False, stdout=self.stdout)
