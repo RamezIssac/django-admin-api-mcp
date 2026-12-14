@@ -33,6 +33,14 @@
   `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
   (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
   `SOURCES` keep their fingerprints and do not rebuild.
+- **Elasticsearch and OpenSearch sources.** `admin_api_mcp.contrib.search.sources.dsl.ElasticsearchDslSource` and
+  `OpenSearchDslSource` read the Documents of django-elasticsearch-dsl and django-opensearch-dsl: per model, a
+  `bool` of two lenient `multi_match` clauses over the index's default fields, one with `fuzziness: "AUTO"` (text
+  and keyword fields) and one exact (also numbers, dates and booleans), `_source` off, and the hit ids as pks.
+  `OPTIONS["DOCUMENTS"]` (`{label: dotted path}`) names the Document of a model that has several. Checks
+  `admin_api_mcp_search.E002` (no single Document for a model, or the library is not installed), `E003` (a
+  `DOCUMENTS` path that does not import) and `E004` (a Document overrides `generate_id`). The libraries are not dependencies of this package; nox session
+  `tests_sources` and the CI job `sources` run the adapters against Elasticsearch 9.5 and OpenSearch 3.10.
 
 ### Changed
 

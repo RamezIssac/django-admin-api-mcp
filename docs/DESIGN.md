@@ -987,6 +987,12 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   candidates come first on a tie, a source's in pk order. Checks: `admin_api_mcp_search.E001` (a
   `MODELS` entry that is not a model label), `W002` (no MCP site indexes it), plus each source's
   `check()`; `search_index ensure` stops on a source error.
+- **DSL sources** (`sources/dsl.py`). `ElasticsearchDslSource` and `OpenSearchDslSource` share one
+  code path over the library's `registries.registry`, imported on first use. Per model one request:
+  `bool.should` of a lenient `multi_match` with `fuzziness: "AUTO"` and a lenient exact one, `_source`
+  off, sliced by `offset` / `limit`, pks from `hit.meta.id`. On Elasticsearch 9.5 and OpenSearch 3.10
+  the fuzzy clause alone matches no number, date or boolean field. `OPTIONS["DOCUMENTS"]` picks among
+  several Documents. Checks: `E002` (no single Document), `E003` (`DOCUMENTS` path), `E004` (`generate_id`).
 - **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
