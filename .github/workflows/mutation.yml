@@ -30,9 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
-      - run: uv run --with mutmut==3.8.1 python scripts/mutate_changed.py "$BASE"
+      - run: uv run --group sources --with mutmut==3.8.1 python scripts/mutate_changed.py "$BASE"
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DJANGO_SETTINGS_MODULE: tests.settings_sources  # the source adapter tests run too
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: pr-comment

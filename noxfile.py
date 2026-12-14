@@ -81,13 +81,13 @@ def tests_postgres(session: nox.Session) -> None:
 
 # The read-only source adapters (admin_api_mcp.contrib.search.sources) and the libraries they read.
 SOURCE_TESTS = sorted(str(p) for p in Path("tests").glob("test_search_sources_*.py"))
-SOURCE_LIBRARIES = ["modelsearch>=1.3,<2"]  # brings django-tasks (the immediate backend writes its index)
 
 
 @nox.session(python="3.12")
 def tests_sources(session: nox.Session) -> None:
     """The source adapter tests with the search libraries installed (tests/settings_sources.py)."""
-    session.install("-e", ".", *_dev_dependencies(), "django>=5.2,<5.3", MCPS["latest"], *SOURCE_LIBRARIES)
+    sources = nox.project.dependency_groups(PYPROJECT, "sources")
+    session.install("-e", ".", *_dev_dependencies(), "django>=5.2,<5.3", MCPS["latest"], *sources)
     session.run("pytest", "-q", "-rs", "--ds", "tests.settings_sources", *(session.posargs or SOURCE_TESTS))
 
 

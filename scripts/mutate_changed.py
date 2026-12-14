@@ -1,6 +1,7 @@
 """Mutation-test the admin_api_mcp lines changed since BASE and measure their coverage; write the PR comment.
 
-    uv run --with mutmut==3.8.1 python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main
+    DJANGO_SETTINGS_MODULE=tests.settings_sources uv run --group sources --with mutmut==3.8.1 \
+        python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main
 
 Report only: exits 0 whatever survives. The report lands in mutants/comment.md. See CONTRIBUTING.md.
 """
@@ -17,7 +18,10 @@ MAX_ROWS = 40  # survivor rows; keeps the comment far under GitHub's 65536 chara
 MAX_CELL = 150
 
 base = sys.argv[1] if len(sys.argv) > 1 else "origin/main"
-rerun = f"uv run --with mutmut==3.8.1 python scripts/mutate_changed.py {base}"
+rerun = (
+    "DJANGO_SETTINGS_MODULE=tests.settings_sources uv run --group sources --with mutmut==3.8.1"
+    f" python scripts/mutate_changed.py {base}"
+)
 # CI passes the PR head; its checkout HEAD is a merge commit the reader never sees.
 commit = os.environ.get("HEAD_SHA") or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 # The old package path lets git pair the files renamed from admin_api/, keeping only their real hunks.
