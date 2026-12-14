@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- **MCP leaves `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp` out by default.** `AdminMcpSite.models`
+  (and the `models=` argument) takes the `{"exclude": [...], "include": [...]}` rule of `ADMIN_API_MODELS` and
+  applies it after the API site's rule, in every MCP tool, `tools/list` view tools, `resolve_entities` and the
+  search index. Its default excludes those five labels; REST is unchanged. A project whose agent reads users or
+  groups lists them: `AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["auth.user"]})`. A rule
+  set on a site is checked by `admin_api_mcp.E003` and `admin_api_mcp.E004`.
+
+### Deprecated
+
+- `AdminMcpSite.excluded_models` (argument and attribute) is renamed `resolve_excluded_models`, default empty: it
+  narrows only `resolve_entities` and the search index. The old name works with a `DeprecationWarning` until 0.5.0.
+- The MCP arguments `pk` and `pks` (aliases of `id` and `ids` since 0.1.0) work until 0.5.0. Each use logs a warning
+  on the `admin_api_mcp.mcp` logger, and their schema descriptions name 0.5.0.
+- The deprecation policy is in `CONTRIBUTING.md`: a renamed name works, with a warning, through the first minor
+  release that warns and the next one.
+
 ### CI
 
 - The nox matrix adds Django 6.0 (Python 3.12, latest MCP SDK, without django-subadmin, which has no 6.0

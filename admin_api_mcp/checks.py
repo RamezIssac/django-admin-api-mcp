@@ -67,16 +67,19 @@ def check_models_setting(app_configs=None, **kwargs):
 
 @checks.register(checks.Tags.urls)
 def check_site_models(app_configs=None, **kwargs):
-    """The ``models=`` rule of every ``AdminApiSite`` must be well formed and name known labels."""
+    """The ``models`` rule of every ``AdminApiSite`` and every ``AdminMcpSite`` that sets one must be well formed and
+    name known labels. The ``AdminMcpSite`` default may name apps the project does not install."""
     _load_urlconf()
+    from .mcp.sites import AdminMcpSite, all_mcp_sites
     from .sites import all_api_sites
 
-    return [
-        error
-        for site in all_api_sites()
-        if site.models is not None
-        for error in models_rule_errors(site.models, f"AdminApiSite {site.name!r} models")
+    rules = [(site.models, f"AdminApiSite {site.name!r} models") for site in all_api_sites() if site.models is not None]
+    rules += [
+        (site.models, f"AdminMcpSite {site.name!r} models")
+        for site in all_mcp_sites()
+        if site.models is not AdminMcpSite.models
     ]
+    return [error for rule, where in rules for error in models_rule_errors(rule, where)]
 
 
 @checks.register(checks.Tags.urls)

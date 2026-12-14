@@ -1,8 +1,11 @@
-"""The ``ADMIN_API_MODELS`` exclude/include rule and ``AdminApiSite(models=...)``, on REST and MCP alike."""
+"""The ``ADMIN_API_MODELS`` exclude/include rule and ``AdminApiSite(models=...)``, on REST and MCP alike, and the
+``AdminMcpSite(models=...)`` rule that narrows MCP alone."""
 
 import gc
 
 import pytest
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 
 from admin_api_mcp import AdminApiSite, checks
 from admin_api_mcp.mcp import AdminMcpSite
@@ -38,8 +41,8 @@ def rest(client, superuser):
 def mcp(rf, superuser):
     """``(list_models labels, {model: list_objects error or None})`` of an MCP site over ``site``."""
 
-    def do(over=api_site):
-        mcp_site = AdminMcpSite(over)
+    def do(over=api_site, **mcp_kwargs):
+        mcp_site = AdminMcpSite(over, **mcp_kwargs)
 
         def call(name, args):
             request = rf.post("/mcp/")
@@ -49,7 +52,7 @@ def mcp(rf, superuser):
 
         listed = {m["model"] for m in call("list_models", {})[0]["models"]}
         errors = {}
-        for label in ("testapp.client", "testapp.sales"):
+        for label in ("testapp.client", "testapp.sales", "auth.user"):
             out, err = call("list_objects", {"model": label})
             errors[label] = out["error"] if err else None
         return listed, errors
@@ -59,26 +62,32 @@ def mcp(rf, superuser):
 
 def test_default_exposes_every_registered_admin(rest, mcp, data):
     assert rest() == ({"testapp.client", "testapp.sales", "testapp.tag"}, {"client": 200, "sales": 200, "secret": 404})
-    assert mcp() == ({"testapp.client", "testapp.sales"}, {"testapp.client": None, "testapp.sales": None})
+    assert mcp() == (
+        {"testapp.client", "testapp.sales"},
+        {"testapp.client": None, "testapp.sales": None, "auth.user": "not_found"},
+    )
 
 
 def test_exclude_app_label(rest, mcp, data, settings):
     settings.ADMIN_API_MODELS = {"exclude": ["testapp"]}
     assert rest() == (set(), {"client": 404, "sales": 404, "secret": 404})
-    assert mcp() == (set(), {"testapp.client": "not_found", "testapp.sales": "not_found"})
+    assert mcp() == (set(), {"testapp.client": "not_found", "testapp.sales": "not_found", "auth.user": "not_found"})
 
 
 def test_include_wins_over_exclude(rest, mcp, data, settings):
     settings.ADMIN_API_MODELS = {"exclude": ["testapp"], "include": ["testapp.client"]}
     assert rest() == ({"testapp.client"}, {"client": 200, "sales": 404, "secret": 404})
-    assert mcp() == ({"testapp.client"}, {"testapp.client": None, "testapp.sales": "not_found"})
+    assert mcp() == (
+        {"testapp.client"},
+        {"testapp.client": None, "testapp.sales": "not_found", "auth.user": "not_found"},
+    )
 
 
 def test_include_never_overrides_api_enabled_false(rest, mcp, data, settings):
     """Secret, ApiToken and McpUserInstructions have ``api_enabled = False``; Tag has ``mcp_enabled = False``."""
     settings.ADMIN_API_MODELS = {"exclude": ["testapp"], "include": ["testapp.secret", "testapp.tag", "admin_api_mcp"]}
     assert rest() == ({"testapp.tag"}, {"client": 404, "sales": 404, "secret": 404})
-    assert mcp() == (set(), {"testapp.client": "not_found", "testapp.sales": "not_found"})
+    assert mcp() == (set(), {"testapp.client": "not_found", "testapp.sales": "not_found", "auth.user": "not_found"})
 
 
 def test_site_argument_wins_over_the_setting(mcp, data, settings):
@@ -87,7 +96,10 @@ def test_site_argument_wins_over_the_setting(mcp, data, settings):
         site, name="exposed_narrow", register_token_admin=False, models={"exclude": ["testapp.sales"]}
     )
     assert {m._meta.label_lower for m, _a in narrow.exposed_admins()} == {"testapp.client", "testapp.tag"}
-    assert mcp(narrow) == ({"testapp.client"}, {"testapp.client": None, "testapp.sales": "not_found"})
+    assert mcp(narrow) == (
+        {"testapp.client"},
+        {"testapp.client": None, "testapp.sales": "not_found", "auth.user": "not_found"},
+    )
 
 
 @pytest.mark.parametrize(
@@ -127,3 +139,73 @@ def test_checks_read_the_setting_and_the_sites(settings):
     ]
     del bad
     gc.collect()
+
+
+@pytest.fixture
+def user_admin(db):
+    """The stock UserAdmin on the test site, for one test."""
+    site.register(get_user_model(), UserAdmin)
+    yield
+    site.unregister(get_user_model())
+
+
+def test_mcp_leaves_system_apps_out_by_default(rest, mcp, data, user_admin):
+    """REST serves auth.user; MCP serves it only when the MCP site's rule lists it."""
+    assert "auth.user" in rest()[0]
+    hidden = {"testapp.client": None, "testapp.sales": None, "auth.user": "not_found"}
+    assert mcp() == ({"testapp.client", "testapp.sales"}, hidden)
+    rule = {**AdminMcpSite.models, "include": ["auth.user"]}
+    shown = {"testapp.client": None, "testapp.sales": None, "auth.user": None}
+    assert mcp(models=rule) == ({"testapp.client", "testapp.sales", "auth.user"}, shown)
+
+
+def test_mcp_rule_narrows_mcp_alone(rest, mcp, data, rf, superuser):
+    """``AdminMcpSite(models=...)`` hides a model from every MCP tool, its view tools included; REST keeps it."""
+    no_sales = {"testapp.client": None, "testapp.sales": "not_found", "auth.user": "not_found"}
+    assert mcp(models={"exclude": ["testapp.sales"]}) == ({"testapp.client"}, no_sales)
+    assert rest()[1]["sales"] == 200
+    request = rf.post("/mcp/")
+    request.user = superuser
+    tools = {t.name for t in AdminMcpSite(api_site, models={"exclude": ["testapp.sales"]}).get_tools(request)}
+    assert "client_statement" in tools and "post_sale" not in tools
+
+
+def test_mcp_rule_never_adds_back_what_the_api_site_hides(mcp, data, settings):
+    settings.ADMIN_API_MODELS = {"exclude": ["testapp.sales"]}
+    no_sales = {"testapp.client": None, "testapp.sales": "not_found", "auth.user": "not_found"}
+    assert mcp(models={"include": ["testapp.sales"]}) == ({"testapp.client"}, no_sales)
+
+
+def test_checks_read_the_mcp_sites():
+    """The default MCP rule is not checked (it may name apps a project does not install); a rule set on a site is."""
+    default = AdminMcpSite(api_site, name="exposed_default_mcp")
+    bad = AdminMcpSite(api_site, name="exposed_bad_mcp", models={"include": ["nope"]})
+    assert [e.msg for e in checks.check_site_models()] == [
+        "AdminMcpSite 'exposed_bad_mcp' models['include']: unknown label 'nope'."
+    ]
+    del default, bad
+    gc.collect()
+
+
+def test_excluded_models_argument_is_deprecated():
+    with pytest.warns(
+        DeprecationWarning, match=r"^excluded_models= is renamed resolve_excluded_models= and stops working in 0\.5\.0\.$"
+    ) as caught:
+        mcp_site = AdminMcpSite(api_site, excluded_models=["testapp.sales"])
+    assert caught[0].filename == __file__
+    assert mcp_site.resolve_excluded_models == ("testapp.sales",)
+    with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
+        assert mcp_site.excluded_models == ("testapp.sales",)
+    assert caught[0].filename == __file__
+
+
+def test_excluded_models_attribute_is_deprecated():
+    with pytest.warns(DeprecationWarning, match="^excluded_models is renamed resolve_excluded_models and") as caught:
+
+        class OldSite(AdminMcpSite):
+            """A subclass written against the old name."""
+
+            excluded_models = ["testapp.client"]
+
+    assert caught[0].filename == __file__
+    assert OldSite.resolve_excluded_models == ("testapp.client",)

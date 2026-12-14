@@ -251,7 +251,9 @@ def test_ensure_rebuilds_only_what_changed(indexer, monkeypatch):
 def test_ensure_drops_models_no_longer_indexed(indexer):
     Party.objects.create(name="Acme")
     call_command("search_index", "ensure", stdout=StringIO())
-    narrowed = Indexer(sites=[type(mcp_site)(mcp_site.api_site, name="narrow", excluded_models=["testapp.party"])])
+    narrowed = Indexer(
+        sites=[type(mcp_site)(mcp_site.api_site, name="narrow", resolve_excluded_models=["testapp.party"])]
+    )
     from admin_api_mcp.contrib.search import indexer as indexer_module
 
     indexer_module.set_indexer(narrowed)
@@ -524,7 +526,7 @@ def test_model_rows_hold_each_languages_translation(db):
     """Label rows are read under each language: Django's German "Gruppe" for auth.Group."""
     groups = admin.AdminSite(name="search_groups")
     groups.register(Group)
-    site = AdminMcpSite(AdminApiSite(groups, name="search_groups_api"), name="search_groups_mcp", excluded_models=())
+    site = AdminMcpSite(AdminApiSite(groups, name="search_groups_api"), name="search_groups_mcp", models={})
     rows = {(e.field, e.language, e.norm) for e in Indexer(sites=[site]).model_entries()}
     assert {("verbose_name", "de", "gruppe"), ("verbose_name_plural", "de", "gruppen")} <= rows
 

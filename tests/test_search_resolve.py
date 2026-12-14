@@ -148,9 +148,9 @@ def test_token_scope(search_resolve, data):
     assert picks(out["objects"], "model", "id") == [("testapp.sales", data["sales"]["alpha"].pk)]
 
 
-def test_excluded_models(search_resolve, data, superuser):
+def test_resolve_excluded_models(search_resolve, data, superuser):
     assert search_resolve({"text": "root", "kind": "objects"})["objects"]["status"] == "none"
-    no_sales = AdminMcpSite(api_site, name="search_no_sales", excluded_models=("auth", "testapp.sales"))
+    no_sales = AdminMcpSite(api_site, name="search_no_sales", resolve_excluded_models=("testapp.sales",))
     out = search_resolve("alpha", site=no_sales)
     assert picks(out["objects"], "model") == [("testapp.client",)]
 

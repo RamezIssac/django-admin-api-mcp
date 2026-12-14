@@ -78,8 +78,10 @@ class InternalAdmin(admin.ModelAdmin):
 `settings.ADMIN_API_MODELS = {"exclude": [...], "include": [...]}` (app labels or `app_label.model`;
 include wins), replaced per site by `AdminApiSite(models=...)`. `api_enabled = False` hides an admin
 whatever the lists say. REST and MCP both read `is_exposed`, so one rule governs both surfaces. The
-setting has no default exclusions: `AdminMcpSite.excluded_models` keeps its own defaults and only
-narrows `resolve_entities` and the search index.
+setting has no default exclusions. `AdminMcpSite.is_exposed` adds `AdminMcpSite.models`, a rule of the same shape
+evaluated by the same `rule_allows`, whose default excludes `auth`, `sessions`, `contenttypes`, `admin` and
+`admin_api_mcp`: an agent reaches the user table only when a site lists it.
+`AdminMcpSite.resolve_excluded_models` (default empty) only narrows `resolve_entities` and the search index.
 
 ```python
 # project urls.py
@@ -886,8 +888,8 @@ across every model the user can see, in one read-only call.
   and the object "Server Maintenance"); each list gets its own status, so a label hit never
   decides an object's status.
 - **Allowed set**, per request: admins exposed to MCP, `has_view_or_change_permission`, token
-  scope `view`, not in `AdminMcpSite.excluded_models` (app labels or `app_label.model_name`;
-  default `auth`, `sessions`, `contenttypes`, `admin`, `admin_api_mcp`). Objects come from the admin's
+  scope `view`, not in `AdminMcpSite.resolve_excluded_models` (app labels or `app_label.model`;
+  default empty). Objects come from the admin's
   `get_queryset(request)` and its live `get_search_fields(request)`. An unknown, hidden or
   excluded model in `models` is skipped the same way, and a hidden `for_field` source or target
   answers the same 404 as an unknown one.
@@ -928,7 +930,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
 | Storing rows, finding candidates, fuzzy ordering | the engine (`engines/`) |
 
 - **Rows.** Object rows: one per (object, field) for each MCP-exposed admin minus
-  `excluded_models`, from its `search_fields` and `api_search_fields` reduced to local
+  `resolve_excluded_models`, from its `search_fields` and `api_search_fields` reduced to local
   `CharField` / `TextField` / integer / decimal fields (prefixes and lookups stripped; relation
   paths, dates, booleans skipped). `get_search_index_fields()` on the admin replaces that list.
   Empty values make no row. Model rows: `verbose_name`, `verbose_name_plural`, `model_name` and
@@ -990,7 +992,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
 ### 14.11 Per-user instructions (0.1.0)
 
 - **Store.** `admin_api_mcp.McpUserInstructions`: `user` (one-to-one, CASCADE) and `instructions`
-  (text). `admin_api_mcp` is in the default `excluded_models` and `McpUserInstructionsAdmin` has
+  (text). `admin_api_mcp` is in the default `AdminMcpSite.models` exclude and `McpUserInstructionsAdmin` has
   `api_enabled = False`: no generic tool lists or reads it. Only superusers view or edit
   rows (`has_*_permission`).
 - **Instructions.** `get_instructions` runs one query for an authenticated user (none for

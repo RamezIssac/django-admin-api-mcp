@@ -134,6 +134,8 @@ Admins nested with django-subadmin work with no configuration:
 - **Exposed models.** Every registered admin is exposed by default. `ADMIN_API_MODELS = {"exclude": ["auth"],
   "include": ["auth.user"]}` narrows REST and MCP alike (include wins), and `api_enabled = False` hides one admin
   ([exposed models](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#exposed-models)).
+  MCP also leaves out `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp` unless `AdminMcpSite(models=...)`
+  lists them ([MCP models](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md#mcp-models)).
 - **Tokens.** `aapi_<prefix>_<secret>`, created in the admin or with `manage.py create_api_token`. Only a hash
   is stored. Tokens can expire, and scopes (`--scope 'shop.order:view'`, `*` allowed) narrow a token below its
   user's permissions; a scope never adds a permission.
@@ -184,7 +186,7 @@ source of the project's latest release on PyPI (version in the last row), django
 
 | | django-admin-api-mcp | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) | [django-admin-oauth-mcp](https://github.com/Tirzono/django-admin-oauth-mcp) | [django-xprez-mcp](https://github.com/s-cape/django_xprez_mcp) |
 |---|---|---|---|---|---|---|
-| Opt-in | Every admin on the site; `ADMIN_API_MODELS` include and exclude lists; `mcp_enabled = False` hides one | Every admin; allowlist and denylist settings | Mixin plus `mcp_expose = True` per admin | Every admin | Every admin; each connection is granted read, change or delete per admin section | `register_admin()` for a whole site, or one provider per admin; reads only until writes are listed |
+| Opt-in | Every admin on the site; `ADMIN_API_MODELS` include and exclude lists, narrowed for MCP by `AdminMcpSite(models=...)` (Django's own apps out by default); `mcp_enabled = False` hides one | Every admin; allowlist and denylist settings | Mixin plus `mcp_expose = True` per admin | Every admin | Every admin; each connection is granted read, change or delete per admin section | `register_admin()` for a whole site, or one provider per admin; reads only until writes are listed |
 | MCP tools | 11 generic | 11 generic | 12 per model, plus `find_models` | 18 generic | 13 generic, 2 of them for django-guardian object permissions | 11 generic, or tools per model |
 | REST API from the same admins | Yes | No | No | Yes, with django-admin-rest-api | No | No |
 | Auth | Bearer tokens with per-token scopes; OAuth documented with django-oauth-toolkit | OAuth built in (login and consent in the admin) | Tokens with their own permissions and groups | Django session | OAuth built in (django-oauth-toolkit, consent page) | OAuth built in, or bearer tokens |

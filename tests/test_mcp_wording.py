@@ -223,12 +223,19 @@ def test_delete_preview_keys(call, data):
     assert not err and out["preview"]["object"] == {"id": data["client"].pk, "label": "Ahmed"}
 
 
-def test_pk_still_accepted_as_alias(call, data):
-    by_id, _ = call("get_object", {"model": "testapp.sales", "id": data["sale"].pk})
-    by_pk, _ = call("get_object", {"model": "testapp.sales", "pk": data["sale"].pk})
-    assert by_id == by_pk
-    out, err = call("run_action", {"model": "testapp.sales", "action": "mark_posted", "pks": [data["sale"].pk]})
-    assert not err, out
+def test_pk_still_accepted_as_alias(call, data, caplog):
+    """``pk`` and ``pks`` work until 0.5.0, each use logged; ``id`` and ``ids`` log nothing."""
+    with caplog.at_level("WARNING", logger="admin_api_mcp.mcp"):
+        by_id, _ = call("get_object", {"model": "testapp.sales", "id": data["sale"].pk})
+        assert caplog.messages == []
+        by_pk, _ = call("get_object", {"model": "testapp.sales", "pk": data["sale"].pk})
+        assert by_id == by_pk
+        out, err = call("run_action", {"model": "testapp.sales", "action": "mark_posted", "pks": [data["sale"].pk]})
+        assert not err, out
+    assert caplog.messages == [
+        "MCP argument 'pk' is renamed 'id' and stops working in 0.5.0.",
+        "MCP argument 'pks' is renamed 'ids' and stops working in 0.5.0.",
+    ]
     out, err = call("get_object", {"model": "testapp.sales"})
     assert err and out["error"] == "invalid_arguments"
 

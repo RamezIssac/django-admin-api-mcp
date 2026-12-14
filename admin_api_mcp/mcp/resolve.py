@@ -1,6 +1,6 @@
 """``resolve_entities``: turn the names a user typed into object ids and model labels.
 
-The tool owns the contract, the allowed set (exposure, permissions, token scopes, ``excluded_models``,
+The tool owns the contract, the allowed set (exposure, permissions, token scopes, ``resolve_excluded_models``,
 the admin's live search fields), the match and confidence rules and the ``status`` rule. Finding
 candidates is the job of the site's entity backend (``AdminMcpSite.get_entity_backend()``); the
 default :class:`LiveEntityBackend` runs each admin's own ``get_search_results`` over its
@@ -112,8 +112,8 @@ class Hit:
 
 
 def is_excluded(site, model) -> bool:
-    """Is ``model`` in the MCP site's ``excluded_models`` (skipped by ``resolve_entities`` and the index)?"""
-    return matches_labels(model, site.excluded_models or ())
+    """Is ``model`` in the MCP site's ``resolve_excluded_models`` (skipped by ``resolve_entities`` and the index)?"""
+    return matches_labels(model, site.resolve_excluded_models or ())
 
 
 def allowed_targets(site, request) -> dict[str, Target]:

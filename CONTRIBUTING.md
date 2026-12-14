@@ -28,6 +28,23 @@ as a pragma mode.
 Note: delete `mutants/` after weakening a test, not only after changing source, because mutmut keeps a cached kill until
 the function under test changes. Survivors are always re-tested.
 
+## Deprecations
+
+A renamed setting, argument, attribute, logger or MCP tool argument keeps its old name working through the first
+minor release that warns about it and the next one; the minor release after that removes it (warned in 0.3.0, gone
+in 0.5.0).
+
+- Python names: the old name emits a `DeprecationWarning` that names the new name and the removal release
+  (`admin_api_mcp.deprecation.warn_renamed`), pointing at the caller's line.
+- MCP tool arguments: the input schema describes the old argument as a deprecated alias with its removal release,
+  and each call that uses it logs a warning on the `admin_api_mcp.mcp` logger (`admin_api_mcp.deprecation.renamed`).
+- The CHANGELOG lists the rename under "Deprecated" with its removal release, and the removing release lists it
+  under "Breaking changes".
+- A test calls the old name, asserts the warning, and asserts it does what the new name does.
+
+Note: keep the old name working with its warning until the removal release, not remove it in the release that
+renames it, because projects upgrade one release at a time and read the warnings on the way.
+
 ## Public API changes
 
 The `API surface` workflow (`.github/workflows/api-surface.yml`, pull requests only) lists the public names of
