@@ -52,8 +52,12 @@ changed page.
   ([api-surface.yml](../.github/workflows/api-surface.yml)).
 - **Review**: a behaviour change starts as a decision in DESIGN.md, taken by Ramez. Agent-written pull
   requests open with "As Ramez's Agent:"; Ramez reviews them against the decision and merges.
-- **Release** ([release.yml](../.github/workflows/release.yml)): the tag must equal the package version, CI
-  runs again, and PyPI trusted publishing uploads the package after Ramez approves the deployment.
+- **Build** (the `build` job in ci.yml): `uv build`, `twine check --strict`, and the wheel installed in a
+  clean environment and imported. The release publishes these files.
+- **Release** ([release.yml](../.github/workflows/release.yml)): the tagged commit must be on `main`, the tag
+  must equal the package version, and `CHANGELOG.md` must have a dated section for it. CI runs again, PyPI
+  trusted publishing uploads the built files after Ramez approves the deployment, and a GitHub Release carries
+  the changelog section.
 
 ## Where each rule is tested
 
