@@ -17,7 +17,7 @@ class DslSource(SearchSource):
 
     library = ""  # the import package: its ``registries.registry`` and ``Document``
 
-    def document(self, model):
+    def document(self, model: type) -> type:
         """The Document this source queries for ``model``."""
         label = model._meta.label_lower
         path = self.options.get("DOCUMENTS", {}).get(label)

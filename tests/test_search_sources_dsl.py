@@ -64,12 +64,14 @@ FLAVORS = {
         "django_elasticsearch_dsl",
         "ElasticsearchDslSource",
         "elasticsearch.dsl.connections",
+        "elasticsearch.helpers",
         elasticsearch_client,
     ),
     "opensearch": (
         "django_opensearch_dsl",
         "OpenSearchDslSource",
         "opensearchpy.connection.connections",
+        "opensearchpy.helpers",
         opensearch_client,
     ),
 }
@@ -79,7 +81,7 @@ FLAVORS = {
 def dsl(request, settings, monkeypatch, db):
     """One library with an empty registry and a source on :data:`MODELS`. ``dsl.document(model, *fields)``
     registers a Document; ``dsl.connect(answer)`` sets the ``default`` connection."""
-    package, backend, connections_module, client = FLAVORS[request.param]
+    package, backend, connections_module, helpers, client = FLAVORS[request.param]
     library = pytest.importorskip(package)
     registries = pytest.importorskip(f"{package}.registries")
     connections = pytest.importorskip(connections_module).connections
@@ -104,7 +106,9 @@ def dsl(request, settings, monkeypatch, db):
         return get_sources()[0]
 
     configure()
-    yield SimpleNamespace(name=request.param, library=library, document=document, connect=connect, configure=configure)
+    yield SimpleNamespace(
+        name=request.param, library=library, helpers=helpers, document=document, connect=connect, configure=configure
+    )
     get_sources.cache_clear()
     connections._conns.pop("default", None)
 
@@ -208,9 +212,7 @@ def live(dsl):
     variable = f"{dsl.name.upper()}_URL"
     url = os.environ.get(variable) or pytest.skip(f"{variable} is not set")
     dsl.connect(url=url)
-    bulk = pytest.importorskip(
-        {"elasticsearch": "elasticsearch.helpers", "opensearch": "opensearchpy.helpers"}[dsl.name]
-    )
+    bulk = pytest.importorskip(dsl.helpers).bulk
     created = []
 
     def index(model, *names, **attrs):
@@ -225,7 +227,7 @@ def live(dsl):
             {"_index": document._index._name, "_id": obj.pk, "_source": {f: getattr(obj, f) for f in fields}}
             for obj in model.objects.all()
         ]
-        bulk.bulk(document._get_connection(), rows, refresh=True)
+        bulk(document._get_connection(), rows, refresh=True)
 
     dsl.index = index
     yield dsl
