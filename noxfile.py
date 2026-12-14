@@ -25,24 +25,22 @@ nox.options.sessions = ["lint", "tests"]
 
 PYPROJECT = nox.project.load_toml("pyproject.toml")
 
-# Django version → (Python, django-subadmin spec). Python: the lowest that version supports,
-# within admin_api_mcp's range, so old Pythons are covered too. django-subadmin follows Django's
-# version and has no 4.2 release (tests/test_subadmin.py skips there).
-DJANGOS = {
-    "4.2": ("3.10", None),
-    "5.2": ("3.12", "django-subadmin>=5.2,<6"),
-    "6.1": ("3.13", "django-subadmin>=6.1,<6.2"),
-}
+# Django version → Python: the lowest that version supports, within admin_api_mcp's range, so old
+# Pythons are covered too. Each row runs with the lowest and the latest MCP SDK.
+DJANGOS = {"4.2": "3.10", "5.2": "3.12", "6.1": "3.13"}
+# django-subadmin follows Django's version and has no 4.2 or 6.0 release (tests/test_subadmin.py skips there).
+SUBADMINS = {"5.2": "django-subadmin>=5.2,<6", "6.1": "django-subadmin>=6.1,<6.2"}
 # MCP SDK: the lowest allowed and the latest allowed.
 MCPS = {"2.3.0": "mcp==2.3.0", "latest": "mcp>=2.3,<3"}
 
 MATRIX = [
     nox.param(python, django, mcp, id=f"django={django}, mcp={mcp}")
-    for django, (python, _subadmin) in DJANGOS.items()
+    for django, python in DJANGOS.items()
     for mcp in MCPS
 ] + [
-    # Python 3.11 lies between the rows' Pythons (3.10, 3.12, 3.13); one extra row covers it.
-    nox.param("3.11", "5.2", "latest", id="django=5.2, mcp=latest, python=3.11"),
+    # One row each for the Python and Django versions between and above the rows above.
+    nox.param(python, django, "latest", id=f"django={django}, mcp=latest, python={python}")
+    for python, django in (("3.11", "5.2"), ("3.12", "6.0"), ("3.14", "6.1"))
 ]
 
 
@@ -58,7 +56,7 @@ def tests(session: nox.Session, django: str, mcp: str) -> None:
     """The test suite on one Django x MCP SDK combination."""
     major, minor = django.split(".")
     deps = ["-e", ".", *_dev_dependencies(), f"django>={django},<{major}.{int(minor) + 1}", MCPS[mcp]]
-    subadmin = DJANGOS[django][1]
+    subadmin = SUBADMINS.get(django)
     if subadmin:
         deps.append(subadmin)
     session.install(*deps)

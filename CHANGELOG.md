@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### CI
+
+- The nox matrix adds Django 6.0 (Python 3.12, latest MCP SDK, without django-subadmin, which has no 6.0
+  release) and Python 3.14 (Django 6.1, latest MCP SDK): 9 test jobs. The classifiers name Django 6.0 and
+  Python 3.14. CI also runs weekly on `main`, Monday 05:00 UTC.
+
 ## 0.2.0 (2026-12-14)
 
 ### Added

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * 1"  # weekly, Monday 05:00 UTC: new Django, MCP SDK and Python releases
   workflow_dispatch:
   workflow_call:  # reused by release.yml so a tag can only publish what CI passed
 
@@ -61,7 +63,7 @@ jobs:
           cache-dependency-glob: |
             pyproject.toml
             noxfile.py
-      # uv downloads the Python each session asks for (3.10 to 3.13).
+      # uv downloads the Python each session asks for (3.10 to 3.14).
       - run: uvx nox -s "$SESSION"
         env:
           SESSION: ${{ matrix.session }}
