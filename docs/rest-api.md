@@ -223,7 +223,7 @@ Every REST request and MCP tool call logs one INFO record to the `admin_api_mcp.
 | `channel` | `API` | `MCP` |
 | `operation` | method and URL name, `PATCH object` | tool name, `update_object` |
 | `user`, `token`, `ip` | user pk, token prefix, `REMOTE_ADDR` | the same |
-| `model`, `pk`, `view`, `action` | from the URL; `model` is the resolved path, `app.parent/child` when nested | the arguments |
+| `model`, `pk`, `view`, `action` | from the URL; `model` is `app.model`, `app.parent/child` when nested | the arguments |
 | `pks`, `all` | an action's body | `ids`, `all` |
 | `dry_run` | `?dry_run=1` | `dry_run` |
 | `confirm` | a `Confirm-Token` header was sent | `confirm=true` |
