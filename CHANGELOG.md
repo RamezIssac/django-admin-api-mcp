@@ -33,6 +33,11 @@
   `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
   (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
   `SOURCES` keep their fingerprints and do not rebuild.
+- **modelsearch source.** `admin_api_mcp.contrib.search.sources.modelsearch.ModelSearchSource` reads the index of
+  modelsearch (Wagtail search) for the models in `MODELS`: per model `autocomplete()`, then `search()`, then a
+  `Fuzzy` search where the backend supports it. `OPTIONS["BACKEND"]` names the modelsearch backend (default
+  `"default"`). Its check `admin_api_mcp_search.E002` names a `MODELS` entry modelsearch does not index. modelsearch
+  stays the project's own dependency, not admin_api_mcp's.
 
 ### Changed
 
@@ -67,6 +72,8 @@
   in a clean environment and imported from outside the checkout. The release publishes that job's `dist/`
   artifact; the publish job holds `id-token: write`, downloads the files and uploads them, with no checkout
   and no build.
+- CI job `sources` (nox session `tests_sources`, `tests/settings_sources.py`) runs the search source adapter tests
+  with the libraries they read: modelsearch on SQLite FTS5, its index written by the django-tasks immediate backend.
 
 ### Docs
 

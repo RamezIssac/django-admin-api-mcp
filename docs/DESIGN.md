@@ -987,6 +987,10 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   candidates come first on a tie, a source's in pk order. Checks: `admin_api_mcp_search.E001` (a
   `MODELS` entry that is not a model label), `W002` (no MCP site indexes it), plus each source's
   `check()`; `search_index ensure` stops on a source error.
+- **modelsearch source** (`sources/modelsearch.py`, `ModelSearchSource`, `OPTIONS["BACKEND"]`):
+  per model `autocomplete()`, `search()`, then `search(Fuzzy(...))` in a savepoint, skipped where the
+  backend raises `NotImplementedError` or a database error (SQLite, MySQL, Postgres without
+  `pg_trgm`). Check `admin_api_mcp_search.E002`: a `MODELS` model modelsearch does not index.
 - **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
@@ -1008,7 +1012,8 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
 - Tests: `tests/test_search_fold.py`, `test_search_index.py`, `test_search_resolve.py`,
   `test_search_engines.py` (settings, an in-memory engine without `scope_pushdown`),
   `test_search_sources.py` (an in-memory source, the hidden-field drop, ownership, checks),
-  `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17).
+  `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17),
+  `test_search_sources_modelsearch.py` (nox `tests_sources`, CI job `sources`, SQLite FTS5).
 
 ### 14.11 Per-user instructions (0.1.0)
 

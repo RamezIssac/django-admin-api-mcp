@@ -192,17 +192,22 @@ def test_a_write_view_tool_is_annotated_as_a_write():
 
 def test_the_package_imports_only_its_dependencies():
     """Third-party imports are Django and the mcp SDK (pyproject dependencies) and what each brings:
-    asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``."""
+    asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``. A search source
+    adapter also imports the library it reads, which the project already runs."""
     allowed = {"admin_api_mcp", "django", "asgiref", "mcp", "anyio"}
-    found = set()
+    adapter_libraries = {"modelsearch"}  # admin_api_mcp/contrib/search/sources/
+    sources = Path(admin_api_mcp.__file__).parent / "contrib" / "search" / "sources"
+    found, in_adapters = set(), set()
     for path in Path(admin_api_mcp.__file__).parent.rglob("*.py"):
+        names = in_adapters if path.parent == sources else found
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
-                found.update(alias.name.split(".")[0] for alias in node.names)
+                names.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
-                found.add(node.module.split(".")[0])
-    mutation_run = {"mutmut"}  # mutmut's trampolines in its mutants/ copy (scripts/mutate_changed.py)
-    assert found - set(sys.stdlib_module_names) - mutation_run == allowed
+                names.add(node.module.split(".")[0])
+    ignored = set(sys.stdlib_module_names) | {"mutmut"}  # mutmut's trampolines in its mutants/ copy
+    assert found - ignored == allowed
+    assert in_adapters - ignored - allowed == adapter_libraries
 
 
 def test_a_runtime_warning_fails_the_suite():
