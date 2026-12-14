@@ -189,8 +189,8 @@ def test_check(dsl):
             "Read a Document that keeps the default generate_id (the pk).",
         )
     ]
-    source.labels = ("testapp.client", "testapp.nope", "testapp")  # admin_api_mcp_search.E001 names these
-    assert source.check() == []
+    source.labels = ("testapp.nope", "testapp", "testapp.sales")  # admin_api_mcp_search.E001 names the first two
+    assert [m.id for m in source.check()] == ["admin_api_mcp_search.E004"]
 
 
 def test_check_names_a_missing_library_and_a_bad_path():
