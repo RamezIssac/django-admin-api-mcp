@@ -31,8 +31,8 @@ class ModelSearchSource(SearchSource):
             objects = model._default_manager.only("pk")
             for run, term in ((backend.autocomplete, text), (backend.search, text)):
                 found.update(dict.fromkeys((model, obj.pk) for obj in run(term, objects)[:end]))
-            try:
-                with transaction.atomic(using=objects.db):  # a failed query leaves the request's transaction usable
+            try:  # in a savepoint: a failed query leaves the request's transaction usable
+                with transaction.atomic(using=objects.db):  # pragma: no mutate, None is that alias with one database
                     fuzzy = [(model, obj.pk) for obj in backend.search(Fuzzy(text), objects)[:end]]
             except (NotImplementedError, DatabaseError):  # SQLite, MySQL, fallback; Postgres without pg_trgm
                 fuzzy = []

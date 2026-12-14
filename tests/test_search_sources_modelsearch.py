@@ -190,7 +190,7 @@ def test_a_typo_is_found_only_with_fuzzy(settings, source, resolve):
 
 # --- checks -----------------------------------------------------------------------------------
 def test_check_names_models_modelsearch_does_not_index(settings, indexer):
-    settings.ADMIN_API_SEARCH = sources_setting("sourcesapp.customer", "sourcesapp.product", "sourcesapp.nope", "x")
+    settings.ADMIN_API_SEARCH = sources_setting("sourcesapp.nope", "sourcesapp.customer", "x", "sourcesapp.product")
     assert [(m.id, m.msg) for m in check_sources()] == [
         (
             "admin_api_mcp_search.E002",
