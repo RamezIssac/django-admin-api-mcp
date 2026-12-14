@@ -232,8 +232,10 @@ class TestDifferentialWrites:
                 "logs": [
                     (
                         CHANGE,
-                        "Changed Slug and Status. Added sales item “1 x Butter”. "
-                        "Changed Quantity for sales item “5 x Cheese”. Deleted sales item “1 x Milk”.",
+                        (
+                            "Changed Slug and Status. Added sales item “1 x Butter”. "
+                            "Changed Quantity for sales item “5 x Cheese”. Deleted sales item “1 x Milk”."
+                        ),
                         "S-1b",
                         "sales",
                         "root",
