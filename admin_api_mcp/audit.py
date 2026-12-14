@@ -29,6 +29,11 @@ def channel(request) -> str | None:
     return "API" if getattr(request, "is_api", False) else None
 
 
+def token_prefix(request) -> str | None:
+    """The prefix of the token that authenticated ``request``, ``None`` for a session or ``mcp_serve --user``."""
+    return getattr(getattr(request, "api_token", None), "prefix", None)
+
+
 def log(request, operation: str | None, arguments, outcome: str) -> None:
     """One INFO record: channel, operation (the MCP tool, or the REST method and URL name), user pk, token
     prefix, IP, the target named in ``arguments`` (MCP tool arguments) and the outcome, ``ok`` or the error code.
@@ -38,7 +43,7 @@ def log(request, operation: str | None, arguments, outcome: str) -> None:
         "channel": channel(request),
         "operation": operation,
         "user": getattr(getattr(request, "user", None), "pk", None),
-        "token": getattr(getattr(request, "api_token", None), "prefix", None),
+        "token": token_prefix(request),
         "ip": request.META.get("REMOTE_ADDR"),
         "model": args.get("model"),
         "pk": args.get("id", args.get("pk")),
@@ -105,7 +110,7 @@ def note(request) -> str | None:
     via = channel(request)
     if via is None:
         return None
-    token = getattr(getattr(request, "api_token", None), "prefix", None)
+    token = token_prefix(request)
     return f"Via {via}, token {token}." if token else f"Via {via}."
 
 
