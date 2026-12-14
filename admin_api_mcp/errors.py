@@ -71,11 +71,6 @@ class Throttled(ApiError):
     code = "throttled"
     default_detail = gettext_lazy("Too many requests. Wait and try again.")
 
-    def __init__(self, detail: str | None = None, *, retry_after: int | None = None, **extra):
-        if retry_after is not None:
-            extra["retry_after"] = retry_after
-        super().__init__(detail, **extra)
-
     def as_response(self) -> JsonResponse:
         """The JSON 429, with ``Retry-After`` when the call says when to retry."""
         response = super().as_response()
