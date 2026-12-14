@@ -55,6 +55,8 @@ dev = [
     "django-subadmin>=5.2",
     "pillow>=12.3.0",
 ]
+# libraries the search source adapters read; nox -s tests_sources and the mutation workflow install them
+sources = ["django-haystack>=3.4", "whoosh-reloaded>=2.7.5"]
 lint = ["ruff==0.17.6", "zizmor==1.33.1; python_version >= '3.11'"]  # uvx nox -s lint
 
 [tool.pytest.ini_options]
