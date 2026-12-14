@@ -28,8 +28,8 @@ def check_sources(app_configs=None, **kwargs):
     messages = []
     for source in sources:
         messages += source.check()
+        where = f"ADMIN_API_SEARCH['SOURCES'][{source.name!r}]['MODELS']"
         for label in source.labels:
-            where = f"ADMIN_API_SEARCH['SOURCES'][{source.name!r}]['MODELS']"
             hint = label_hint(label) if "." in label else "Use a model label ('auth.user')."
             if hint is not None:
                 messages.append(

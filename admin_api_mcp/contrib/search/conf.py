@@ -56,8 +56,7 @@ def get_sources() -> list:
 
 def source_for(model):
     """The source whose ``MODELS`` name ``model``, else ``None`` (the engine holds its rows)."""
-    label = model._meta.label_lower if model is not None else None
-    return next((source for source in get_sources() if label in source.labels), None)
+    return next((source for source in get_sources() if model._meta.label_lower in source.labels), None)
 
 
 @receiver(setting_changed)

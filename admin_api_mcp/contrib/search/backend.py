@@ -26,6 +26,12 @@ def similarity(term: str, norm: str) -> float:
     return max(SequenceMatcher(None, term, run).ratio() for run in runs)
 
 
+def code_fields(target) -> frozenset:
+    """Field names whose exact match is ``exact_code``: :data:`CODE_FIELDS` and the admin's
+    ``search_index_code_fields``."""
+    return CODE_FIELDS | frozenset(getattr(target.admin, "search_index_code_fields", None) or ())
+
+
 class SearchEntityBackend:
     """Finds ``resolve_entities`` candidates in the search index (``admin_api_mcp.contrib.search``)."""
 
@@ -53,9 +59,8 @@ class SearchEntityBackend:
             fields = local_fields(target.model, target.search_fields)
             if not fields:
                 continue
-            codes = CODE_FIELDS | frozenset(getattr(target.admin, "search_index_code_fields", None) or ())
             owned = owned_models(target.model, registered)
-            scope = Scope([content_type_of(m) for m in owned], fields, codes, target.queryset)
+            scope = Scope([content_type_of(m) for m in owned], fields, code_fields(target), target.queryset)
             for ct in scope.content_types:
                 by_ct[ct.pk] = (target, scope)
         return by_ct
@@ -119,8 +124,7 @@ class SearchEntityBackend:
             paths = value_paths(target)
             if not paths:
                 continue
-            codes = CODE_FIELDS | frozenset(getattr(target.admin, "search_index_code_fields", None) or ())
-            content_type = content_type_of(target.model)
+            codes, content_type = code_fields(target), content_type_of(target.model)
             code_paths = frozenset(p for p in paths if p.rsplit("__", 1)[-1] in codes)
             by_ct[content_type.pk] = (target, Scope([content_type], paths, code_paths, target.queryset))
             by_source.setdefault(source_for(target.model), {})[target.model] = (target, content_type, paths)

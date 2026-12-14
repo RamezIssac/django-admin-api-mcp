@@ -72,7 +72,7 @@ def test_sources_default_to_none_and_build_once(settings):
     )
     assert get_sources()[0] is source
     assert source_for(Client) is source
-    assert source_for(Party) is None and source_for(None) is None
+    assert source_for(Party) is None
     get_sources.cache_clear()
 
 
