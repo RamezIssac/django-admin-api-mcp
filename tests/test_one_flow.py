@@ -232,9 +232,7 @@ def test_d2_rest_delete_dry_run_is_the_preview(rest, sales):
     assert Sales.objects.filter(pk=sales[0].pk).exists()
 
 
-# --------------------------------------------------------------------------------------------
-# D3: REST and MCP deletes carry the channel note and the token prefix, as adds and changes do
-# --------------------------------------------------------------------------------------------
+# --- D3: REST and MCP deletes carry the channel and token note, as adds and changes do ---------
 def test_d3_deletes_carry_the_channel_and_token_note(call, rest, tok):
     rest_del, mcp_del = Client.objects.create(name="A rest"), Client.objects.create(name="A mcp")
     bulk = [Client.objects.create(name=f"A bulk {i}") for i in (1, 2)]

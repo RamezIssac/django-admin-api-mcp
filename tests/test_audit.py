@@ -146,7 +146,7 @@ def legacy_handler():
     legacy = logging.getLogger("admin_api_mcp.mcp.audit")
     legacy.addHandler(handler)
     legacy.setLevel(logging.INFO)
-    audit._warn_renamed.cache_clear()
+    audit._warned.clear()
     yield handler
     legacy.removeHandler(handler)
     legacy.setLevel(logging.NOTSET)
@@ -169,7 +169,7 @@ def test_the_deprecated_logger_still_takes_mcp_records(rf, superuser, legacy_han
 
 
 def test_the_deprecated_logger_configured_by_level_only_still_takes_mcp_records(rf, superuser, caplog):
-    audit._warn_renamed.cache_clear()
+    audit._warned.clear()
     request = rf.post("/mcp/")
     request.user = superuser
     with caplog.at_level(logging.INFO, logger="admin_api_mcp.mcp.audit"):

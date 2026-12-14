@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import contextlib
-import functools
 import json
 import logging
 
@@ -16,6 +15,7 @@ from .errors import ApiError
 logger = logging.getLogger("admin_api_mcp.audit")
 LEGACY_LOGGER = "admin_api_mcp.mcp.audit"
 LEGACY_REMOVED_IN = "0.5.0"  # the logger admin_api_mcp.mcp.audit and the record attribute mcp_audit
+_warned: list = []  # the deprecation warning of LEGACY_LOGGER, logged once per process
 MESSAGE = (
     "%(channel)s %(operation)r user=%(user)s token=%(token)r ip=%(ip)r model=%(model)r pk=%(pk)r view=%(view)r "
     "action=%(action)r pks=%(pks)r all=%(all)s dry_run=%(dry_run)s confirm=%(confirm)s outcome=%(outcome)r"
@@ -63,14 +63,10 @@ def _legacy_logger():
     legacy = logging.getLogger(LEGACY_LOGGER)
     if not legacy.handlers and legacy.level == logging.NOTSET:
         return None
-    _warn_renamed(legacy)
+    if not _warned:
+        legacy.warning(renamed(f"The logger {LEGACY_LOGGER}", logger.name, LEGACY_REMOVED_IN))
+        _warned.append(LEGACY_LOGGER)
     return legacy
-
-
-@functools.cache
-def _warn_renamed(legacy) -> None:
-    """Warn on ``legacy`` that it is renamed, once per process."""
-    legacy.warning(renamed(f"The logger {LEGACY_LOGGER}", logger.name, LEGACY_REMOVED_IN))
 
 
 def rest_arguments(request) -> dict:
