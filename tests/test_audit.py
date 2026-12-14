@@ -1,6 +1,7 @@
 """One audit trail for REST and MCP: the record on ``admin_api_mcp.audit``, the deprecated logger name, and the
 channel note on LogEntry."""
 
+import io
 import logging
 
 import pytest
@@ -9,6 +10,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import Http404, JsonResponse
 from django.test import Client as HttpClient
+from django.urls import ResolverMatch
 
 from admin_api_mcp import audit
 from admin_api_mcp.mcp import AdminMcpSite
@@ -251,6 +253,20 @@ def test_a_body_a_csrf_check_already_read_still_answers_json_and_is_recorded(sup
     resp = session.post("/api/v1/testapp/sales/actions/mark_posted/", {"csrfmiddlewaretoken": "a" * 32, "pks": 1})
     assert resp.status_code == 500 and resp.json()["error"] == "server_error"
     assert [(r["action"], r["pks"], r["outcome"]) for r in records()] == [("mark_posted", None, "server_error")]
+
+
+def test_a_body_that_cannot_be_read_is_recorded_without_it(rf):
+    class BrokenStream(io.BytesIO):
+        def read(self, *args):
+            raise OSError("connection reset")
+
+    request = rf.post("/x/", {"pks": [1]})
+    request._stream = BrokenStream()
+    request.resolver_match = ResolverMatch(
+        lambda: None, (), {"app_label": "testapp", "model_name": "sales", "action_name": "mark_posted"}
+    )
+    arguments = audit.rest_arguments(request)
+    assert (arguments["model"], arguments["action"], "ids" in arguments) == ("testapp.sales", "mark_posted", False)
 
 
 def test_the_html_admin_keeps_the_structured_message(html_request, api_request):
