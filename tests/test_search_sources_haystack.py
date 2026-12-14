@@ -61,6 +61,9 @@ def test_exact_prefix_and_fuzzy_terms_find_documents(index):
     index(acme, nile)
     assert found("acme") == [(Client, acme.pk)]
     assert found("nil") == [(Client, nile.pk)]
+    long_word = Client.objects.create(name="Mediterranean")
+    index(long_word)
+    assert found("medit") == [(Client, long_word.pk)]  # a prefix past the fuzzy distance
     assert found("nilee") == [(Client, nile.pk)]  # Whoosh fuzzy reaches unstemmed words only ("acmee" misses)
     assert found("zebra") == []
 
@@ -82,9 +85,19 @@ def test_limit_and_offset_page_the_results(index):
     assert sorted(pk for page in pages for _model, pk in page) == [c.pk for c in clients]
 
 
-def test_using_names_the_connection():
+def test_using_names_the_connection(index, tmp_path, monkeypatch):
     assert HaystackSource().using == "default"
-    assert HaystackSource("site", {"USING": "other"}).using == "other"
+    whoosh = {"ENGINE": "haystack.backends.whoosh_backend.WhooshEngine", "PATH": str(tmp_path)}
+    monkeypatch.setitem(connections.connections_info, "other", whoosh)
+    try:
+        connections["other"].get_unified_index().build(indexes=[ClientIndex()])
+        client = Client.objects.create(name="Zed")
+        connections["other"].get_backend().update(ClientIndex(), [client])
+        source = HaystackSource("site", {"USING": "other"})
+        assert source.search(SourceQuery("zed", (Client,), limit=10)) == [(Client, str(client.pk))]
+        assert found("zed") == []  # the default connection holds nothing
+    finally:
+        connections.thread_local.connections.pop("other", None)
 
 
 # --- through resolve_entities -------------------------------------------------------------------
