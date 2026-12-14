@@ -22,6 +22,9 @@ generated code is controlled.
    publishing after the `pypi` environment approval, then creates the GitHub Release. No API token is
    stored anywhere.
 
+   Note: date the CHANGELOG heading and bump both versions in the release PR, not after tagging, because
+   the tag ruleset blocks moving or deleting a pushed `v*` tag.
+
 ## One-time PyPI setup (maintainer)
 
 Publishing uses [PyPI trusted publishing](https://docs.pypi.org/trusted-publishers/) (OIDC),
