@@ -176,8 +176,8 @@ How the other packages that put the Django admin behind MCP compare: [choosing a
 ## Choosing a library
 
 Six packages put the Django admin behind MCP, each with different trade-offs. Each column is read from the
-source of the project's latest release on PyPI (version in the last row) on 2026-12-14; "No" means that
-source has no such feature.
+source of the project's latest release on PyPI (version in the last row), django-admin-api-mcp from `main`, on
+2026-12-14; "No" means that source has no such feature.
 
 | | django-admin-api-mcp | [django-admin-fastmcp](https://github.com/edelvalle/django-admin-fastmcp) | [django-admin-mcp](https://github.com/7tg/django-admin-mcp) | [django-admin-mcp-api](https://github.com/MartinCastroAlvarez/django-admin-mcp-api) | [django-admin-oauth-mcp](https://github.com/Tirzono/django-admin-oauth-mcp) | [django-xprez-mcp](https://github.com/s-cape/django_xprez_mcp) |
 |---|---|---|---|---|---|---|
