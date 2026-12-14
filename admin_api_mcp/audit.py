@@ -8,6 +8,7 @@ import json
 import logging
 
 from django.core.exceptions import SuspiciousOperation
+from django.http.request import RawPostDataException
 
 from .deprecation import renamed
 from .errors import ApiError
@@ -15,6 +16,7 @@ from .nested import ModelPath
 
 logger = logging.getLogger("admin_api_mcp.audit")
 LEGACY_LOGGER = "admin_api_mcp.mcp.audit"
+LEGACY_NAMES = (LEGACY_LOGGER, "admin_api_mcp.mcp")  # the 0.2.0 loggers MCP audit records reached
 LEGACY_REMOVED_IN = "0.5.0"  # the logger admin_api_mcp.mcp.audit and the record attribute mcp_audit
 _warned: list = []  # the deprecation warning of LEGACY_LOGGER, logged once per process
 MESSAGE = (
@@ -64,11 +66,11 @@ def log(request, operation: str | None, arguments, outcome: str) -> None:
 
 
 def _legacy_logger():
-    """The logger ``admin_api_mcp.mcp.audit`` while a project configures it (handlers or a level), else ``None``.
-    It takes the MCP records then, and one warning that it is renamed."""
-    legacy = logging.getLogger(LEGACY_LOGGER)
-    if not legacy.handlers and legacy.level == logging.NOTSET:
+    """The logger ``admin_api_mcp.mcp.audit`` while a project configures it or its parent ``admin_api_mcp.mcp``
+    (handlers or a level), else ``None``. It takes the MCP records then, and one warning that it is renamed."""
+    if not any(logging.getLogger(name).handlers or logging.getLogger(name).level for name in LEGACY_NAMES):
         return None
+    legacy = logging.getLogger(LEGACY_LOGGER)
     if not _warned:
         legacy.warning(renamed(f"The logger {LEGACY_LOGGER}", logger.name, LEGACY_REMOVED_IN))
         _warned.append(LEGACY_LOGGER)  # pragma: no mutate, any item marks it warned
@@ -96,7 +98,8 @@ def rest_arguments(request) -> dict:
         "action": kwargs.get("action_name"),
         "confirm": CONFIRM_TOKEN_HEADER in request.headers,
     }
-    with contextlib.suppress(ApiError, SuspiciousOperation):  # a query or body the request was refused for
+    # a query or body the request was refused for, or a body a CSRF check already read as a form
+    with contextlib.suppress(ApiError, SuspiciousOperation, RawPostDataException, OSError):
         dry_run = request.GET.get("dry_run", "")  # pragma: no mutate, absent and "" both miss DRY_RUN_VALUES
         arguments["dry_run"] = DRY_RUN_VALUES.get(dry_run.lower())
         if arguments["action"]:

@@ -230,7 +230,8 @@ Every REST request and MCP tool call logs one INFO record to the `admin_api_mcp.
 | `outcome` | `ok` or the error code | the same |
 
 Request bodies, `data`, `params` and confirm tokens are left out; caller strings are logged with `repr`.
-Refused requests are recorded too: a 401 has `user` `None`.
+Refused REST requests are recorded too: a 401 has `user` `None`. The `/mcp/` endpoint's own refusals (401,
+`Origin`, 405) come before any tool call and log no record.
 
 API writes and deletes record the admin's LogEntry with a note naming the channel and the token prefix:
 `Changed Status. Via API, token 1a2b3c4d.`, `Via MCP, token 1a2b3c4d.` for a delete, and `Via API.` for a
@@ -238,8 +239,9 @@ session login. A write view run on one record logs `Ran <view title>.` with the 
 values; write views on no single record log no LogEntry. The HTML admin keeps Django's structured message.
 
 The logger was `admin_api_mcp.mcp.audit` (MCP only, record attribute `mcp_audit` with `tool`) until 0.2.0. While
-a project configures that name (a handler or a level), MCP records go there, with `mcp_audit` beside `audit`,
-and it gets one warning; both names stop working in 0.5.0 ([deprecations](../CONTRIBUTING.md#deprecations)).
+a project configures that name or `admin_api_mcp.mcp` (a handler or a level), MCP records go to the old logger,
+with `mcp_audit` beside `audit`, and it logs one warning. Both names stop working in 0.5.0
+([deprecations](../CONTRIBUTING.md#deprecations)).
 
 ## Authentication
 

@@ -198,6 +198,23 @@ def test_the_deprecated_logger_configured_by_level_only_still_takes_mcp_records(
     ]
 
 
+def test_a_handler_on_the_0_2_0_parent_logger_still_takes_mcp_records(rf, superuser, records):
+    audit._warned.clear()
+    handler = logging.Handler()
+    handler.records = []
+    handler.emit = handler.records.append
+    parent = logging.getLogger("admin_api_mcp.mcp")
+    parent.addHandler(handler)
+    request = rf.post("/mcp/")
+    request.user = superuser
+    try:
+        AdminMcpSite(api_site).call_tool(request, "list_models", {})
+    finally:
+        parent.removeHandler(handler)
+    assert [(r.name, r.levelname) for r in handler.records] == [("admin_api_mcp.mcp.audit", "WARNING")]
+    assert records() == []
+
+
 def test_rest_records_skip_the_deprecated_logger(rest, legacy_handler, records):
     assert rest.get("/api/v1/").status_code == 200
     assert legacy_handler.records == [] and [r["operation"] for r in records()] == ["GET index"]
@@ -225,6 +242,15 @@ def test_deletion_notes_take_one_entry_and_skip_other_values(api_request, superu
     assert audit.note_deletions(api_request, entry) is entry
     assert audit.note_deletions(api_request, [entry, "not an entry"]) == [entry, "not an entry"]
     assert LogEntry.objects.get().change_message == "Via API."
+
+
+def test_a_body_a_csrf_check_already_read_still_answers_json_and_is_recorded(superuser, records):
+    session = HttpClient(enforce_csrf_checks=True)
+    session.force_login(superuser)
+    session.cookies["csrftoken"] = "a" * 32
+    resp = session.post("/api/v1/testapp/sales/actions/mark_posted/", {"csrfmiddlewaretoken": "a" * 32, "pks": 1})
+    assert resp.status_code == 500 and resp.json()["error"] == "server_error"
+    assert [(r["action"], r["pks"], r["outcome"]) for r in records()] == [("mark_posted", None, "server_error")]
 
 
 def test_the_html_admin_keeps_the_structured_message(html_request, api_request):

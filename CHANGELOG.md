@@ -32,6 +32,8 @@
   as MCP ones do, and both name the token prefix: `Changed Name. Via API, token 1a2b3c4d.`,
   `Via MCP, token 1a2b3c4d.` (`Via API.` for a session login). REST LogEntry messages are therefore plain text, not
   Django's structured message. Fields and note: [audit](docs/rest-api.md#audit).
+- Removed the undocumented `admin_api_mcp.mixins.MCP_NOTE` and `admin_api_mcp.mcp.sites.audit` / `audit_logger`;
+  `admin_api_mcp.audit` holds the note and the record.
 - **Cost ceilings per call.** `LiveEntityBackend.max_searches` (default 100, `None` for no cap) bounds the
   model searches of one `resolve_entities` call, terms times models; past it the call answers
   `invalid_arguments`. `AdminApiSite.max_page_size` (default 500) now also caps the `pks` of an action (MCP
@@ -41,9 +43,9 @@
 ### Deprecated
 
 - The audit logger `admin_api_mcp.mcp.audit` is renamed `admin_api_mcp.audit`, and the record attribute
-  `mcp_audit` (key `tool`) is renamed `audit` (key `operation`). While a project configures the old logger (a
-  handler or a level), MCP records go to it with both attributes, and it logs one warning. Both names stop working
-  in 0.5.0.
+  `mcp_audit` (key `tool`) is renamed `audit` (key `operation`). While a project configures the old logger or `admin_api_mcp.mcp`
+  (a handler or a level), MCP records go to the old logger with both attributes, and it logs one warning. Both names
+  stop working in 0.5.0.
 - `AdminMcpSite.excluded_models` (argument and attribute) is renamed `resolve_excluded_models`, default empty: it
   narrows only `resolve_entities` and the search index. The old name works with a `DeprecationWarning` until 0.5.0.
 - The MCP arguments `pk` and `pks` (aliases of `id` and `ids` since 0.1.0) work until 0.5.0. Each use logs a warning
