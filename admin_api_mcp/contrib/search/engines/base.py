@@ -97,3 +97,16 @@ class SearchEngine:
     def check(self) -> list:
         """System check messages about this engine's setup."""
         return []
+
+    def prepare(self) -> None:
+        """Create the index and apply its settings; idempotent. ``search_index ensure`` and
+        ``rebuild_search_index`` call it before their first write."""
+
+    def flush(self) -> None:
+        """Wait for queued writes and raise if one failed. Called after each model's rebuild and
+        after the model rows are replaced."""
+
+    def identity(self) -> str:
+        """Names the stored index (an engine URL and index name). A non-empty value joins every
+        model's rebuild fingerprint; ``""`` leaves the fingerprints as they were."""
+        return ""

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- **Search engine hooks** on `contrib.search.engines.base.SearchEngine`, no-ops by default: `prepare()` creates
+  the index and applies its settings (`search_index ensure` and `rebuild_search_index` call it before their
+  first write), `flush()` waits for queued writes and raises on a failed one (called after the model rows are
+  replaced and after each model's rebuild), and `identity()` names the stored index. A non-empty `identity()`
+  joins each model's rebuild fingerprint. The `db` engine returns `""` and keeps its 0.1.0 fingerprints:
+  an upgrade rebuilds nothing.
+
 ### CI
 
 - The nox matrix adds Django 6.0 (Python 3.12, latest MCP SDK, without django-subadmin, which has no 6.0

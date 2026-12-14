@@ -1,4 +1,5 @@
-"""The engine seam: ADMIN_API_SEARCH settings and the post-filter path of engines without scope_pushdown."""
+"""The engine seam: ADMIN_API_SEARCH settings, the engine hooks and the post-filter path of engines without
+scope_pushdown."""
 
 import datetime
 from dataclasses import replace
@@ -6,9 +7,10 @@ from io import StringIO
 
 import pytest
 from django.contrib import admin
+from django.core import checks
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -25,15 +27,26 @@ from tests.testapp.models import Client, Holiday, Party, Payment, Voucher
 
 
 class MemoryEngine(SearchEngine):
-    """Rows in a dict, substring matching, insertion order, no scoping of its own."""
+    """Rows in a dict, substring matching, insertion order, no scoping of its own. ``calls`` records
+    the writes and the ``prepare`` and ``flush`` hooks in order."""
 
     scope_pushdown = False
 
     def __init__(self, name="", options=None):
         super().__init__(name, options)
-        self.rows, self.queries = {}, []
+        self.rows, self.queries, self.calls = {}, [], []
+
+    def prepare(self):
+        self.calls.append("prepare")
+
+    def flush(self):
+        self.calls.append("flush")
 
     def upsert(self, entries):
+        self.calls.append("upsert")
+        self._store(entries)
+
+    def _store(self, entries):
         for e in entries:
             self.rows[(e.kind, e.content_type.pk, e.object_pk, e.field, e.language)] = e
 
@@ -42,10 +55,12 @@ class MemoryEngine(SearchEngine):
             del self.rows[key]
 
     def replace_model_rows(self, rows):
+        self.calls.append("replace_model_rows")
         self.rows = {k: v for k, v in self.rows.items() if k[0] != "model"}
-        self.upsert(rows)
+        self._store(rows)
 
     def prune(self, content_types, older_than):
+        self.calls.append("prune")
         return 0
 
     def search(self, query):
@@ -114,6 +129,52 @@ def test_settings_merge_with_the_defaults(settings):
     with pytest.raises(ImproperlyConfigured, match="no engine 'nope'"):
         get_engine()
     get_engine.cache_clear()
+
+
+def test_commands_prepare_the_engine_and_flush_after_each_write_pass(memory, indexer):
+    """Both commands prepare the engine before the first write and flush after the model rows and
+    after each model's prune, the no-index-fields path (Payment) included."""
+    Party.objects.create(name="Acme")
+    call_command("search_index", "ensure", stdout=StringIO())
+    calls = memory.calls
+    assert calls[:3] == ["prepare", "replace_model_rows", "flush"] and calls.count("prepare") == 1
+    prunes = [i for i, call in enumerate(calls) if call == "prune"]
+    assert len(prunes) == len(indexer.admins) and all(calls[i + 1] == "flush" for i in prunes)
+    memory.calls = []
+    call_command("search_index", "ensure", stdout=StringIO())  # nothing changed: no model rebuilt
+    assert memory.calls == ["prepare", "replace_model_rows", "flush"]
+    memory.calls = []
+    call_command("rebuild_search_index", "--model", "testapp.party", stdout=StringIO())
+    assert memory.calls == ["prepare", "replace_model_rows", "flush", "upsert", "prune", "flush"]
+
+
+def test_commands_that_stop_early_leave_the_engine_alone(memory, indexer, monkeypatch):
+    """An unknown ``--model`` or a failing engine check ends the command before ``prepare``."""
+    with pytest.raises(CommandError, match="Not indexed: nope.thing"):
+        call_command("rebuild_search_index", "--model", "nope.thing", stdout=StringIO())
+    monkeypatch.setattr(memory, "check", lambda: [checks.Warning("down", hint="start it")])
+    with pytest.raises(CommandError, match="down start it"):
+        call_command("search_index", "ensure", stdout=StringIO())
+    assert memory.calls == []
+
+
+def test_a_db_site_keeps_its_0_1_0_fingerprint(indexer, settings, monkeypatch):
+    """The ``db`` engine has no identity: Party's fingerprint is the one 0.1.0 stored and an upgrade
+    rebuilds nothing. A non-empty ``identity()`` joins the fingerprint."""
+    settings.LANGUAGES = [("en", "English"), ("ar", "Arabic")]
+    v010 = "dede76c980ebd047e4d1360f999ce7160467da25b10ee4707c4c478e6f1b9bd6"
+    assert indexer.fingerprint(Party) == v010
+    found = set()
+    for identity in ("http://127.0.0.1:7700/admin_api_mcp", "http://127.0.0.1:7700/other"):
+        monkeypatch.setattr(get_engine(), "identity", lambda identity=identity: identity)
+        found.add(indexer.fingerprint(Party))
+    assert len(found) == 2 and v010 not in found
+
+
+def test_base_engine_hooks_are_no_ops():
+    """``prepare`` and ``flush`` do nothing and ``identity`` is empty unless an engine overrides them."""
+    engine = SearchEngine()
+    assert (engine.prepare(), engine.flush(), engine.identity()) == (None, None, "")
 
 
 def test_post_filter_drops_rows_the_admin_hides(memory, search_resolve, indexer):

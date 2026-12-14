@@ -186,5 +186,7 @@ ADMIN_API_SEARCH = {
 
 An engine subclasses `admin_api_mcp.contrib.search.engines.base.SearchEngine`: `upsert`, `delete_rows`,
 `replace_model_rows`, `prune`, `search` (hits carry an `engine_score` from 0 to 1), and the flag
-`scope_pushdown`. Engines without `scope_pushdown` get their hits filtered through the admin's
+`scope_pushdown`. Three hooks default to no-ops: `prepare()` creates the index before `search_index ensure`
+and `rebuild_search_index` write, `flush()` waits for queued writes after the model rows and after each
+model's rebuild, and `identity()` names the stored index in the rebuild fingerprint. Engines without `scope_pushdown` get their hits filtered through the admin's
 `get_queryset(request)`.
