@@ -972,6 +972,21 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   most 3 pages. The core rescores each hit from `norm` with the tool's `match_text`; anything else
   is `fuzzy` at `0.6 x engine_score`. Labels stay `str(obj)` from the scoped queryset;
   stored `text` never leaves the server. Model labels are read live under the row's language.
+- **Sources.** `ADMIN_API_SEARCH["SOURCES"] = {name: {"BACKEND", "OPTIONS", "MODELS"}}`: a search
+  index the project already runs, read only, answers for the model labels in `MODELS` (a label in
+  two sources is `ImproperlyConfigured`). Interface `sources.base.SearchSource`: `search(SourceQuery)
+  -> [(model, pk)]` best first, `check()`; `SourceQuery` carries the stripped raw term, the
+  source's models in the request, `limit` and `offset`. For an owned model `index_fields()` is empty
+  (`ensure` prunes its object rows, label rows stay), `post_save` schedules nothing, and the
+  fingerprint appends `name:BACKEND`. The backend pages a source like the post-filter path (5 x
+  (limit + 1) results, 3 pages, `more` when the third page was full), reads the live values of the
+  request's allowed search fields (relation paths included) through `get_queryset(request)`, and
+  keeps a (pk, field) row when `match_text` matches or `similarity()` (best `difflib` ratio over
+  the first 64 words) reaches `source_similarity` 0.7; a pk the source found through a redacted or
+  stale value is dropped. Kept rows score like engine hits (`fuzzy`: `0.6 x similarity`); engine
+  candidates come first on a tie, a source's in pk order. Checks: `admin_api_mcp_search.E001` (a
+  `MODELS` entry that is not a model label), `W002` (no MCP site indexes it), plus each source's
+  `check()`; `search_index ensure` stops on a source error.
 - **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
@@ -992,6 +1007,7 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `loaddata` and raw SQL until the next rebuild.
 - Tests: `tests/test_search_fold.py`, `test_search_index.py`, `test_search_resolve.py`,
   `test_search_engines.py` (settings, an in-memory engine without `scope_pushdown`),
+  `test_search_sources.py` (an in-memory source, the hidden-field drop, ownership, checks),
   `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17).
 
 ### 14.11 Per-user instructions (0.1.0)

@@ -22,7 +22,7 @@ from django.utils import timezone, translation
 
 from ...mcp.resolve import _languages, is_excluded
 from ...sensitive import Redactor
-from .conf import get_engine, search_settings
+from .conf import get_engine, search_settings, source_for
 from .engines.base import MODEL, OBJECT, Entry
 from .fold import fold
 
@@ -109,7 +109,10 @@ class Indexer:
 
     def index_fields(self, model) -> tuple[str, ...]:
         """Union over the model's admins of ``get_search_index_fields()``, else the local fields of
-        ``search_fields`` and ``api_search_fields``, minus the fields any of those admins redacts."""
+        ``search_fields`` and ``api_search_fields``, minus the fields any of those admins redacts.
+        Empty for a model a source owns."""
+        if source_for(model):
+            return ()
         names: list = []
         model_admins = self.admins.get(model, ())
         for model_admin in model_admins:
@@ -238,11 +241,11 @@ class Indexer:
         return done
 
     def fingerprint(self, model) -> str:
-        """What the rows of ``model`` derive from: its index fields, the languages, the engine and the
-        engine's ``identity()`` when it is not empty (a ``db`` site keeps its 0.1.0 fingerprints)."""
+        """What the rows of ``model`` derive from: its index fields, the languages, the engine, the
+        engine's ``identity()`` when it is not empty and the owning source when there is one."""
         conf = search_settings()
         engine = conf["DEFAULT_ENGINE"]
-        payload = [
+        payload: list = [
             INDEX_FORMAT,
             model._meta.label_lower,
             self.index_fields(model),
@@ -252,6 +255,9 @@ class Indexer:
         ]
         if identity := self.engine.identity():
             payload.append(identity)
+        source = source_for(model)
+        if source:  # appended only when set: an unowned model keeps its fingerprint
+            payload.append(f"{source.name}:{conf['SOURCES'][source.name]['BACKEND']}")
         return hashlib.sha256(json.dumps(payload, default=str).encode()).hexdigest()
 
     def rebuild(self, labels=None, *, batch_size: int = 1000, force: bool = True, stdout=None) -> list[str]:
@@ -339,7 +345,8 @@ def on_post_save(sender, instance, raw=False, using=DEFAULT_DB_ALIAS, **kwargs):
         return
     try:
         indexer = get_indexer()
-        if indexer.admin_model(sender) is None:
+        admin_model = indexer.admin_model(sender)
+        if admin_model is None or source_for(admin_model):
             return
     except Exception:
         logger.exception("search index: could not load the indexed models")

@@ -23,6 +23,16 @@
   MCP tool call (HTTP and stdio), before the view or tool; it refuses nothing by default. Raising
   `admin_api_mcp.errors.Throttled(retry_after=...)` answers 429 `throttled` with `Retry-After` on REST and the
   same envelope, plus `retry_after`, in an MCP tool error. `operation` is the REST URL name or the MCP tool name.
+- **Search sources.** `ADMIN_API_SEARCH["SOURCES"] = {name: {"BACKEND", "OPTIONS", "MODELS"}}` lets a search index
+  the project already runs answer `resolve_entities` for the models in `MODELS`, read only. A source subclasses
+  `admin_api_mcp.contrib.search.sources.base.SearchSource` and returns `(model, pk)` pairs from
+  `search(SourceQuery)`. The core scopes every pk through the admin's `get_queryset(request)`, re-matches it on the
+  live values of the request's allowed search fields (a `difflib` similarity floor of 0.7 for typos) and ranks it
+  with the engine's hits; a pk found only through a redacted or stale value is dropped. Owned models keep their label
+  rows and lose their object rows on the next `search_index ensure`. A model in two sources raises
+  `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
+  (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
+  `SOURCES` keep their fingerprints and do not rebuild.
 
 ### Changed
 

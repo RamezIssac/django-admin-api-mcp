@@ -217,3 +217,23 @@ An engine subclasses `admin_api_mcp.contrib.search.engines.base.SearchEngine`: `
 and `rebuild_search_index` write, `flush()` waits for queued writes after the model rows and after each
 model's rebuild, and `identity()` names the stored index in the rebuild fingerprint. Engines without `scope_pushdown` get their hits filtered through the admin's
 `get_queryset(request)`.
+
+A search index the project already runs can answer for some models, read only:
+
+```python
+ADMIN_API_SEARCH = {
+    "SOURCES": {
+        "site": {"BACKEND": "myproject.search.MySource", "OPTIONS": {...}, "MODELS": ["shop.customer"]},
+    },
+}
+```
+
+A source subclasses `admin_api_mcp.contrib.search.sources.base.SearchSource` and implements
+`search(query)`, which returns `(model, pk)` pairs best first for `query.text` (the raw term) and
+`query.models`, and optionally `check()`. Their library keeps the index, its signals and its rebuild;
+the search index keeps only the label rows of those models. Every pk a source returns goes through the
+admin's `get_queryset(request)` and is re-matched on the live values of the fields the request may
+search: a pk found only through a redacted or stale value is dropped.
+
+Note: list the fields agents may match in the admin's `search_fields` (or `api_search_fields`) and not
+only in their index, because the re-match reads the admin's fields.
