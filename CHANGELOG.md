@@ -11,6 +11,12 @@
   `initialize` (instructions) and `tools/list` (names, schemas, annotations), to REST `openapi.json` and to the
   REST and MCP error responses, from snapshots of the merge base and the PR (`scripts/wire_contract.py`).
 
+### Docs
+
+- `SECURITY.md`: supported versions and private vulnerability reporting through GitHub security advisories.
+- `docs/threat-model.md`: actors and what each is trusted for, prompt injection through record text and what bounds it,
+  what a `confirm_token` proves (and that it does not prove a human approved the write), what token scopes cover.
+
 ## 0.2.0 (2026-12-14)
 
 ### Added
