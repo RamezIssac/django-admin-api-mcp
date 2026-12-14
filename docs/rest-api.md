@@ -60,7 +60,8 @@ ADMIN_API_MODELS = {"exclude": ["auth", "sessions"], "include": ["auth.user"]}
   are hidden with it.
 - System checks `admin_api_mcp.E003` (malformed value) and `admin_api_mcp.E004` (unknown label) cover the setting
   and every site's `models`.
-- `AdminMcpSite.excluded_models` is separate: it narrows what `resolve_entities` searches ([MCP guide](mcp.md)).
+- MCP narrows the set further: `AdminMcpSite(models=...)` takes the same dict and leaves Django's own apps out by
+  default ([MCP models](mcp.md#mcp-models)).
 
 ## Writes
 

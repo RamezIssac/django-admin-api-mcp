@@ -1,6 +1,7 @@
 """scripts/wire_contract.py: the snapshot of this tree and the PR comment section built from two snapshots."""
 
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -196,6 +197,8 @@ def test_main_compares_the_merge_base_with_the_working_tree(tmp_path, monkeypatc
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setenv("PR_HEAD_SHA", "abcdef1234567")
     monkeypatch.setattr(sys, "argv", ["wire_contract.py", "HEAD"])
+    if os.environ.get("MUTANT_UNDER_TEST") == "stats":  # mutmut's stats run reads [tool.mutmut], absent in the
+        monkeypatch.setenv("MUTANT_UNDER_TEST", "")  # temporary trees: their snapshots run the original code
     wire.main()
     text = (tmp_path / "wire-contract" / "comment.md").read_text()
     assert "**1 of 4 surfaces changed**" in text

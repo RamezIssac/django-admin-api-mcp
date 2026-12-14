@@ -39,6 +39,11 @@ def matches_labels(model, labels) -> bool:
     return model._meta.app_label in labels or model._meta.label_lower in labels
 
 
+def rule_allows(model, rule: dict) -> bool:
+    """Does the ``{"exclude": [...], "include": [...]}`` ``rule`` leave ``model`` in? Include wins over exclude."""
+    return not matches_labels(model, rule.get("exclude", ())) or matches_labels(model, rule.get("include", ()))
+
+
 class AdminApiSite:
     """Exposes the ModelAdmins of an existing ``AdminSite`` as a JSON API.
 
@@ -100,8 +105,7 @@ class AdminApiSite:
         if getattr(model_admin, "api_enabled", True) is False:
             return False
         rule = self.models if self.models is not None else getattr(settings, "ADMIN_API_MODELS", {})
-        model = model_admin.model
-        return not matches_labels(model, rule.get("exclude", ())) or matches_labels(model, rule.get("include", ()))
+        return rule_allows(model_admin.model, rule)
 
     def has_permission(self, request) -> bool:
         return self.admin_site.has_permission(request)

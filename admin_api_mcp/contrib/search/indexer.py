@@ -1,6 +1,6 @@
 """Which rows exist: object rows from the admins' search fields, model rows from ``Meta`` labels.
 
-Indexed models are the admins exposed by every ``AdminMcpSite`` minus its ``excluded_models``.
+Indexed models are the admins exposed by every ``AdminMcpSite`` minus its ``resolve_excluded_models``.
 Rows stay current through ``post_save`` and ``post_delete`` (on commit), ``post_migrate`` (model
 rows) and the batched rebuild behind ``rebuild_search_index`` and ``search_index ensure``.
 """

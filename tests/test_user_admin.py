@@ -10,6 +10,7 @@ from django.contrib.auth.hashers import identify_hasher
 from django.contrib.auth.models import Permission
 from django.test import Client as HttpClient
 
+from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.models import ApiToken
 from admin_api_mcp.sensitive import REDACTED
 from tests.testapp.admin import site
@@ -25,8 +26,9 @@ def default_hasher(settings):
 
 
 @pytest.fixture
-def user_admin(db):
-    """The stock UserAdmin on the test site, for one test."""
+def user_admin(db, monkeypatch):
+    """The stock UserAdmin on the test site and the MCP site, for one test."""
+    monkeypatch.setattr(mcp_site, "models", {**AdminMcpSite.models, "include": ["auth.user"]})
     site.register(User, UserAdmin)
     yield
     site.unregister(User)

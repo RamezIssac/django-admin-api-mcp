@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- **MCP leaves `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp` out by default.** `AdminMcpSite.models`
+  (and the `models=` argument) takes the `{"exclude": [...], "include": [...]}` rule of `ADMIN_API_MODELS` and
+  applies it after the API site's rule, in every MCP tool, `tools/list` view tools, `resolve_entities` and the
+  search index. Its default excludes those five labels; REST is unchanged. A project whose agent reads users or
+  groups lists them: `AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["auth.user"]})`. Every MCP
+  site's rule is checked by `admin_api_mcp.E003` and `admin_api_mcp.E004`; the five default labels pass without their apps.
+
 ### Added
 
 - **Search engine hooks** on `contrib.search.engines.base.SearchEngine`, no-ops by default: `prepare()` creates
@@ -22,6 +31,15 @@
   `invalid_arguments`. `AdminApiSite.max_page_size` (default 500) now also caps the `pks` of an action (MCP
   `ids`, 400 `invalid_json` past it) and the rows of each inline in a detail, with `inlines_more` counting the
   rows left out per inline prefix.
+
+### Deprecated
+
+- `AdminMcpSite.excluded_models` (argument and attribute) is renamed `resolve_excluded_models`, default empty: it
+  narrows only `resolve_entities` and the search index. The old name works with a `DeprecationWarning` until 0.5.0.
+- The MCP arguments `pk` and `pks` (aliases of `id` and `ids` since 0.1.0) work until 0.5.0. Each use logs a warning
+  on the `admin_api_mcp.mcp` logger, and their schema descriptions name 0.5.0.
+- The deprecation policy is in `CONTRIBUTING.md`: a renamed name works, with a warning, through the first minor
+  release that warns and the next one.
 
 ### CI
 

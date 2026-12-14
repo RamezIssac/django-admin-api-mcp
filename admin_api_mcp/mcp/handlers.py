@@ -17,10 +17,12 @@ from django.utils.translation import gettext
 
 from .. import actions, custom_views, services
 from ..changelist import PER_PAGE_PARAM, SHAPE_PARAM, describe_columns, get_columns
+from ..deprecation import renamed
 from ..errors import InvalidArguments, NotFound, PermissionDeniedError
 from ..nested import ModelPath
 from ..scopes import OPS
 from .resolve import DEFAULT_LIMIT, MAX_LIMIT, MAX_TERMS, resolve_entities
+from .sites import logger
 from .tools import (
     ANY_OBJECT,
     CONFIRM_TOKEN_ARG,
@@ -31,6 +33,7 @@ from .tools import (
     MODEL_ARG,
     PARENTS_ARG,
     PK_ALIAS_ARG,
+    PK_ALIASES_REMOVED_IN,
     ToolSpec,
     obj,
 )
@@ -60,9 +63,17 @@ def _arg(args: dict, name: str, types=None, *, required=True, default=None):
     return value
 
 
+def _aliased(args: dict, name: str, alias: str):
+    """``args[name]``, else the deprecated ``args[alias]`` with a warning in the server log."""
+    if name not in args and alias in args:
+        logger.warning(renamed(f"MCP argument {alias!r}", repr(name), PK_ALIASES_REMOVED_IN))
+        return args[alias]
+    return args.get(name)
+
+
 def _id_arg(args: dict, *, required=True):
     """The record ID argument: ``id``, or its deprecated alias ``pk``."""
-    value = _arg({"id": args.get("id", args.get("pk"))}, "id", (int, str), required=required)
+    value = _arg({"id": _aliased(args, "id", "pk")}, "id", (int, str), required=required)
     if isinstance(value, bool):
         raise InvalidArguments("'id' has the wrong type.")
     return value
@@ -470,7 +481,8 @@ def run_action(site, request, args) -> dict:
     if _arg(args, "all", bool, required=False, default=False):
         payload["all"] = True
     else:
-        payload["pks"] = _arg({"ids": args.get("ids", args.get("pks"))}, "ids", list, required=False, default=[])
+        ids = _aliased(args, "ids", "pks")
+        payload["pks"] = _arg({"ids": ids}, "ids", list, required=False)  # pragma: no mutate, None is falsy too
     payload["confirm"] = _arg(args, "confirm", bool, required=False, default=False)
     request = _with_query(request, _filters_query(args))
     name, token = _arg(args, "action", str), args.get("confirm_token")
@@ -685,7 +697,11 @@ TOOLS = [
             {
                 "action": {"type": "string", "description": "Action name from describe_model's actions."},
                 "ids": {"type": "array", "items": ID_ARG, "description": "IDs of the records to run the action on."},
-                "pks": {"type": "array", "items": ID_ARG, "description": "Deprecated alias of 'ids'."},
+                "pks": {
+                    "type": "array",
+                    "items": ID_ARG,
+                    "description": f"Deprecated alias of 'ids', removed in {PK_ALIASES_REMOVED_IN}.",
+                },
                 "all": {"type": "boolean", "default": False, "description": "Run on all objects matching filters."},
                 "filters": FILTERS_ARG,
                 "confirm": {"type": "boolean", "default": False, "description": "Actually run the action."},
@@ -756,7 +772,7 @@ def view_tool(site, model_admin, spec) -> ToolSpec:
         if not site.is_exposed(model_admin):
             raise NotFound()
         params = {k: v for k, v in args.items() if k not in reserved}
-        pk = (args.get("id", args.get("pk")) if id_name == "id" else args.get("pk")) if spec.detail else None
+        pk = (_aliased(args, "id", "pk") if id_name == "id" else args.get("pk")) if spec.detail else None
         if spec.detail and pk is None:
             raise InvalidArguments(f"'{id_name}' is required.")
         dry_run = bool(args.get("dry_run")) if spec.writes else False

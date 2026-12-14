@@ -239,13 +239,13 @@ def test_token_scope_applies_when_the_admin_overrides_the_permission(resolve, da
     assert ids(out["objects"]) == [("testapp.client", data["clients"]["Alpha"].pk)]
 
 
-def test_excluded_models(resolve, data):
-    # auth is excluded by default although its admin is exposed
+def test_resolve_excluded_models(resolve, data):
+    # auth is left out of MCP by default although its admin is on the API site
     assert resolve({"text": "root", "kind": "objects"})["objects"]["status"] == "none"
     assert resolve("users")["models"]["status"] == "none"
-    open_site = LiveMcpSite(api_site, excluded_models=())
+    open_site = LiveMcpSite(api_site, models={})
     assert resolve({"text": "root", "kind": "objects"}, site=open_site)["objects"]["candidates"][0]["label"] == "root"
-    no_sales = LiveMcpSite(api_site, excluded_models=("auth", "testapp.sales"))
+    no_sales = LiveMcpSite(api_site, resolve_excluded_models=("testapp.sales",))
     assert resolve("alpha", site=no_sales, verbose=True)["objects"]["searched_models"] == ["testapp.client"]
 
 
@@ -466,7 +466,7 @@ def test_for_field_error_messages(resolve, data):
     assert detail("inlines.nope.sales") == "No inline 'nope' on testapp.payment. Inlines: lines."
     assert detail("inlines.nope.x", model="testapp.client") == "No inline 'nope' on testapp.client. Inlines: none."
     assert detail("client", model="testapp.nope") == "Unknown model 'testapp.nope': use a 'model' from list_models."
-    no_clients = LiveMcpSite(api_site, excluded_models=("auth", "testapp.client"))
+    no_clients = LiveMcpSite(api_site, resolve_excluded_models=("testapp.client",))
     assert detail("client", site=no_clients) == "This kind of record is not available here."
 
 
@@ -643,7 +643,7 @@ def test_models_ranked_best_first(resolve, data):
 
 
 def test_models_match_translated_names(resolve, data, settings):
-    open_site = LiveMcpSite(api_site, excluded_models=())
+    open_site = LiveMcpSite(api_site, models={})
     settings.LANGUAGES = [("en", "English"), ("de", "German")]
     out = resolve({"text": "gruppe", "kind": "models"}, site=open_site)["models"]
     assert out["candidates"] == [
@@ -652,7 +652,7 @@ def test_models_match_translated_names(resolve, data, settings):
 
 
 def test_models_use_the_active_language(resolve, data):
-    open_site = LiveMcpSite(api_site, excluded_models=())
+    open_site = LiveMcpSite(api_site, models={})
     with translation.override("de"):
         out = resolve({"text": "benutzer", "kind": "models"}, site=open_site)["models"]
     assert [(c["model"], c["language"]) for c in out["candidates"]] == [("auth.user", "de")]

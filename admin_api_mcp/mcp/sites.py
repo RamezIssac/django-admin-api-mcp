@@ -11,13 +11,16 @@ from django.utils.translation import gettext
 
 from .. import custom_views
 from ..auth import TokenAuthenticator
+from ..deprecation import warn_renamed
 from ..errors import ApiError, NotAuthenticated, PermissionDeniedError, ServerError, server_error
 from ..mixins import ApiAdminMixin
+from ..sites import rule_allows
 from .resolve import LiveEntityBackend
 from .tools import ToolResult, ToolSpec
 
 logger = logging.getLogger("admin_api_mcp.mcp")
 audit_logger = logging.getLogger("admin_api_mcp.mcp.audit")
+EXCLUDED_MODELS_REMOVED_IN = "0.5.0"
 
 _all_sites: WeakSet = WeakSet()
 
@@ -60,10 +63,8 @@ TRIMMED_NOTE = "\n(Cut here: the instructions are longer than the client accepts
 
 
 class AdminMcpSite:
-    """Exposes an :class:`admin_api_mcp.AdminApiSite` as an MCP server.
-
-    Same admins, permissions, token scopes, write pipeline and ``require_dry_run`` gate as the REST
-    API. Hide an admin from MCP only with ``mcp_enabled = False``; give the LLM context with ``mcp_description``.
+    """Exposes an :class:`admin_api_mcp.AdminApiSite` as an MCP server, with its permissions, token scopes, write
+    pipeline and ``require_dry_run`` gate, for the admins ``models`` leaves in and without ``mcp_enabled = False``.
 
     The transports are ``urls`` (Streamable HTTP) and ``manage.py mcp_serve`` (stdio); both are
     off when ``settings.ADMIN_API_MCP_ENABLED`` is False.
@@ -73,8 +74,9 @@ class AdminMcpSite:
     list_max_rows = 1000  # list_objects pages through this many rows of a query; None: no cap
     instructions = DEFAULT_INSTRUCTIONS
     instructions_max_length = 4096  # MCP clients cut server instructions past this length
-    # app labels or "app_label.model_name" that resolve_entities never searches
-    excluded_models = ("auth", "sessions", "contenttypes", "admin", "admin_api_mcp")
+    # {"exclude": [...], "include": [...]} of app labels or "app_label.model", applied after the API site's rule
+    models = {"exclude": ("auth", "sessions", "contenttypes", "admin", "admin_api_mcp")}
+    resolve_excluded_models = ()  # app labels or "app_label.model" that resolve_entities never searches
     excluded_tools = ()  # tool names left out of tools/list, e.g. ("get_history",)
     entity_backend_class = LiveEntityBackend
     # Bearer tokens only: MCP clients are not browsers, and a session cookie must not be enough.
@@ -88,6 +90,8 @@ class AdminMcpSite:
         read_only: bool = False,
         server_name: str | None = None,
         instructions: str | None = None,
+        models: dict | None = None,
+        resolve_excluded_models=None,
         excluded_models=None,
         excluded_tools=None,
     ):
@@ -97,15 +101,45 @@ class AdminMcpSite:
         self.server_name = server_name or name
         if instructions is not None:
             self.instructions = instructions
+        if models is not None:
+            self.models = models
         if excluded_models is not None:
-            self.excluded_models = tuple(excluded_models)
+            warn_renamed("excluded_models=", "resolve_excluded_models=", EXCLUDED_MODELS_REMOVED_IN)
+            resolve_excluded_models = excluded_models
+        if resolve_excluded_models is not None:
+            self.resolve_excluded_models = tuple(resolve_excluded_models)
         if excluded_tools is not None:
             self.excluded_tools = tuple(excluded_tools)
         _all_sites.add(self)
 
+    def __init_subclass__(cls, **kwargs):
+        """A subclass that sets the deprecated ``excluded_models`` sets ``resolve_excluded_models``, with a warning."""
+        super().__init_subclass__(**kwargs)
+        if "excluded_models" in vars(cls):
+            warn_renamed("excluded_models", "resolve_excluded_models", EXCLUDED_MODELS_REMOVED_IN)
+            cls.resolve_excluded_models = tuple(cls.excluded_models)
+
+    @property
+    def excluded_models(self) -> tuple:
+        """Deprecated name of ``resolve_excluded_models``."""
+        warn_renamed("excluded_models", "resolve_excluded_models", EXCLUDED_MODELS_REMOVED_IN)
+        return self.resolve_excluded_models
+
+    @excluded_models.setter
+    def excluded_models(self, labels) -> None:
+        """Deprecated name of ``resolve_excluded_models``."""
+        warn_renamed("excluded_models", "resolve_excluded_models", EXCLUDED_MODELS_REMOVED_IN)
+        self.resolve_excluded_models = tuple(labels)
+
     # --- policy hooks (override in a subclass) -------------------------------------------------
     def is_exposed(self, model_admin) -> bool:
-        return self.api_site.is_exposed(model_admin) and getattr(model_admin, "mcp_enabled", True) is not False
+        """Is ``model_admin`` served over MCP? Only when the API site serves it, ``models`` leaves it in and it
+        does not set ``mcp_enabled = False``."""
+        return (
+            self.api_site.is_exposed(model_admin)
+            and rule_allows(model_admin.model, self.models)
+            and getattr(model_admin, "mcp_enabled", True) is not False  # pragma: no mutate, None is not False either
+        )
 
     def get_model_description(self, model_admin, request) -> str | None:
         """Calls the admin's ``get_mcp_description(request)`` hook; admins without the mixin

@@ -58,7 +58,11 @@ PARENTS_ARG = {
     "entry (e.g. model 'store.client/sales/salesitem' with parents [client_id, sales_id]).",
 }
 ID_ARG = {"type": ["integer", "string"], "description": "ID of the record."}
-PK_ALIAS_ARG = {"type": ["integer", "string"], "description": "Deprecated alias of 'id'."}
+PK_ALIASES_REMOVED_IN = "0.5.0"  # the arguments 'pk' and 'pks', renamed 'id' and 'ids'
+PK_ALIAS_ARG = {
+    "type": ["integer", "string"],
+    "description": f"Deprecated alias of 'id', removed in {PK_ALIASES_REMOVED_IN}.",
+}
 DATA_ARG = {
     "type": "object",
     "description": "Field values, matching describe_model's input_schema. Inline rows go under 'inlines'.",

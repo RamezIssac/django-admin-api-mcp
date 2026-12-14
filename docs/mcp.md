@@ -32,9 +32,32 @@ claude mcp add --transport http shop https://shop.example.com/mcp/ --header "Aut
   connectors): [Put OAuth in front of the MCP endpoint](oauth.md).
 - `ADMIN_API_MCP_ENABLED = False` in settings turns the MCP endpoints off: the HTTP view answers
   404 `mcp_disabled`, `manage.py mcp_serve` exits with an error. It defaults to `True`.
+- MCP serves the API site's models minus `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`
+  ([MCP models](#mcp-models)).
 - `list_objects` pages through the first `AdminMcpSite.list_max_rows` records of a query (default
   1000, `None` for no cap). A larger query adds a `hint` pointing at reports, filters and search, and
   a page past the cap answers `invalid_arguments` with the same hint.
+
+## MCP models
+
+`AdminMcpSite(api_site, models={...})` takes the `{"exclude": [...], "include": [...]}` rule of
+[`ADMIN_API_MODELS`](rest-api.md#exposed-models) and applies it after the API site's rule: MCP serves a model only
+when both leave it in. Every tool honours it, and a view published with `mcp_tool=` leaves `tools/list` with its
+model.
+
+```python
+# the default: Django's own apps and this package's are left out of MCP
+AdminMcpSite.models = {"exclude": ["auth", "sessions", "contenttypes", "admin", "admin_api_mcp"]}
+
+# keep that default, add the users back
+mcp_site = AdminMcpSite(api_site, models={**AdminMcpSite.models, "include": ["auth.user"]})
+```
+
+- The argument (or a subclass's `models`) replaces the default, and `include` wins over `exclude`. A model the API
+  site hides stays hidden.
+- A hidden model answers `not_found`, like a model that does not exist.
+- Every MCP site's rule is checked like `ADMIN_API_MODELS` (`admin_api_mcp.E003`, `admin_api_mcp.E004`). The five
+  default labels pass the check when their apps are not installed.
 
 ## Tools
 
@@ -81,7 +104,8 @@ their verbose `name`, records by their `label`, "ID" only when needed. The tools
 way: records carry `id` and `label` (REST keeps `pk` and `str`), related records are
 `{"id", "label"}`, and messages use verbose names (`"No sales with ID 9."`, `"You may not change
 this sales."`, `"This kind of record is not available here."`). The arguments `pk` and `pks` are
-still accepted as aliases of `id` and `ids` for one release. A `list_objects` search that finds
+still accepted as aliases of `id` and `ids` until 0.5.0; each use logs a warning on the `admin_api_mcp.mcp`
+logger ([deprecations](../CONTRIBUTING.md#deprecations)). A `list_objects` search that finds
 nothing returns `searched_fields`, `id_filters` (e.g. `client__id__exact`) and a `hint` to filter
 by a resolved ID.
 
@@ -132,10 +156,10 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
   by the admin's search, no single field holds the whole term).
 - `status`: `none` without candidates; with `exact` or `exact_code` candidates, `unique` when there
   is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7.
-- `AdminMcpSite(api_site, excluded_models=[...])` takes app labels or `app_label.model_name` that
-  `resolve_entities` and the search index skip; the models stay listed and readable. The default is
-  `auth`, `sessions`, `contenttypes`, `admin` and `admin_api_mcp`, and the list replaces the default.
-  To hide a model from REST and MCP, use `ADMIN_API_MODELS` ([exposed models](rest-api.md#exposed-models)).
+- `AdminMcpSite(api_site, resolve_excluded_models=[...])` takes app labels or `app_label.model` that
+  `resolve_entities` and the search index skip; the models stay listed and readable. The default is empty.
+  To hide a model from MCP, use [MCP models](#mcp-models). `excluded_models`, the old name, works with a
+  `DeprecationWarning` until 0.5.0.
 - The search runs through `AdminMcpSite.get_entity_backend()`. Without the search index below,
   `LiveEntityBackend` runs each admin's own search; it needs no index and works on any database.
 - `LiveEntityBackend.max_searches` (default 100, `None` for no cap) bounds the model searches of one call,
@@ -157,7 +181,7 @@ python manage.py migrate                  # the table, and on Postgres pg_trgm w
 python manage.py search_index ensure      # every deploy, after migrate
 ```
 
-- Rows come from each MCP-exposed admin (minus `excluded_models`): its `search_fields` and
+- Rows come from each MCP-exposed admin (minus `resolve_excluded_models`): its `search_fields` and
   `api_search_fields` that are local text or number fields (relation paths, dates and booleans are
   skipped), plus `verbose_name`, `verbose_name_plural` and `model_name` under every `LANGUAGES` code.
   Text is folded on both sides: accents, case, Arabic letter variants and digits, the Arabic article.
