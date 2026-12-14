@@ -29,6 +29,29 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
       - run: uvx nox -s lint
 
+  # The sdist and wheel that release.yml publishes, checked and installed from outside the checkout.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: false
+      - run: uv build
+      - run: uvx twine==7.0.0 check --strict dist/*
+      - name: The wheel installs and imports in a clean environment
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/wheel-env"
+          uv pip install --python "$RUNNER_TEMP/wheel-env" dist/*.whl
+          cd "$RUNNER_TEMP" && wheel-env/bin/python -I -c "import admin_api_mcp; print(admin_api_mcp.__file__)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
   # The matrix comes from noxfile.py: one job per `tests(...)` session.
   sessions:
     runs-on: ubuntu-latest

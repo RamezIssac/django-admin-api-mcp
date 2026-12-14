@@ -9,15 +9,18 @@ generated code is controlled.
    decision, not against vibes.
 3. **Tests tie the code to the decision.** [docs/validation.md](docs/validation.md#where-each-rule-is-tested)
    names the test module that enforces each rule. A change without its test is unfinished.
-4. **CHANGELOG entry** citing the decision ids ([CHANGELOG.md](CHANGELOG.md)).
+4. **CHANGELOG entry** citing the decision ids ([CHANGELOG.md](CHANGELOG.md)). The release turns
+   `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`: the workflow requires that heading and uses its section
+   as the GitHub Release notes.
 5. **Bump `version`** in `pyproject.toml` (PEP 440, e.g. `0.1.0`), and both
    `version` keys of `server.json` (the MCP Registry entry) to the same value.
-6. **PR merged to `main`** with CI green (lint + the Django × MCP matrix).
-7. **Tag on main:** `git tag vX.Y.Z <merge-commit> && git push origin vX.Y.Z` — the tag must
-   equal the pyproject and `server.json` versions (the workflow checks). The
-   [release workflow](.github/workflows/release.yml) re-runs the full CI, builds the
-   sdist + wheel and publishes to PyPI with trusted publishing. No API token is stored
-   anywhere.
+6. **PR merged to `main`** with CI green (lint, the Django × MCP matrix and the `build` job).
+7. **Tag on main:** `git tag vX.Y.Z <merge-commit> && git push origin vX.Y.Z`. The
+   [release workflow](.github/workflows/release.yml) checks that the tagged commit is on `main` and that
+   the tag equals the pyproject and `server.json` versions, re-runs the full CI (which builds the sdist and
+   wheel, runs `twine check` and imports the installed wheel), publishes those files to PyPI with trusted
+   publishing after the `pypi` environment approval, then creates the GitHub Release. No API token is
+   stored anywhere.
 
 ## One-time PyPI setup (maintainer)
 
@@ -33,3 +36,6 @@ so there is no API token to leak. A pending publisher is bound to a project name
    reviewers, so a pushed tag alone cannot publish).
 3. After the PR is merged to `main`, tag the merge commit: `git tag v0.1.0 <merge-commit> && git push origin v0.1.0`.
    PyPI creates the project on first publish and attaches the publisher to it.
+4. On GitHub: Settings → Rules → Rulesets → *New ruleset* → *New tag ruleset*, enforcement *Active*,
+   target tags *Include by pattern* `v*`, rules *Restrict updates*, *Restrict deletions* and *Block force
+   pushes*, with an empty bypass list. A pushed `v*` tag then stays on the commit that was published.
