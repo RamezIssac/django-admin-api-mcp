@@ -81,6 +81,7 @@ def found(engine, text, scopes, kind=OBJECT, limit=6, offset=0) -> list:
 
 def test_prepare_creates_the_index_once(engine):
     engine.prepare()
+    assert engine.client.get_index(engine.index_uid).primary_key == "id"
     settings = engine.client.index(engine.index_uid).get_settings()
     assert (settings["searchableAttributes"], settings["filterableAttributes"]) == (SEARCHABLE, FILTERABLE)
     tasks = engine.client.get_tasks({"indexUids": [engine.index_uid]}).total
@@ -140,11 +141,13 @@ def test_search_pages_candidates_and_returns_their_rows(engine, ct):
             obj(c, 1, "name", "acme trading"),
             obj(c, 1, "notes", "acme@x.io"),
             obj(c, 2, "name", "acme logistics"),
+            obj(c, 2, "notes", "on hold"),
             obj(c, 3, "name", "nile foods"),
         ]
     )
     scope = Scope([c], ("name", "notes"))
     rows = found(engine, "acme", [scope])
+    assert (c.pk, "2", "notes", "on hold") not in rows  # a candidate's rows that miss the term stay out
     pks = [pk for _ct, pk, _f, _n in rows]
     assert set(pks) == {"1", "2"}
     assert pks == sorted(pks, key=pks.index)  # each candidate's rows together
@@ -196,6 +199,15 @@ def test_prepare_raises_other_api_errors(meili_client, settings):
     engine = MeilisearchEngine("meili", {**settings.MEILI_OPTIONS, "INDEX": "bad index uid!"})
     with pytest.raises(MeilisearchApiError, match="invalid_index_uid"):
         engine.prepare()
+
+
+def test_waits_use_the_timeout_option(engine, ct, monkeypatch):
+    waits, wait = [], engine.client.wait_for_task
+    monkeypatch.setattr(engine, "timeout_ms", 30000)
+    monkeypatch.setattr(engine.client, "wait_for_task", lambda uid, **kw: waits.append(kw) or wait(uid, **kw))
+    engine.upsert([obj(ct[Client], 1, "name", "acme")])  # prepare() waits for the index creation
+    engine.flush()
+    assert waits and all(kw == {"timeout_in_ms": 30000} for kw in waits)
 
 
 def test_options_and_identity():

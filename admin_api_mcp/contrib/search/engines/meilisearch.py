@@ -113,7 +113,7 @@ class MeilisearchEngine(SearchEngine):
             {
                 "indexUids": [self.index_uid],
                 "types": DOCUMENT_TASKS,
-                "statuses": ["failed"],
+                "statuses": ["failed"],  # pragma: no mutate, Meilisearch reads "FAILED" the same
                 "from": last,
                 "limit": 1,  # pragma: no mutate, found[0] is the same with more
             }
@@ -158,7 +158,7 @@ class MeilisearchEngine(SearchEngine):
             }
             for e in entries
         ]
-        self._queued(self.index.add_documents(documents, primary_key="id"))
+        self._queued(self.index.add_documents(documents))  # prepare() created the index with primaryKey "id"
 
     def delete_rows(self, content_type, object_pk, fields) -> None:
         """Delete the documents of an object's ``fields``."""
