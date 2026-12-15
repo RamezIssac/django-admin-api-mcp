@@ -1,9 +1,7 @@
 """Mutation-test the admin_api_mcp lines changed since BASE and measure their coverage; write the PR comment.
 
-    MEILI_URL=http://127.0.0.1:7700 DJANGO_SETTINGS_MODULE=tests.settings_sources \
-        uv run --extra meilisearch --group sources --with mutmut==3.8.1 python scripts/mutate_changed.py [BASE]
-
-BASE defaults to origin/main.
+    MEILI_URL=http://127.0.0.1:7700 DJANGO_SETTINGS_MODULE=tests.settings_sources uv run --extra meilisearch \
+        --group sources --with mutmut==3.8.1 python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main
 
 Report only: exits 0 whatever survives. The report lands in mutants/comment.md. See CONTRIBUTING.md.
 """
