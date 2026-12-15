@@ -7,7 +7,8 @@
     uvx nox -s tests -- -k subadmin          # extra args go to pytest
     uvx nox -s tests_postgres                # search contrib on Postgres (POSTGRES_* env vars)
     uvx nox -s tests_haystack                # search sources and the Meilisearch engine, one session each
-    uvx nox -s tests_modelsearch             # (tests/settings_sources.py; MEILI_URL for Meilisearch)
+    uvx nox -s tests_modelsearch             # (tests/settings_sources.py; MEILI_URL for Meilisearch,
+    uvx nox -s tests_dsl                     # ELASTICSEARCH_URL / OPENSEARCH_URL for the DSL server runs)
     uvx nox -s tests_meilisearch
 
 Each combination gets its own venv (built by uv), with the dev dependencies of pyproject.toml
@@ -99,6 +100,12 @@ def tests_haystack(session: nox.Session) -> None:
 def tests_modelsearch(session: nox.Session) -> None:
     """The modelsearch source on SQLite FTS5, its index written by the django-tasks immediate backend."""
     _source_tests(session, "modelsearch-tests", "django>=5.2,<5.3", ["tests/test_search_sources_modelsearch.py"])
+
+
+@nox.session(python="3.12")
+def tests_dsl(session: nox.Session) -> None:
+    """The Elasticsearch and OpenSearch sources; ELASTICSEARCH_URL / OPENSEARCH_URL add the runs on a real server."""
+    _source_tests(session, "dsl-tests", "django>=5.2,<5.3", ["tests/test_search_sources_dsl.py"])
 
 
 @nox.session(python="3.13")

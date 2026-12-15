@@ -999,6 +999,16 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   per model `autocomplete()`, `search()`, then `search(Fuzzy(...))` in a savepoint, skipped where the
   backend raises `NotImplementedError` or a database error (SQLite, MySQL, Postgres without
   `pg_trgm`). Check `admin_api_mcp_search.E002`: a `MODELS` model modelsearch does not index.
+- **DSL sources** (`sources/dsl.py`). `ElasticsearchDslSource` and `OpenSearchDslSource` share one
+  code path over the library's `registries.registry`, imported on first use. Per model one request:
+  `bool.should` of a lenient `multi_match` with `fuzziness: "AUTO"` and a lenient exact one, `_source`
+  off, sliced by `offset` / `limit`, pks from `hit.meta.id`. On Elasticsearch 9.5 and OpenSearch 3.10
+  the fuzzy clause alone matches no number, date or boolean field. `OPTIONS["DOCUMENTS"]` picks among
+  several Documents. Checks: `E002` (no single Document), `E003` (`DOCUMENTS` path), `E004` (`generate_id`).
+- **Source and engine check ids**, one meaning each: `E002` a `MODELS` label the source has no index for; `E003`
+  an `OPTIONS` entry that names nothing (Haystack `USING`, DSL `DOCUMENTS`); `E004` a DSL Document with its own
+  `generate_id`; `E005` the Meilisearch engine's server does not answer; `E006` a Meilisearch index hides its
+  primary key; `W003` a Meilisearch source's server does not answer.
 - **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
@@ -1022,6 +1032,8 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `test_search_sources.py` (an in-memory source, the hidden-field drop, ownership, checks),
   `test_search_sources_haystack.py` (Whoosh in RAM; nox `tests_haystack`, CI job `haystack`),
   `test_search_sources_modelsearch.py` (nox `tests_modelsearch`, CI job `modelsearch`, SQLite FTS5),
+  `test_search_sources_dsl.py` (a canned transport; nox `tests_dsl`, CI job `dsl` on Elasticsearch 9.5 and
+  OpenSearch 3.10),
   `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17).
 
 ### 14.11 Per-user instructions (0.1.0)

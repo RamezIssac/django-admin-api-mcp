@@ -42,6 +42,15 @@
   `Fuzzy` search where the backend supports it. `OPTIONS["BACKEND"]` names the modelsearch backend (default
   `"default"`). Its check `admin_api_mcp_search.E002` names a `MODELS` entry modelsearch does not index. modelsearch
   stays the project's own dependency, not admin_api_mcp's.
+- **Elasticsearch and OpenSearch sources.** `admin_api_mcp.contrib.search.sources.dsl.ElasticsearchDslSource` and
+  `OpenSearchDslSource` read the Documents of django-elasticsearch-dsl and django-opensearch-dsl: per model, a
+  `bool` of two lenient `multi_match` clauses over the index's default fields, one with `fuzziness: "AUTO"` (text
+  and keyword fields) and one exact (also numbers, dates and booleans), `_source` off, and the hit ids as pks.
+  `OPTIONS["DOCUMENTS"]` (`{label: dotted path}`) names the Document of a model that has several. Checks
+  `admin_api_mcp_search.E002` (no single Document for a model, or the library is not installed), `E003` (a
+  `DOCUMENTS` path that does not import) and `E004` (a Document overrides `generate_id`). The libraries are not
+  dependencies of this package; nox session `tests_dsl` and the CI job `dsl` run the adapters against
+  Elasticsearch 9.5 and OpenSearch 3.10.
 - **Meilisearch engine and source**, with the `django-admin-api-mcp[meilisearch]` extra (`meilisearch>=0.43,<1`).
   `admin_api_mcp.contrib.search.engines.meilisearch.MeilisearchEngine` keeps the search rows in the index
   `OPTIONS["INDEX"]` (default `admin_api_mcp`) on `OPTIONS["URL"]` with `OPTIONS["API_KEY"]` and `OPTIONS["TIMEOUT_MS"]`
@@ -101,10 +110,12 @@
   in a clean environment and imported from outside the checkout. The release publishes that job's `dist/`
   artifact; the publish job holds `id-token: write`, downloads the files and uploads them, with no checkout
   and no build.
-- CI job `sources` (nox session `tests_sources`, `tests/settings_sources.py`) runs the search source adapter tests
-  with the libraries they read: modelsearch on SQLite FTS5, its index written by the django-tasks immediate backend.
-  The libraries live in the `sources` dependency group of `pyproject.toml`; the Mutation and qa-gates workflows install
-  it and run under `tests.settings_sources`.
+- One CI job and nox session per search source and the Meilisearch engine: `haystack`, `modelsearch`, `dsl` (on
+  Elasticsearch 9.5 and OpenSearch 3.10) and `meilisearch` (on Meilisearch 1.60), sessions `tests_<source>`. Each
+  installs its dependency group of `pyproject.toml` (`haystack-tests`, `modelsearch-tests`, `dsl-tests`,
+  `meilisearch-tests`) and runs under `tests/settings_sources.py`, which adds each installed library's apps. The
+  `sources` group includes all four; the Mutation and qa-gates workflows install it and run under
+  `tests.settings_sources`, the Mutation workflow with a Meilisearch server.
 
 ### Docs
 
