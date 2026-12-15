@@ -117,7 +117,21 @@ jobs:
             noxfile.py
       - run: uvx nox -s tests_postgres
 
-  # The Meilisearch engine and source (nox -s tests_meilisearch) on a Meilisearch server.
+  # The search sources and the Meilisearch engine, one job each (nox -s tests_<source>).
+  haystack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            noxfile.py
+      - run: uvx nox -s tests_haystack
+
   meilisearch:
     runs-on: ubuntu-latest
     services:

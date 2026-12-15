@@ -192,10 +192,10 @@ def test_a_write_view_tool_is_annotated_as_a_write():
 
 def test_the_package_imports_only_its_dependencies():
     """Third-party imports are Django and the mcp SDK (pyproject dependencies) and what each brings:
-    asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``. An optional
-    library is imported in its own module only: the meilisearch extra in ``contrib/search/meili.py``."""
+    asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``. A search source or
+    engine imports its library in its own module only (Meilisearch: the extra's ``contrib/search/meili.py``)."""
     allowed = {"admin_api_mcp", "django", "asgiref", "mcp", "anyio"}
-    optional = {"meilisearch": "contrib/search/meili.py"}
+    adapters = {"haystack": "contrib/search/sources/haystack.py", "meilisearch": "contrib/search/meili.py"}
     package, found = Path(admin_api_mcp.__file__).parent, set()
     for path in package.rglob("*.py"):
         names = set()
@@ -204,7 +204,7 @@ def test_the_package_imports_only_its_dependencies():
                 names.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 names.add(node.module.split(".")[0])
-        found |= {name for name in names if optional.get(name) != path.relative_to(package).as_posix()}
+        found |= {name for name in names if adapters.get(name) != path.relative_to(package).as_posix()}
     mutation_run = {"mutmut"}  # mutmut's trampolines in its mutants/ copy (scripts/mutate_changed.py)
     assert found - set(sys.stdlib_module_names) - mutation_run == allowed
 

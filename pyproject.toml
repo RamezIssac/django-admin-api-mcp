@@ -59,8 +59,10 @@ dev = [
     "django-subadmin>=5.2",
     "pillow>=12.3.0",
 ]
-# writes the indexes tests/test_search_sources_meilisearch.py reads; nox -s tests_meilisearch, mutation.yml
-meilisearch-tests = ["django-meili==0.0.15; python_version >= '3.12'"]
+# the libraries each search source's tests read: nox -s tests_<source>; "sources" for the Mutation and qa workflows
+haystack-tests = ["django-haystack>=3.4", "whoosh-reloaded>=2.7.5"]
+meilisearch-tests = ["django-meili==0.0.15; python_version >= '3.12'"]  # writes the indexes the source reads
+sources = [{include-group = "haystack-tests"}, {include-group = "meilisearch-tests"}]
 lint = ["ruff==0.17.6", "zizmor==1.33.1; python_version >= '3.11'"]  # uvx nox -s lint
 
 [tool.pytest.ini_options]

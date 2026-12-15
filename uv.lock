@@ -70,6 +70,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cached-property"
+version = "2.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/76/4b/3d870836119dbe9a5e3c9a61af8cc1a8b69d75aea564572e385882d5aefb/cached_property-2.0.1.tar.gz", hash = "sha256:484d617105e3ee0e4f1f58725e72a8ef9e93deee462222dbd51cd91230897641", size = 10574, upload-time = "2024-10-25T15:43:55.667Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/11/0e/7d8225aab3bc1a0f5811f8e1b557aa034ac04bdf641925b30d3caf586b28/cached_property-2.0.1-py3-none-any.whl", hash = "sha256:f617d70ab1100b7bcf6e42228f9ddcb78c676ffa167278d9f730d1c2fba69ccb", size = 7428, upload-time = "2024-10-25T15:43:54.711Z" },
+]
+
+[[package]]
 name = "camel-converter"
 version = "5.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -539,12 +548,21 @@ dev = [
     { name = "pytest" },
     { name = "pytest-django" },
 ]
+haystack-tests = [
+    { name = "django-haystack" },
+    { name = "whoosh-reloaded" },
+]
 lint = [
     { name = "ruff" },
     { name = "zizmor", marker = "python_full_version >= '3.11'" },
 ]
 meilisearch-tests = [
     { name = "django-meili", marker = "python_full_version >= '3.12'" },
+]
+sources = [
+    { name = "django-haystack" },
+    { name = "django-meili", marker = "python_full_version >= '3.12'" },
+    { name = "whoosh-reloaded" },
 ]
 
 [package.metadata]
@@ -564,11 +582,31 @@ dev = [
     { name = "pytest", specifier = ">=8.2" },
     { name = "pytest-django", specifier = ">=4.8" },
 ]
+haystack-tests = [
+    { name = "django-haystack", specifier = ">=3.4" },
+    { name = "whoosh-reloaded", specifier = ">=2.7.5" },
+]
 lint = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "zizmor", marker = "python_full_version >= '3.11'", specifier = "==1.33.1" },
 ]
 meilisearch-tests = [{ name = "django-meili", marker = "python_full_version >= '3.12'", specifier = "==0.0.15" }]
+sources = [
+    { name = "django-haystack", specifier = ">=3.4" },
+    { name = "django-meili", marker = "python_full_version >= '3.12'", specifier = "==0.0.15" },
+    { name = "whoosh-reloaded", specifier = ">=2.7.5" },
+]
+
+[[package]]
+name = "django-haystack"
+version = "3.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/08/00/2fee5c12b650bbc643f0b65ead96b6f7533f5fa76573449f814d820dda6f/django_haystack-3.4.0.tar.gz", hash = "sha256:1226a7c9ce13e1e7ead8ac83f6e87bfef4996f146ed24971fde7896115b1c530", size = 454662, upload-time = "2026-06-04T19:12:33.644Z" }
 
 [[package]]
 name = "django-meili"
@@ -2205,6 +2243,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl", hash = "sha256:505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf", size = 87427, upload-time = "2026-09-25T06:52:35.829Z" },
+]
+
+[[package]]
+name = "whoosh-reloaded"
+version = "2.7.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cached-property" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/17/51/3fb4b9fdeaaf96512514ccf2871186333ce41a0de2ea48236a4056a5f6af/Whoosh-Reloaded-2.7.5.tar.gz", hash = "sha256:39ed7dfbd1fec97af33933107bdf78110728375ed0f2abb25dec6dbfdcb279d8", size = 1061606, upload-time = "2024-02-02T20:06:42.285Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/69/90/866dfe421f188217ecd7339585e961034a7f4fdc96b62cec3b40a50dbdef/Whoosh_Reloaded-2.7.5-py2.py3-none-any.whl", hash = "sha256:2ab6aeeafb359fbff4beb3c704b960fd88240354f3363f1c5bdb5c2325cae80e", size = 551793, upload-time = "2024-02-02T20:06:39.868Z" },
 ]
 
 [[package]]

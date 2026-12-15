@@ -1,5 +1,5 @@
 """MeilisearchEngine on the test server (nox -s tests_meilisearch): the index setup, each write, the search
-contract, flush on a failed task, the check, and resolve_entities on top. Runs with tests.settings_meilisearch."""
+contract, flush on a failed task, the check, and resolve_entities on top. Runs with tests.settings_sources and MEILI_URL."""
 
 import datetime
 import sys
@@ -10,7 +10,7 @@ import pytest
 from django.conf import settings
 
 if not hasattr(settings, "MEILI_OPTIONS"):
-    pytest.skip("Meilisearch only (tests.settings_meilisearch)", allow_module_level=True)
+    pytest.skip("needs MEILI_URL and tests.settings_sources", allow_module_level=True)
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured

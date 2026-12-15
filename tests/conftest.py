@@ -97,7 +97,7 @@ def search_resolve(rf, superuser, indexer):
     return do
 
 
-# --- Meilisearch (nox -s tests_meilisearch, tests/settings_meilisearch.py) ----------------------
+# --- Meilisearch (nox -s tests_meilisearch, tests/settings_sources.py) -------------------------
 @pytest.fixture(scope="session")
 def meili_client():
     """A client of the test server ``settings.MEILI_OPTIONS``, once it answers its health check."""

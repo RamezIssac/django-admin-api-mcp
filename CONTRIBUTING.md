@@ -10,7 +10,9 @@ The `mutation` workflow (`.github/workflows/mutation.yml`, pull requests only) r
 original and mutant) and the changed lines no test runs to the job summary and a PR comment. It is a report: survivors and uncovered lines do not fail the PR. Run the same check locally:
 
 ```bash
-uv run --with mutmut==3.8.1 python scripts/mutate_changed.py origin/main   # BASE: the branch the PR targets
+# BASE: the branch the PR targets; the sources group, tests.settings_sources and MEILI_URL add the search source tests
+MEILI_URL=http://127.0.0.1:7700 DJANGO_SETTINGS_MODULE=tests.settings_sources \
+  uv run --extra meilisearch --group sources --with mutmut==3.8.1 python scripts/mutate_changed.py origin/main
 ```
 
 The report prints at the end and stays in `mutants/comment.md`. `uv run --with mutmut==3.8.1 mutmut browse` opens the

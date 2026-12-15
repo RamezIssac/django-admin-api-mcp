@@ -1,12 +1,12 @@
 """The Meilisearch source on indexes django-meili writes (tests/meiliapp): its query, the INDEXES option, its
-checks, and the core's re-match of what the index holds. Runs with tests.settings_meilisearch."""
+checks, and the core's re-match of what the index holds. Runs with tests.settings_sources and MEILI_URL."""
 
 import pytest
 from django.conf import settings
 from django.core import checks
 
 if not hasattr(settings, "MEILI_OPTIONS"):
-    pytest.skip("Meilisearch only (tests.settings_meilisearch)", allow_module_level=True)
+    pytest.skip("needs MEILI_URL and tests.settings_sources", allow_module_level=True)
 
 from admin_api_mcp.contrib.search.conf import get_sources
 from admin_api_mcp.contrib.search.sources.base import SourceQuery
