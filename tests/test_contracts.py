@@ -195,7 +195,11 @@ def test_the_package_imports_only_its_dependencies():
     asgiref with Django, anyio with mcp. ``mcp_types`` is read through ``mcp.types``. A search source or
     engine imports its library in its own module only (Meilisearch: the extra's ``contrib/search/meili.py``)."""
     allowed = {"admin_api_mcp", "django", "asgiref", "mcp", "anyio"}
-    adapters = {"haystack": "contrib/search/sources/haystack.py", "meilisearch": "contrib/search/meili.py"}
+    adapters = {
+        "haystack": "contrib/search/sources/haystack.py",
+        "modelsearch": "contrib/search/sources/modelsearch.py",
+        "meilisearch": "contrib/search/meili.py",
+    }
     package, found = Path(admin_api_mcp.__file__).parent, set()
     for path in package.rglob("*.py"):
         names = set()

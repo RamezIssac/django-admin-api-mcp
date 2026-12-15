@@ -7,7 +7,8 @@
     uvx nox -s tests -- -k subadmin          # extra args go to pytest
     uvx nox -s tests_postgres                # search contrib on Postgres (POSTGRES_* env vars)
     uvx nox -s tests_haystack                # search sources and the Meilisearch engine, one session each
-    uvx nox -s tests_meilisearch             # (tests/settings_sources.py; MEILI_URL for Meilisearch)
+    uvx nox -s tests_modelsearch             # (tests/settings_sources.py; MEILI_URL for Meilisearch)
+    uvx nox -s tests_meilisearch
 
 Each combination gets its own venv (built by uv), with the dev dependencies of pyproject.toml
 and the Django / MCP SDK / django-subadmin versions of that row. ``uv run pytest`` keeps using
@@ -92,6 +93,12 @@ def _source_tests(session: nox.Session, group: str, django: str, tests: list, pa
 def tests_haystack(session: nox.Session) -> None:
     """The Haystack source on Whoosh in RAM."""
     _source_tests(session, "haystack-tests", "django>=6.1,<6.2", ["tests/test_search_sources_haystack.py"])
+
+
+@nox.session(python="3.12")
+def tests_modelsearch(session: nox.Session) -> None:
+    """The modelsearch source on SQLite FTS5, its index written by the django-tasks immediate backend."""
+    _source_tests(session, "modelsearch-tests", "django>=5.2,<5.3", ["tests/test_search_sources_modelsearch.py"])
 
 
 @nox.session(python="3.13")

@@ -559,9 +559,13 @@ lint = [
 meilisearch-tests = [
     { name = "django-meili", marker = "python_full_version >= '3.12'" },
 ]
+modelsearch-tests = [
+    { name = "modelsearch" },
+]
 sources = [
     { name = "django-haystack" },
     { name = "django-meili", marker = "python_full_version >= '3.12'" },
+    { name = "modelsearch" },
     { name = "whoosh-reloaded" },
 ]
 
@@ -591,9 +595,11 @@ lint = [
     { name = "zizmor", marker = "python_full_version >= '3.11'", specifier = "==1.33.1" },
 ]
 meilisearch-tests = [{ name = "django-meili", marker = "python_full_version >= '3.12'", specifier = "==0.0.15" }]
+modelsearch-tests = [{ name = "modelsearch", specifier = ">=1.3,<2" }]
 sources = [
     { name = "django-haystack", specifier = ">=3.4" },
     { name = "django-meili", marker = "python_full_version >= '3.12'", specifier = "==0.0.15" },
+    { name = "modelsearch", specifier = ">=1.3,<2" },
     { name = "whoosh-reloaded", specifier = ">=2.7.5" },
 ]
 
@@ -619,6 +625,41 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4c/3b/005751a6fdbc22b6d238963fda59c93276777ac08eec5188cb074b23b176/django_meili-0.0.15.tar.gz", hash = "sha256:9169c73d7a49b7290559062a3d7d5b7e84678ce2fce3a16a7eb1197470bfc60c", size = 120723, upload-time = "2026-02-25T16:29:05.721Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9d/37/baccccacbf396952030bed454cca5cd6f0e81e6b7e0a0120ecf05cf60d23/django_meili-0.0.15-py3-none-any.whl", hash = "sha256:d3f34c4265af93db68bd83ff2e1e6f0789e8f20a047be2ea41208ddb6adc4c6a", size = 17706, upload-time = "2026-02-25T16:29:04.27Z" },
+]
+
+[[package]]
+name = "django-stubs-ext"
+version = "6.0.9"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.11'",
+]
+dependencies = [
+    { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" } },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1e/1f/7a4c5f1c1b1b6573623c91c247dfe1f226ed14fa0690e218842bfb5ff88a/django_stubs_ext-6.0.9.tar.gz", hash = "sha256:6777de6d0a059f55ea1d53839de84c2ae96eae131b75fd00c3ee8f6678d9f6d7", size = 6869, upload-time = "2026-08-07T12:57:19.694Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/03/2b/989757760d725417e6131366a56f5cce88370885b6f2e064548bdc9c2cc2/django_stubs_ext-6.0.9-py3-none-any.whl", hash = "sha256:267cb4d0bc87a6c2a0edd0f0dfa59696efd3d21a86b1d346b502fe13c6ea28ef", size = 10419, upload-time = "2026-08-07T12:57:18.46Z" },
+]
+
+[[package]]
+name = "django-stubs-ext"
+version = "6.1.3"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14'",
+    "python_full_version >= '3.12' and python_full_version < '3.14'",
+    "python_full_version == '3.11.*'",
+]
+dependencies = [
+    { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fc/e7/d76c6260f4e6cd44c63779c297db9c54367995e70cc72d2ff9e3a21f09b2/django_stubs_ext-6.1.3.tar.gz", hash = "sha256:b6eda763b19f469a7baefc434b0a2bfea5cf5760be7c1cadc5d63a6f10f13091", size = 8245, upload-time = "2026-12-05T18:37:58.509Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/9f/991968d23b80413fc75b602a60afb90c068c0a9f4a701d913d59ad3ccb15/django_stubs_ext-6.1.3-py3-none-any.whl", hash = "sha256:ff528a9b42d8b44e84b6bc4c6256995d852ca66defc41ca76d91af0af37596dc", size = 11140, upload-time = "2026-12-05T18:37:57.476Z" },
 ]
 
 [[package]]
@@ -651,6 +692,22 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/00/cf/b01c374916a69a035559945ec23dfa6acd747b68658b31133060e2ff79c1/django_subadmin-6.1.1.tar.gz", hash = "sha256:e29d213635ad1c8fe57888d195f3eb5657a489654b23131078f8896460e3aef3", size = 141338, upload-time = "2026-09-28T22:06:04.427Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ce/f8/754914876f61686b41981916dd93881ba41f43df2597a1ff7e06240beb86/django_subadmin-6.1.1-py3-none-any.whl", hash = "sha256:c13476fabeb14b39fcb40302a11bf996e266392898892991d62419fe274f55ee", size = 16152, upload-time = "2026-09-28T22:06:03.111Z" },
+]
+
+[[package]]
+name = "django-tasks"
+version = "0.12.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "django-stubs-ext", version = "6.0.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "django-stubs-ext", version = "6.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1d/6e/34d4e77bb7951e5a5acbd846f43240f062c68bb04d9c246cb446a55d4cbc/django_tasks-0.12.0.tar.gz", hash = "sha256:58be66c1e487da32a3ce7320bd1949d0d1dc381b9004819f92591eb37fb2c1b8", size = 15445, upload-time = "2026-02-06T16:15:33.593Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/07/e7/40c45768e84efd77e3ae6ffdcd2b5540011036cbb00c6df6ef2a2ad69551/django_tasks-0.12.0-py3-none-any.whl", hash = "sha256:ffcc1d7bdfad3bc5ef9c2d498596c6546484c9ec6b182fb9709c691eb66a8709", size = 15758, upload-time = "2026-02-06T16:15:32.168Z" },
 ]
 
 [[package]]
@@ -997,6 +1054,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/8a/98/0c0231e407683304374c26c41f225bc80424afd1944733df0d9e4bbe8e02/meilisearch-0.43.0.tar.gz", hash = "sha256:c3f578a54070e0b545f081261fe1ee47a73ae022b17d230b949d889f0d9a7e7e", size = 33980, upload-time = "2026-07-22T08:12:29.38Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1a/70/cd4e0773eb4bcb22cc1f4d6b43d487f4a20fc515dbf1078e76a67e514c75/meilisearch-0.43.0-py3-none-any.whl", hash = "sha256:4226734a510211f0183c2f16af7b6077d239f0c4ec310a58ef564ae704cabe26", size = 34638, upload-time = "2026-07-22T08:12:28.325Z" },
+]
+
+[[package]]
+name = "modelsearch"
+version = "1.3.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "django", version = "6.1.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "django-tasks" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/77/e3/5ce9c70828fe46be161781a04860fe3fe9d54c9b0b09539d9c291d15dbcf/modelsearch-1.3.2.tar.gz", hash = "sha256:52ede0f65e91efdb9d715f603e0bb3db96a95c80eba695abcd4628c03759999e", size = 105253, upload-time = "2026-08-11T14:38:12.199Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/46/394e799ff69475093f05187929618b13cb230e9e9ce358313a1055724a5d/modelsearch-1.3.2-py3-none-any.whl", hash = "sha256:8738ad7dc6fd2f70f622e717c52fbdcc60285e6b74acc41a7bf3fe911718532b", size = 129677, upload-time = "2026-08-11T14:38:10.768Z" },
 ]
 
 [[package]]
