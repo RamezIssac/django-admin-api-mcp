@@ -22,7 +22,7 @@ admin_api_mcp/views/*.py           admin_api_mcp/mcp/handlers.py
 ?dry_run=1, Confirm-Token header   argument checks, id/label keys, notes, hints
 JsonResponse per endpoint
   ▲                                  ▲
-AdminApiSite.api_view              AdminMcpSite.call_tool (tool lookup, site permission, audit log)
+AdminApiSite.api_view (audit log)  AdminMcpSite.call_tool (tool lookup, site permission, audit log)
 auth: API token or session           ▲
   ▲                                admin_api_mcp/mcp/server.py: the official MCP SDK Server
 /api/v1/…                            ▲                         ▲
@@ -33,7 +33,7 @@ auth: API token or session           ▲
 | Layer | Module | What it does |
 |---|---|---|
 | Admin | your `admin.py` | Fields, fieldsets, inlines, filters, search, actions, `has_*_permission()`, `get_queryset()`, `save_model()` |
-| API admin | `admin_api_mcp.mixins.ApiAdminMixin`, `admin_api_mcp.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the "Via MCP." LogEntry message of adds, changes and deletes |
+| API admin | `admin_api_mcp.mixins.ApiAdminMixin`, `admin_api_mcp.resolver` | The `api_` twins (`get_api_X(request)`, `api_X`, `get_X(request)`, `X`), token scopes inside `has_*_permission()`, the channel note of the LogEntry of adds, changes and deletes (`admin_api_mcp.audit`) |
 | Services | `admin_api_mcp.services` and the modules it calls | One function per operation, shared by REST and MCP, with the dry run and the `require_dry_run` gate (`admin_api_mcp.confirm`, policy on `AdminApiSite`) |
 | REST | `admin_api_mcp.views`, `admin_api_mcp.sites.AdminApiSite` | Parses the HTTP request (`?dry_run=1`, the `Confirm-Token` header), calls a service, returns `JsonResponse` |
 | MCP tools | `admin_api_mcp.mcp.handlers`, `tools`, `sites`, `resolve` | Checks the tool arguments, calls a service, reshapes keys and adds the MCP-only steps |
@@ -74,7 +74,7 @@ custom views, schema, detail and history.
 - `read_only` and `excluded_tools` on the site, and `mcp_enabled = False` on an admin.
 - `resolve_entities`, `list_max_rows` and the hints after an empty search.
 - The server instructions, `McpUserInstructions` and `get_language()` ([MCP guide](mcp.md)).
-- One INFO record per tool call on the `admin_api_mcp.mcp.audit` logger.
+- `channel` `MCP` in the audit record and `Via MCP` in the LogEntry note ([audit](rest-api.md#audit)).
 
 ## Where permissions run
 

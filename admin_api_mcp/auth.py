@@ -40,6 +40,24 @@ def get_token_model():
     return apps.get_model(getattr(settings, "ADMIN_API_TOKEN_MODEL", "admin_api_mcp.ApiToken"), require_ready=True)
 
 
+def get_active_token(raw: str):
+    """The token of the raw ``aapi_...`` string, or ``None`` when it is unknown, revoked, expired or its user is
+    inactive. REST, MCP over HTTP and stdio, and ``mcp_serve`` all look tokens up here."""
+    token = get_token_model().objects.get_for_raw(raw)
+    return token if token is not None and token.user.is_active else None
+
+
+def authenticate(request, authenticators, detail: str | None = None):
+    """Set ``request.user`` from the first of ``authenticators`` that recognizes ``request`` and return it.
+    Raises ``NotAuthenticated`` with ``detail`` when none does."""
+    for authenticator_class in authenticators:
+        user = authenticator_class().authenticate(request)
+        if user is not None:
+            request.user = user
+            return user
+    raise NotAuthenticated(detail)
+
+
 class TokenAuthenticator(BaseAuthenticator):
     """``Authorization: Bearer aapi_<prefix>_<secret>``. No CSRF (not cookie based).
 
@@ -54,8 +72,8 @@ class TokenAuthenticator(BaseAuthenticator):
         scheme, _, raw = header.partition(" ")
         if scheme.lower() != self.keyword:
             return None
-        token = get_token_model().objects.get_for_raw(raw.strip())
-        if token is None or not token.user.is_active:
+        token = get_active_token(raw.strip())
+        if token is None:
             raise NotAuthenticated("Invalid, revoked or expired token.", code="invalid_token")
         token.touch()
         request.api_token = token

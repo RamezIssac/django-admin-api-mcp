@@ -22,12 +22,17 @@ class ApiError(Exception):
             self.code = code
         self.extra = extra
 
-    def as_response(self) -> JsonResponse:
+    def as_dict(self) -> dict:
+        """The error envelope of REST and MCP: ``error``, ``detail`` when set, then ``extra``."""
         payload = {"error": self.code}
         if self.detail:
             payload["detail"] = self.detail
         payload.update(self.extra)
-        return JsonResponse(payload, status=self.status)
+        return payload
+
+    def as_response(self, headers: dict | None = None) -> JsonResponse:
+        """The envelope as a JSON response with this error's status and ``headers``."""
+        return JsonResponse(self.as_dict(), status=self.status, headers=headers)
 
 
 class InvalidArguments(ApiError):
@@ -71,9 +76,9 @@ class Throttled(ApiError):
     code = "throttled"
     default_detail = gettext_lazy("Too many requests. Wait and try again.")
 
-    def as_response(self) -> JsonResponse:
+    def as_response(self, headers: dict | None = None) -> JsonResponse:
         """The JSON 429, with ``Retry-After`` when the call says when to retry."""
-        response = super().as_response()
+        response = super().as_response(headers)
         if "retry_after" in self.extra:
             response["Retry-After"] = str(self.extra["retry_after"])  # pragma: no mutate, headers ignore case
         return response

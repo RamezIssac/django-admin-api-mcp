@@ -13,7 +13,6 @@ from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import transaction
 
 from admin_api_mcp.mcp import AdminMcpSite
-from admin_api_mcp.mixins import MCP_NOTE
 from tests.testapp.models import Client, Sales, SalesItem, Tag
 from tests.urls import api_site
 
@@ -158,11 +157,11 @@ def channels(client, rf, superuser):
 
 
 def assert_same_as_html(results):
-    """REST leaves exactly what the HTML admin leaves; MCP too, its LogEntry messages ending in the MCP note."""
+    """REST and MCP leave exactly what the HTML admin leaves, their LogEntry messages ending in their channel note."""
     saved, errors, state = results["html"]
-    mcp_logs = [(flag, f"{message} {MCP_NOTE}", *rest) for flag, message, *rest in state["logs"]]
-    assert results["rest"] == results["html"]
-    assert results["mcp"] == (saved, errors, state | {"logs": mcp_logs})
+    for channel, note in (("rest", "Via API."), ("mcp", "Via MCP.")):
+        logs = [(flag, f"{message} {note}", *rest) for flag, message, *rest in state["logs"]]
+        assert results[channel] == (saved, errors, state | {"logs": logs}), channel
 
 
 @pytest.mark.django_db

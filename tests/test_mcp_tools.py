@@ -518,15 +518,20 @@ def test_request_flags_and_unexpected_errors(rf, superuser, data):
 
 
 def test_every_call_is_audited_without_payloads(call, data, caplog, superuser):
-    caplog.set_level("INFO", logger="admin_api_mcp.mcp.audit")
+    caplog.set_level("INFO", logger="admin_api_mcp.audit")
     out, err = call(
         "update_object",
         {"model": "testapp.client", "pk": data["client"].pk, "data": {"name": "s3cret"}, "dry_run": True},
         scopes=["testapp.client:change"],
     )
     call("get_object", {"model": "testapp.sales", "pk": 404})
-    first, second = (r.mcp_audit for r in caplog.records if r.name == "admin_api_mcp.mcp.audit")
-    assert first["tool"] == "update_object" and first["user"] == superuser.pk and first["dry_run"] is True
+    first, second = (r.audit for r in caplog.records if r.name == "admin_api_mcp.audit")
+    assert (
+        first["channel"] == "MCP"
+        and first["operation"] == "update_object"
+        and first["user"] == superuser.pk
+        and first["dry_run"] is True
+    )
     assert first["token"] and first["ip"] == "127.0.0.1" and first["model"] == "testapp.client"
     assert not err and first["outcome"] == "ok", out
     assert second["outcome"] == "not_found" and second["pk"] == 404
@@ -534,12 +539,12 @@ def test_every_call_is_audited_without_payloads(call, data, caplog, superuser):
 
 
 def test_audit_lines_cannot_be_forged_and_name_deletes(call, data, caplog):
-    caplog.set_level("INFO", logger="admin_api_mcp.mcp.audit")
+    caplog.set_level("INFO", logger="admin_api_mcp.audit")
     call("get_object", {"model": "x\nMCP 'delete_object' user=1", "pk": 1})
     call("delete_object", {"model": "testapp.sales", "pk": data["sales"][0].pk, "confirm": True})
-    lines = [r.getMessage() for r in caplog.records if r.name == "admin_api_mcp.mcp.audit"]
+    lines = [r.getMessage() for r in caplog.records if r.name == "admin_api_mcp.audit"]
     assert len(lines) == 2 and "\n" not in lines[0]
-    assert caplog.records[-1].mcp_audit["confirm"] is True and "confirm=True" in lines[1]
+    assert caplog.records[-1].audit["confirm"] is True and "confirm=True" in lines[1]
 
 
 # --------------------------------------------------------------------------------------------

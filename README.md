@@ -146,9 +146,10 @@ Admins nested with django-subadmin work with no configuration:
 - **Writes.** Dry runs, previews and the single-use `confirm_token` of `AdminApiSite(require_dry_run=True)`, which
   holds on REST and MCP alike, for any token kind:
   [how confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md).
-- **Audit.** Writes and deletes record the admin's standard LogEntry; MCP ones are marked "Via MCP.". Every MCP tool
-  call logs one INFO record to `admin_api_mcp.mcp.audit`, without the submitted data. REST requests log no such
-  record.
+- **Audit.** Writes and deletes record the admin's standard LogEntry, marked with the channel and token prefix
+  ("Via API, token 1a2b3c4d.", "Via MCP, token 1a2b3c4d."). Every REST request and MCP tool call logs one INFO record
+  to `admin_api_mcp.audit`, without the submitted data
+  ([audit](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md#audit)).
 - **Field values.** Records show the fields of the admin's fieldsets, or of `api_detail_fields` when set.
   Sensitive fields (`password`, `secret`, `token`, `api_key` and similar) come back as `"[redacted]"` in REST and
   MCP, and cannot be filtered or sorted on. `ADMIN_API_SENSITIVE_FIELDS` replaces the list; `api_sensitive_fields` and
@@ -173,7 +174,7 @@ HTML admin, the REST API and the MCP server, and no serializers or second admin 
   form, inline formsets, `save_model()`, `save_related()` and the LogEntry, as a save in the HTML admin does.
 - **Safe for agents.** Validate-only dry runs, delete and action previews, and an optional confirm token for creates,
   updates, write views, actions and deletes, the same on REST and MCP; per-token scopes, and one audit record per
-  MCP tool call.
+  REST request and MCP tool call.
 - **A fixed set of MCP tools.** 11 generic tools, whatever the number of models.
 
 How the other packages that put the Django admin behind MCP compare: [choosing a library](#choosing-a-library).

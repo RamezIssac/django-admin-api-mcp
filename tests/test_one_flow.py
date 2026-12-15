@@ -232,10 +232,8 @@ def test_d2_rest_delete_dry_run_is_the_preview(rest, sales):
     assert Sales.objects.filter(pk=sales[0].pk).exists()
 
 
-# --------------------------------------------------------------------------------------------
-# D3: MCP deletes carry the "Via MCP." LogEntry note, as adds and changes do
-# --------------------------------------------------------------------------------------------
-def test_d3_mcp_deletes_carry_the_note(call, rest, db):
+# --- D3: REST and MCP deletes carry the channel and token note, as adds and changes do ---------
+def test_d3_deletes_carry_the_channel_and_token_note(call, rest, tok):
     rest_del, mcp_del = Client.objects.create(name="A rest"), Client.objects.create(name="A mcp")
     bulk = [Client.objects.create(name=f"A bulk {i}") for i in (1, 2)]
     assert rest.delete(f"/api/v1/testapp/client/{rest_del.pk}/").status_code == 200
@@ -244,10 +242,10 @@ def test_d3_mcp_deletes_carry_the_note(call, rest, db):
     assert not call("run_action", action)[1]
     entries = LogEntry.objects.filter(action_flag=DELETION).order_by("object_repr")
     assert [(e.object_repr, e.change_message) for e in entries] == [
-        ("A bulk 1", "Via MCP."),
-        ("A bulk 2", "Via MCP."),
-        ("A mcp", "Via MCP."),
-        ("A rest", ""),
+        ("A bulk 1", f"Via MCP, token {tok[0].prefix}."),
+        ("A bulk 2", f"Via MCP, token {tok[0].prefix}."),
+        ("A mcp", f"Via MCP, token {tok[0].prefix}."),
+        ("A rest", f"Via API, token {tok[0].prefix}."),
     ]
 
 
