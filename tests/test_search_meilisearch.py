@@ -216,8 +216,11 @@ def test_options_and_identity():
 
 def test_a_missing_sdk_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "meilisearch", None)
-    with pytest.raises(ImproperlyConfigured, match=r"pip install 'django-admin-api-mcp\[meilisearch\]'"):
+    with pytest.raises(ImproperlyConfigured) as raised:
         meili.sdk()
+    assert str(raised.value) == (
+        "The Meilisearch engine and source need the meilisearch SDK: pip install 'django-admin-api-mcp[meilisearch]'."
+    )
 
 
 def test_check(engine):

@@ -89,7 +89,8 @@ def test_django_meili_deletes_reach_the_source(source):
 def test_indexes_names_an_index_keyed_by_id(source, scratch_index, settings):
     client = Client.objects.create(name="Zed Holdings")
     scratch_index("testapp-Client", "id", [{"id": client.pk, "title": "Zed Holdings"}])
-    other = MeilisearchSource("site", {**settings.MEILI_OPTIONS, "INDEXES": {"testapp.client": "testapp-Client"}})
+    other = MeilisearchSource(options={**settings.MEILI_OPTIONS, "INDEXES": {"testapp.client": "testapp-Client"}})
+    assert (other.name, other.labels) == ("", ())
     assert other.index_uid(Client) == "testapp-Client" and other.index_uid(Party) == "Party"
     assert other.search(SourceQuery("zed", (Client,), limit=10)) == [(Client, client.pk)]
     assert found("zed") == []  # the default index "Client" holds nothing
@@ -138,9 +139,10 @@ def test_check_warns_about_an_unreachable_server():
     )
 
 
-def test_check_names_a_model_without_an_index(source, settings):
-    labels = ("testapp.client", "testapp.sales", "testapp.nope")
-    (message,) = MeilisearchSource("site", settings.MEILI_OPTIONS, labels).check()
+def test_check_names_each_model_without_an_index(source, settings):
+    labels = ("testapp.nope", "testapp.client", "testapp.sales", "testapp.tag")
+    message, tag = MeilisearchSource("site", settings.MEILI_OPTIONS, labels).check()
+    assert tag.msg.endswith("'testapp.tag': Index `Tag` not found.")
     assert (message.id, message.msg, message.hint) == (
         "admin_api_mcp_search.E002",
         "ADMIN_API_SEARCH['SOURCES']['site']['MODELS']: no Meilisearch index for 'testapp.sales': Index `Sales` not found.",
