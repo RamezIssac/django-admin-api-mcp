@@ -58,7 +58,8 @@
   once per process before its first read or write, and `flush()` raises on a failed document task. Check
   `admin_api_mcp_search.E005`: the server does not answer. `admin_api_mcp.contrib.search.sources.meilisearch.MeilisearchSource`
   reads indexes the project already fills, one per model, keyed by the model's pk (django-meili's default; the
-  indexes of django-meilisearch and wagtail-meilisearch read the same), in one `multi_search` per page.
+  indexes of django-meilisearch and wagtail-meilisearch read the same with an `INDEXES` entry), in one
+  `multi_search` per page.
   `OPTIONS["INDEXES"]` maps a model label to its index uid, default the model's class name. Its server checks, with
   `check --database default` and in `search_index ensure` like the engine's: `W003` (the server does not answer),
   `E002` (no index for a `MODELS` label) and `E006` (the index does not display its primary key).
@@ -119,6 +120,11 @@
 
 ### Docs
 
+- `docs/search.md`, the search guide: install, `ADMIN_API_SEARCH` (`DEFAULT_ENGINE`, `ENGINES`, `SOURCES`), the `db`
+  and Meilisearch engines, each source (Haystack, modelsearch, Elasticsearch, OpenSearch, Meilisearch) with its install,
+  `OPTIONS` and what it needs from the project's index, and every `admin_api_mcp_search` system check. The search
+  section of `docs/mcp.md` moved there; README links it. `docs/DESIGN.md` 14.10 gains a Meilisearch engine entry and
+  a Sources subsection: the seam, ownership, how a source answers, redaction, checks and each adapter.
 - `SECURITY.md`: supported versions and private vulnerability reporting through GitHub security advisories.
 - `docs/threat-model.md`: actors and what each is trusted for, prompt injection through record text and what bounds it,
   what a `confirm_token` proves (and that it does not prove a human approved the write), what token scopes cover.

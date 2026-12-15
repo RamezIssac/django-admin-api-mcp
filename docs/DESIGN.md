@@ -975,40 +975,6 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   most 3 pages. The core rescores each hit from `norm` with the tool's `match_text`; anything else
   is `fuzzy` at `0.6 x engine_score`. Labels stay `str(obj)` from the scoped queryset;
   stored `text` never leaves the server. Model labels are read live under the row's language.
-- **Sources.** `ADMIN_API_SEARCH["SOURCES"] = {name: {"BACKEND", "OPTIONS", "MODELS"}}`: a search
-  index the project already runs, read only, answers for the model labels in `MODELS` (a label in
-  two sources is `ImproperlyConfigured`). Interface `sources.base.SearchSource`: `search(SourceQuery)
-  -> [(model, pk)]` best first, `check()`; `SourceQuery` carries the stripped raw term, the
-  source's models in the request, `limit` and `offset`. For an owned model `index_fields()` is empty
-  (`ensure` prunes its object rows, label rows stay), `post_save` schedules nothing, and the
-  fingerprint appends `name:BACKEND`. The backend pages a source like the post-filter path (5 x
-  (limit + 1) results, 3 pages, `more` when the third page was full), reads the live values of the
-  request's allowed search fields (relation paths included) through `get_queryset(request)`, and
-  keeps a (pk, field) row when `match_text` matches or `similarity()` (best `difflib` ratio over
-  the first 64 words) reaches `source_similarity` 0.7; a pk the source found through a redacted or
-  stale value is dropped. Kept rows score like engine hits (`fuzzy`: `0.6 x similarity`); engine
-  candidates come first on a tie, a source's in pk order. Checks: `admin_api_mcp_search.E001` (a
-  `MODELS` entry that is not a model label), `W002` (no MCP site indexes it), plus each source's
-  `check()`; `search_index ensure` stops on a source error.
-- **Haystack source.** `sources.haystack.HaystackSource`, `OPTIONS["USING"]` the Haystack connection
-  (default `"default"`). One query per page: `SearchQuerySet().using(USING).models(*models)` with an
-  exact, `__startswith` and `__fuzzy` lookup on the document field (what the index template
-  holds). Checks: `admin_api_mcp_search.E002` (a `MODELS` label the connection has no
-  `SearchIndex` for), `E003` (an unknown connection).
-- **modelsearch source** (`sources/modelsearch.py`, `ModelSearchSource`, `OPTIONS["BACKEND"]`):
-  per model `autocomplete()`, `search()`, then `search(Fuzzy(...))` in a savepoint, skipped where the
-  backend raises `NotImplementedError` or a database error (SQLite, MySQL, Postgres without
-  `pg_trgm`). Check `admin_api_mcp_search.E002`: a `MODELS` model modelsearch does not index.
-- **DSL sources** (`sources/dsl.py`). `ElasticsearchDslSource` and `OpenSearchDslSource` share one
-  code path over the library's `registries.registry`, imported on first use. Per model one request:
-  `bool.should` of a lenient `multi_match` with `fuzziness: "AUTO"` and a lenient exact one, `_source`
-  off, sliced by `offset` / `limit`, pks from `hit.meta.id`. On Elasticsearch 9.5 and OpenSearch 3.10
-  the fuzzy clause alone matches no number, date or boolean field. `OPTIONS["DOCUMENTS"]` picks among
-  several Documents. Checks: `E002` (no single Document), `E003` (`DOCUMENTS` path), `E004` (`generate_id`).
-- **Source and engine check ids**, one meaning each: `E002` a `MODELS` label the source has no index for; `E003`
-  an `OPTIONS` entry that names nothing (Haystack `USING`, DSL `DOCUMENTS`); `E004` a DSL Document with its own
-  `generate_id`; `E005` the Meilisearch engine's server does not answer; `E006` a Meilisearch index hides its
-  primary key; `W003` a Meilisearch source's server does not answer.
 - **`db` engine.** Table `admin_api_mcp_search_entry` (`kind`, `content_type`, `object_pk`, `field`,
   `language`, `text`, `norm`, `updated_at` moved only when `norm` changes, `indexed_at` moved on
   every write for prune), unique (`content_type`, `object_pk`, `field`, `language`), which also
@@ -1022,6 +988,14 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   Scoping: per target `content_type IN (...) AND field IN (...) AND EXISTS (target queryset WHERE
   pk = CASE WHEN content_type IN (...) THEN object_pk::bigint END)`; the guard keeps the cast off
   rows of other models, the cast on the outer side keeps the inner pk index usable.
+- **Meilisearch engine** (`engines/meilisearch.py`, extra `[meilisearch]`; `contrib/search/meili.py` is the one
+  module that imports the SDK, on first use). One index `OPTIONS["INDEX"]` holds every row: document id the hex
+  sha256 of (`content_type`, `object_pk`, `field`, `language`), `norm` searchable, `kind`,
+  `content_type`, `field`, `object_key`, `indexed_at` filterable. `prepare()` creates the index with
+  `primaryKey` `id` and applies those settings, once per process before the first read or write. Writes
+  are queued tasks; `flush()` waits for the last one (`TIMEOUT_MS`) and raises on a failed document task
+  since the previous flush. `scope_pushdown` is off: the core post-filters. `identity()` is `URL/INDEX`.
+  Check `E005` (database tag): the server does not answer.
 - **Database ctype.** pg_trgm splits words by the database `LC_CTYPE`; under `C` or `POSIX` Arabic
   words yield no trigrams. Check `admin_api_mcp_search.W001` (database tag) warns, `search_index
   ensure` exits non-zero.
@@ -1034,7 +1008,73 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `test_search_sources_modelsearch.py` (nox `tests_modelsearch`, CI job `modelsearch`, SQLite FTS5),
   `test_search_sources_dsl.py` (a canned transport; nox `tests_dsl`, CI job `dsl` on Elasticsearch 9.5 and
   OpenSearch 3.10),
-  `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17).
+  `test_search_meilisearch.py` and `test_search_sources_meilisearch.py` (nox `tests_meilisearch`, CI job
+  `meilisearch` on Meilisearch 1.60, the source's indexes written by django-meili),
+  `test_search_postgres.py` (nox `tests_postgres`, CI job `postgres` on Postgres 17). The source sessions
+  run under `tests/settings_sources.py`.
+
+#### Sources
+
+A search index the project already runs answers for some models, read only:
+`ADMIN_API_SEARCH["SOURCES"] = {name: {"BACKEND", "OPTIONS", "MODELS"}}`. `MODELS` takes labels of indexed
+admin models; a label in two sources is `ImproperlyConfigured`.
+
+| Artifact | Model in a source | Every other indexed model |
+|---|---|---|
+| Which models it answers for | `SOURCES[name]["MODELS"]` | every indexed model not listed |
+| Index schema, analyzers, connection | their library: Haystack `SearchIndex`, modelsearch `Indexed`, DSL `Document`, the Meilisearch index; `OPTIONS` names only an alias, backend or index | the ModelAdmin through `Indexer.index_fields`; the engine's `OPTIONS` |
+| Signals, freshness, rebuild | their library (`rebuild_index`, `rebuild_modelsearch_index`, `search_index --rebuild`) | our `post_save` / `post_delete` receivers, `search_index ensure`, `rebuild_search_index` |
+| Label rows (`kind="model"`) | our engine | our engine |
+| Allowed fields, redaction, scoping, folding, ranking, `status` | the core (`resolve.py`, `backend.py`) | the core |
+| Rebuild state | `SearchIndexState`; the fingerprint appends `name:BACKEND` | `SearchIndexState` |
+
+- **Seam.** `sources.base.SearchSource(name, options, labels)`: `search(SourceQuery) -> [(model, pk)]`
+  best first; `check()` (setup, every `check`); `check_server()` (calls its server; run by `check_engine`
+  under the database tag and by `search_index ensure`). `SourceQuery` carries the stripped raw term (not
+  folded), the source's models in the request, `limit` and `offset`. The source gets neither the
+  queryset nor the allowed fields. `get_sources()` builds them once per process; `source_for(model)`
+  finds the owner.
+- **Ownership.** For an owned model `index_fields()` is empty (`ensure` prunes its object rows, label
+  rows stay), `post_save` schedules nothing, and the fingerprint appends `name:BACKEND`: moving a model
+  in or out of a source rebuilds or prunes it on the next `ensure`.
+- **How a source answers** (`SearchEntityBackend.search_objects`): engine targets run the engine path;
+  per source, pages of `5 x (limit + 1)` results, at most 3, `more` when the third was full. Per model
+  one query, `get_queryset(request).filter(pk__in=...)`, reads the live values of the request's
+  allowed search fields (relation paths included). A (pk, field) row is kept when `match_text`
+  matches or `similarity()` (best `difflib` ratio over the first 64 words) reaches
+  `source_similarity` 0.7. Kept rows score like engine hits (`fuzzy`: `0.6 x similarity`); engine
+  candidates come first on a tie, a source's in pk order.
+- **Redaction.** Their index holds what their schema says, not what the admin allows. The re-match
+  reads only the fields `get_search_fields(request)` minus the `Redactor` allows: a pk found through a
+  redacted field (similarity 0.14 for `TX-4471` against `Acme Trading`) or a stale value is dropped.
+  Residual: a row found through a hidden field survives when an allowed field of the same object also
+  matches; the output shows only what the allowed field supports.
+- **Checks.** `check_sources` (every `check`): each source's `check()`, `E001` a `MODELS` entry that is
+  not a model label, `W002` a label no MCP site indexes. `check_engine` (database tag): the engine's
+  `check()` and each source's `check_server()`. `search_index ensure` stops on any engine message and
+  on a source error.
+- **Haystack** (`sources/haystack.py`, `HaystackSource`, `OPTIONS["USING"]`, default `"default"`). One
+  query per page: `SearchQuerySet().using(USING).models(*models)` with an exact, `__startswith` and
+  `__fuzzy` lookup on the document field (what the index template holds). Checks: `E002` (a `MODELS`
+  label the connection has no `SearchIndex` for), `E003` (an unknown connection).
+- **modelsearch** (`sources/modelsearch.py`, `ModelSearchSource`, `OPTIONS["BACKEND"]`): per model
+  `autocomplete()`, `search()`, then `search(Fuzzy(...))` in a savepoint, skipped where the backend
+  raises `NotImplementedError` or a database error (SQLite, MySQL, Postgres without `pg_trgm`). Check
+  `E002`: a `MODELS` model modelsearch does not index.
+- **DSL** (`sources/dsl.py`). `ElasticsearchDslSource` and `OpenSearchDslSource` share one code path
+  over the library's `registries.registry`, imported on first use. Per model one request: `bool.should`
+  of a lenient `multi_match` with `fuzziness: "AUTO"` and a lenient exact one, `_source` off, sliced by
+  `offset` / `limit`, pks from `hit.meta.id`. On Elasticsearch 9.5 and OpenSearch 3.10 the fuzzy clause
+  alone matches no number, date or boolean field. `OPTIONS["DOCUMENTS"]` picks among several
+  Documents. Checks: `E002` (no single Document), `E003` (`DOCUMENTS` path), `E004` (`generate_id`).
+- **Meilisearch** (`sources/meilisearch.py`, `MeilisearchSource`, extra `[meilisearch]`). One index per
+  model (`OPTIONS["INDEXES"]`, default the class name), one `multi_search` per page with
+  `attributesToRetrieve` the index's primary key, read as the pk (django-meili's default key `pk`).
+  `check_server()`: `W003` (no answer), `E002` (no index), `E006` (the index does not display its key).
+- **Check ids**, one meaning each: `E002` a `MODELS` label the source has no index for; `E003` an
+  `OPTIONS` entry that names nothing (Haystack `USING`, DSL `DOCUMENTS`); `E004` a DSL Document with its
+  own `generate_id`; `E005` the Meilisearch engine's server does not answer; `E006` a Meilisearch index
+  hides its primary key; `W003` a Meilisearch source's server does not answer.
 
 ### 14.11 Per-user instructions (0.1.0)
 
