@@ -155,6 +155,7 @@ def test_search_pages_candidates_and_returns_their_rows(engine, ct):
     assert {r[1] for r in first} | {r[1] for r in second} == {"1", "2"}
     assert len({r[1] for r in first}) == len({r[1] for r in second}) == 1
     assert found(engine, "acme", [Scope([c], ("notes",))]) == [(c.pk, "1", "notes", "acme@x.io")]
+    assert found(engine, "nile", [scope], limit=1) == [(c.pk, "3", "name", "nile foods")]
     assert found(engine, "zzz", [scope]) == []
     assert found(engine, "", [scope]) == found(engine, "acme", []) == []
 
