@@ -87,9 +87,8 @@ MEILISEARCH_TESTS = ["tests/test_search_meilisearch.py", "tests/test_search_sour
 def tests_meilisearch(session: nox.Session) -> None:
     """The Meilisearch tests with the ``meilisearch`` extra, on the server at MEILI_URL / MEILI_API_KEY
     (tests/settings_meilisearch.py)."""
-    session.install(
-        "-e", ".[meilisearch]", *_dev_dependencies(), "django>=6.1,<6.2", MCPS["latest"], "django-meili==0.0.15"
-    )
+    writers = nox.project.dependency_groups(PYPROJECT, "meilisearch-tests")
+    session.install("-e", ".[meilisearch]", *_dev_dependencies(), "django>=6.1,<6.2", MCPS["latest"], *writers)
     session.run("pytest", "-q", "-rs", "--ds", "tests.settings_meilisearch", *(session.posargs or MEILISEARCH_TESTS))
 
 

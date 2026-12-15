@@ -59,6 +59,8 @@ dev = [
     "django-subadmin>=5.2",
     "pillow>=12.3.0",
 ]
+# writes the indexes tests/test_search_sources_meilisearch.py reads; nox -s tests_meilisearch, mutation.yml
+meilisearch-tests = ["django-meili==0.0.15; python_version >= '3.12'"]
 lint = ["ruff==0.17.6", "zizmor==1.33.1; python_version >= '3.11'"]  # uvx nox -s lint
 
 [tool.pytest.ini_options]

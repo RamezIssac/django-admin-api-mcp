@@ -19,9 +19,21 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # The Meilisearch engine and source tests run under tests.settings_meilisearch, as in ci.yml's meilisearch job.
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.60.1
+        env:
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+        options: >-
+          --health-cmd "curl -fs http://localhost:7700/health"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     env:
       UV_PYTHON: "3.13"
       BASE: origin/${{ github.base_ref }}
+      MEILI_URL: http://localhost:7700
+      DJANGO_SETTINGS_MODULE: tests.settings_meilisearch
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
@@ -30,7 +42,7 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
-      - run: uv run --with mutmut==3.8.1 python scripts/mutate_changed.py "$BASE"
+      - run: uv run --extra meilisearch --group meilisearch-tests --with mutmut==3.8.1 python scripts/mutate_changed.py "$BASE"
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2

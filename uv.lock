@@ -543,6 +543,9 @@ lint = [
     { name = "ruff" },
     { name = "zizmor", marker = "python_full_version >= '3.11'" },
 ]
+meilisearch-tests = [
+    { name = "django-meili", marker = "python_full_version >= '3.12'" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -564,6 +567,20 @@ dev = [
 lint = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "zizmor", marker = "python_full_version >= '3.11'", specifier = "==1.33.1" },
+]
+meilisearch-tests = [{ name = "django-meili", marker = "python_full_version >= '3.12'", specifier = "==0.0.15" }]
+
+[[package]]
+name = "django-meili"
+version = "0.0.15"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django", version = "6.1.2", source = { registry = "https://pypi.org/simple" } },
+    { name = "meilisearch" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4c/3b/005751a6fdbc22b6d238963fda59c93276777ac08eec5188cb074b23b176/django_meili-0.0.15.tar.gz", hash = "sha256:9169c73d7a49b7290559062a3d7d5b7e84678ce2fce3a16a7eb1197470bfc60c", size = 120723, upload-time = "2026-02-25T16:29:05.721Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9d/37/baccccacbf396952030bed454cca5cd6f0e81e6b7e0a0120ecf05cf60d23/django_meili-0.0.15-py3-none-any.whl", hash = "sha256:d3f34c4265af93db68bd83ff2e1e6f0789e8f20a047be2ea41208ddb6adc4c6a", size = 17706, upload-time = "2026-02-25T16:29:04.27Z" },
 ]
 
 [[package]]
