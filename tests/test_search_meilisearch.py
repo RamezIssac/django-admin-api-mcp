@@ -2,6 +2,7 @@
 contract, flush on a failed task, the check, and resolve_entities on top. Runs with tests.settings_meilisearch."""
 
 import datetime
+import sys
 import uuid
 from io import StringIO
 
@@ -209,7 +210,7 @@ def test_options_and_identity():
 
 
 def test_a_missing_sdk_names_the_extra(monkeypatch):
-    monkeypatch.setitem(__import__("sys").modules, "meilisearch", None)
+    monkeypatch.setitem(sys.modules, "meilisearch", None)
     with pytest.raises(ImproperlyConfigured, match=r"pip install 'django-admin-api-mcp\[meilisearch\]'"):
         meili.sdk()
 
