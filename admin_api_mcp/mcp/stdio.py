@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
+
 import anyio
 from django.contrib.auth.models import AnonymousUser
 from django.db import close_old_connections
 from django.test import RequestFactory
 from mcp.server.stdio import stdio_server
 
-from ..auth import get_token_model
+from ..auth import TokenAuthenticator
+from ..errors import NotAuthenticated
 from ..writes import capture_messages
 from .server import build_server
 
@@ -30,12 +33,10 @@ class StdioRequestFactory:
         close_old_connections()  # long-running process: drop stale/broken DB connections
         request = self._factory.post("/mcp/", content_type="application/json")
         request.user = AnonymousUser()
-        if self.raw_token is not None:
-            token = get_token_model().objects.get_for_raw(self.raw_token)
-            if token is not None and token.user.is_active:
-                token.touch()
-                request.api_token = token
-                request.user = token.user
+        if self.raw_token is not None:  # the HTTP transport's token check, on every message
+            request.META["HTTP_AUTHORIZATION"] = f"Bearer {self.raw_token}"
+            with contextlib.suppress(NotAuthenticated):
+                request.user = TokenAuthenticator().authenticate(request)
         elif self.user is not None:
             request.user = self.user
         capture_messages(request)  # admin code may call messages.* even on reads

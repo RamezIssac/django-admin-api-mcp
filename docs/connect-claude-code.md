@@ -148,7 +148,7 @@ because a plain `create_object` writes at once. With `require_dry_run`, a real w
 unless it carries the single-use `confirm_token` that a dry run of the same arguments returned
 (rules in [how confirmation works](confirmation.md)). `delete_object` shows a preview until `confirm=true`.
 
-Each saved change appears in the admin history as `Changed <field>. Via MCP.`
+Each saved change appears in the admin history as `Changed <field>. Via MCP, token <prefix>.`
 
 To approve the tools without a prompt each time, add the server to your permissions, for
 example `claude --allowedTools "mcp__erp"` or `"permissions": {"allow": ["mcp__erp"]}` in
@@ -206,5 +206,5 @@ A read token is scoped to `tracker.*:view`, and a write token adds `tracker.task
   the admin's own filters.
 - "Move task 42 to review." runs `update_object` with `dry_run=true`. The result says whether the
   change is valid. After the approval, the same call without `dry_run` saves it, returns the
-  document and its `totals`, and the history reads `Changed Status. Via MCP.`
+  document and its `totals`, and the history reads `Changed Status. Via MCP, token <prefix>.`
 - With the read token the same request returns 403 `permission_denied`, and nothing changes.

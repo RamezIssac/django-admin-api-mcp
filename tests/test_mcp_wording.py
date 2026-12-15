@@ -489,12 +489,12 @@ def test_view_output_pk_is_renamed_id(call, data, monkeypatch):
 
 def test_audit_record_takes_id_and_ids(call, data, caplog):
     sale = data["sale"].pk
-    with caplog.at_level("INFO", logger="admin_api_mcp.mcp.audit"):
+    with caplog.at_level("INFO", logger="admin_api_mcp.audit"):
         call("get_object", {"model": "testapp.sales", "id": sale})
         call("get_object", {"model": "testapp.sales", "pk": sale})
         call("run_action", {"model": "testapp.sales", "action": "mark_posted", "ids": [sale]})
         call("run_action", {"model": "testapp.sales", "action": "mark_posted", "pks": [sale]})
-    records = [r.mcp_audit for r in caplog.records if hasattr(r, "mcp_audit")]
+    records = [r.audit for r in caplog.records if hasattr(r, "audit")]
     assert [(r["pk"], r["pks"]) for r in records] == [(sale, None), (sale, None), (None, [sale]), (None, [sale])]
 
 

@@ -56,8 +56,8 @@ def test_throttled_answers_429_with_retry_after():
         "detail": "Too many requests. Wait and try again.",
         "retry_after": 30,
     }
-    response = Throttled("Slow down.").as_response()
-    assert not response.has_header("Retry-After")
+    response = Throttled("Slow down.").as_response({"X-Limit": "120"})
+    assert not response.has_header("Retry-After") and response["X-Limit"] == "120"
     assert json.loads(response.content) == {"error": "throttled", "detail": "Slow down."}
 
 
@@ -75,7 +75,7 @@ def test_rest_throttle_sees_the_url_name_after_authentication(token_client, thro
 def test_mcp_throttle_sees_the_tool_name_and_is_audited(rf, superuser, throttled, caplog):
     request = rf.post("/mcp/")
     request.user = superuser
-    with caplog.at_level(logging.INFO, logger="admin_api_mcp.mcp.audit"):
+    with caplog.at_level(logging.INFO, logger="admin_api_mcp.audit"):
         refused = mcp_site.call_tool(request, "list_models", {})
         allowed = mcp_site.call_tool(request, "describe_model", {"model": "testapp.sales"})
     assert refused.is_error and refused.data == {
@@ -86,7 +86,7 @@ def test_mcp_throttle_sees_the_tool_name_and_is_audited(rf, superuser, throttled
     }
     assert not allowed.is_error
     assert throttled == [("list_models", True), ("describe_model", True)]
-    assert [r.mcp_audit["outcome"] for r in caplog.records] == ["throttled", "ok"]
+    assert [r.audit["outcome"] for r in caplog.records] == ["throttled", "ok"]
 
 
 def test_action_pks_are_capped_at_max_page_size(client, superuser, sale, monkeypatch):

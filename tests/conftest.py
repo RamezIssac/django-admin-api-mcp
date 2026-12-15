@@ -3,11 +3,18 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import RequestFactory
 
+from admin_api_mcp import audit
 from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer
 from admin_api_mcp.models import ApiToken
 from tests.search_site import mcp_site
 from tests.testapp.admin import site
 from tests.testapp.models import Client, Sales
+
+
+@pytest.fixture(autouse=True)
+def legacy_audit_warning_logged(monkeypatch):
+    """The once-per-process rename warning of the old audit logger counts as logged; tests/test_audit.py clears it."""
+    monkeypatch.setattr(audit, "_warned", [audit.LEGACY_LOGGER])
 
 
 @pytest.fixture

@@ -1,43 +1,13 @@
 from __future__ import annotations
 
-import json
-
 from django.contrib import admin
 
-from . import scopes
+from . import audit, scopes
 from .resolver import is_resolving, resolve, resolving
 
 
 def _is_api(request) -> bool:
     return bool(getattr(request, "is_api", False))
-
-
-MCP_NOTE = "Via MCP."
-
-
-def _with_mcp_note(request, message):
-    """``message`` (the change-message list or a string) as text ending in :data:`MCP_NOTE`, for MCP
-    requests. Other requests keep Django's structured message."""
-    if not getattr(request, "is_mcp", False):
-        return message
-    from django.contrib.admin.models import LogEntry
-
-    if isinstance(message, list):
-        message = LogEntry(change_message=json.dumps(message)).get_change_message()
-    return f"{message or ''} {MCP_NOTE}".strip()
-
-
-def _note_deletions(request, entries):
-    """Set :data:`MCP_NOTE` as the message of the deletion LogEntry rows ``entries`` of an MCP request.
-    Rows are found by pk: an admin override may return other values, and a bulk insert may leave no pk."""
-    if getattr(request, "is_mcp", False):
-        from django.contrib.admin.models import LogEntry
-
-        rows = entries if isinstance(entries, (list, tuple)) else [entries]
-        pks = [row.pk for row in rows if isinstance(row, LogEntry) and row.pk is not None]
-        if pks:
-            LogEntry.objects.filter(pk__in=pks).update(change_message=MCP_NOTE)
-    return entries
 
 
 class ApiAdminMixin:
@@ -115,22 +85,22 @@ class ApiAdminMixin:
             return inlines
         return super().get_inlines(request, obj)
 
-    # --- audit trail: MCP writes and deletes say so in the LogEntry ----------------------------
+    # --- audit trail: API writes and deletes name their channel and token in the LogEntry -------
     def log_addition(self, request, obj, message):
-        return super().log_addition(request, obj, _with_mcp_note(request, message))
+        return super().log_addition(request, obj, audit.with_note(request, message))
 
     def log_change(self, request, obj, message):
-        return super().log_change(request, obj, _with_mcp_note(request, message))
+        return super().log_change(request, obj, audit.with_note(request, message))
 
     if hasattr(admin.ModelAdmin, "log_deletions"):  # Django >= 5.1
 
         def log_deletions(self, request, queryset):
-            return _note_deletions(request, super().log_deletions(request, queryset))
+            return audit.note_deletions(request, super().log_deletions(request, queryset))
 
     else:  # pragma: no cover - Django < 5.1
 
         def log_deletion(self, request, obj, object_repr):
-            return _note_deletions(request, super().log_deletion(request, obj, object_repr))
+            return audit.note_deletions(request, super().log_deletion(request, obj, object_repr))
 
     # --- permissions: token scopes narrow, never widen ---------------------------------------
     def has_view_permission(self, request, obj=None):
