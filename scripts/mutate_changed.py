@@ -1,9 +1,9 @@
 """Mutation-test the admin_api_mcp lines changed since BASE and measure their coverage; write the PR comment.
 
     DJANGO_SETTINGS_MODULE=tests.settings_sources uv run --extra meilisearch --group sources --with mutmut==3.8.1 \
-        python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main; MEILI_URL adds the Meilisearch tests
+        python scripts/mutate_changed.py [BASE]   # BASE defaults to origin/main
 
-Report only: exits 0 whatever survives. The report lands in mutants/comment.md. See CONTRIBUTING.md.
+Report only: exits 0 whatever survives, the report lands in mutants/comment.md. See CONTRIBUTING.md.
 """
 
 import os
