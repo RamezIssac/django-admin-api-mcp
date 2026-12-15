@@ -214,7 +214,7 @@ def test_waits_use_the_timeout_option(engine, ct, monkeypatch):
 def test_options_and_identity():
     engine = MeilisearchEngine("meili", {"URL": "http://proxy/MEILI-X/", "API_KEY": "k", "INDEX": "i", "TIMEOUT_MS": 5})
     assert (engine.url, engine.index_uid, engine.timeout_ms) == ("http://proxy/MEILI-X", "i", 5)
-    assert engine.client.config.api_key == "k"
+    assert (engine.client.config.api_key, engine.client.config.timeout) == ("k", 0.005)
     assert engine.identity() == "http://proxy/MEILI-X/i"
     engine.flush()  # nothing queued: no request to the unreachable URL
     defaults = MeilisearchEngine()
@@ -224,7 +224,7 @@ def test_options_and_identity():
         "admin_api_mcp",
         60000,
     )
-    assert defaults.client.config.api_key is None
+    assert (defaults.client.config.api_key, defaults.client.config.timeout) == (None, 60)
 
 
 def test_a_missing_sdk_names_the_extra(monkeypatch):

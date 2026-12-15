@@ -9,7 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
 
 from admin_api_mcp.contrib.search.backend import similarity
-from admin_api_mcp.contrib.search.checks import check_sources
+from admin_api_mcp.contrib.search.checks import check_engine, check_sources
 from admin_api_mcp.contrib.search.conf import get_sources, search_settings, source_for
 from admin_api_mcp.contrib.search.models import SearchEntry, SearchIndexState
 from admin_api_mcp.contrib.search.sources.base import SearchSource, SourceQuery
@@ -338,6 +338,18 @@ def test_moving_a_model_into_a_source_and_back(settings, indexer):
 
 
 # --- checks -----------------------------------------------------------------------------------
+def test_server_checks_run_with_the_database_tag_and_in_ensure(settings, indexer, monkeypatch):
+    assert SearchSource().check_server() == []
+    settings.ADMIN_API_SEARCH = sources_setting("testapp.client")
+    down = [checks.Error("server down", id="memory.E002")]
+    monkeypatch.setattr(get_sources()[0], "check_server", lambda: down)
+    assert check_sources() == check_engine(databases=None) == []
+    assert check_engine(databases=["default"]) == down
+    with pytest.raises(CommandError, match="server down"):
+        call_command("search_index", "ensure", stdout=StringIO())
+    get_sources.cache_clear()
+
+
 def test_check_sources(settings, indexer):
     assert check_sources() == []
     labels = ["testapp.client", "testapp.nope", "testapp", "testapp.Client", "testapp.tag"]

@@ -36,3 +36,8 @@ class SearchSource:
     def check(self) -> list:
         """System check messages about this source's setup."""
         return []
+
+    def check_server(self) -> list:
+        """System check messages that need the source's server: run with ``check --database default`` and by
+        ``search_index ensure``."""
+        return []

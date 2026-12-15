@@ -59,11 +59,10 @@ class MeilisearchEngine(SearchEngine):
     them. Each process prepares the index once before its first read or write."""
 
     def __init__(self, name: str = "meili", options: dict | None = None):
-        """Read ``URL``, ``API_KEY``, ``INDEX`` and ``TIMEOUT_MS`` from ``options``."""
+        """Read ``URL``, ``API_KEY``, ``INDEX`` and ``TIMEOUT_MS`` (HTTP calls and task waits) from ``options``."""
         super().__init__(name, options)
-        self.url, self.client = meili.client(self.options)
+        self.url, self.timeout_ms, self.client = meili.client(self.options)
         self.index_uid = self.options.get("INDEX", "admin_api_mcp")
-        self.timeout_ms = int(self.options.get("TIMEOUT_MS", 60000))
         self.prepared = False  # pragma: no mutate, None reads the same
         self.first_task = self.last_task = None  # uids of the document tasks queued since the last flush
 

@@ -1,7 +1,7 @@
 """Meilisearch indexes a project already fills (django-meili, for one) as a read-only source.
 
 One index per model, keyed by the model's pk: each hit's index primary key is read as the pk. ``OPTIONS``
-holds ``URL``, ``API_KEY`` and ``INDEXES`` (``{label: index uid}``, default the model's class name).
+holds ``URL``, ``API_KEY``, ``TIMEOUT_MS`` and ``INDEXES`` (``{label: index uid}``, default the model's class name).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ class MeilisearchSource(SearchSource):
     def __init__(self, name: str = "", options: dict | None = None, labels=()):
         """Build the client from ``options``."""
         super().__init__(name, options, labels)
-        self.url, self.client = meili.client(self.options)
+        self.url, _, self.client = meili.client(self.options)
         self.keys = {}  # index uid -> its primary key attribute
 
     def index_uid(self, model) -> str:
@@ -54,7 +54,7 @@ class MeilisearchSource(SearchSource):
             for hit in result["hits"]
         ]
 
-    def check(self) -> list:
+    def check_server(self) -> list:
         """``W003`` for a server that does not answer, ``E002`` for a model without an index, ``E006`` for an
         index whose hits leave out its primary key."""
         where = f"ADMIN_API_SEARCH['SOURCES'][{self.name!r}]"

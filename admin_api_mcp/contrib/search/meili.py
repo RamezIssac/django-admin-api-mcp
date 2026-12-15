@@ -18,6 +18,7 @@ def sdk():
 
 
 def client(options: dict) -> tuple:
-    """``(URL, Client)`` for ``options["URL"]`` (default ``http://127.0.0.1:7700``) and ``options["API_KEY"]``."""
-    url = options.get("URL", "http://127.0.0.1:7700").rstrip("/")
-    return url, sdk().Client(url, options.get("API_KEY"))
+    """``(URL, TIMEOUT_MS, Client)`` from ``options``: ``URL`` (default ``http://127.0.0.1:7700``), ``API_KEY`` and
+    ``TIMEOUT_MS`` (default 60000), the client's HTTP timeout."""
+    url, timeout_ms = options.get("URL", "http://127.0.0.1:7700").rstrip("/"), int(options.get("TIMEOUT_MS", 60000))
+    return url, timeout_ms, sdk().Client(url, options.get("API_KEY"), timeout=timeout_ms / 1000)

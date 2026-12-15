@@ -17,7 +17,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, action=None, batch_size=1000, **options):
         engine = get_engine()
-        problems = engine.check() + [p for s in get_sources() for p in s.check() if p.is_serious()]
+        problems = engine.check() + [p for s in get_sources() for p in s.check() + s.check_server() if p.is_serious()]
         if problems:
             raise CommandError(" ".join(f"{p.msg} {p.hint}" for p in problems))
         engine.prepare()

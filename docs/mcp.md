@@ -231,7 +231,8 @@ ADMIN_API_SEARCH = {
 
 A source subclasses `admin_api_mcp.contrib.search.sources.base.SearchSource` and implements
 `search(query)`, which returns `(model, pk)` pairs best first for `query.text` (the raw term) and
-`query.models`, and optionally `check()`. Their library keeps the index, its signals and its rebuild;
+`query.models`, and optionally `check()` and `check_server()` (checks that call its server, run with
+`check --database default` and by `search_index ensure`). Their library keeps the index, its signals and its rebuild;
 the search index keeps only the label rows of those models. Every pk a source returns goes through the
 admin's `get_queryset(request)` and is re-matched on the live values of the fields the request may
 search: a pk found only through a redacted or stale value is dropped.
@@ -241,5 +242,5 @@ only in their index, because the re-match reads the admin's fields.
 
 Meilisearch, with `pip install 'django-admin-api-mcp[meilisearch]'`: the `MeilisearchEngine` above, and
 `admin_api_mcp.contrib.search.sources.meilisearch.MeilisearchSource` for indexes keyed by the model's pk
-(django-meili's default). Its `OPTIONS` take `URL`, `API_KEY` and `INDEXES` (`{label: index uid}`, default the
-model's class name).
+(django-meili's default). Its `OPTIONS` take `URL`, `API_KEY`, `TIMEOUT_MS` and `INDEXES` (`{label: index uid}`,
+default the model's class name).

@@ -3,6 +3,7 @@ checks, and the core's re-match of what the index holds. Runs with tests.setting
 
 import pytest
 from django.conf import settings
+from django.core import checks
 
 if not hasattr(settings, "MEILI_OPTIONS"):
     pytest.skip("Meilisearch only (tests.settings_meilisearch)", allow_module_level=True)
@@ -125,12 +126,29 @@ def test_a_stale_document_answers_by_the_live_value(source, search_resolve):
 
 
 # --- checks -------------------------------------------------------------------------------------
+def test_plain_check_does_not_call_the_server(source, monkeypatch):
+    calls = []
+    monkeypatch.setattr(source.client, "is_healthy", lambda: calls.append("health") or True)
+    monkeypatch.setattr(source.client, "get_index", lambda uid: calls.append(uid) or 1 / 0)
+    checks.run_checks()
+    assert calls == []
+    with pytest.raises(ZeroDivisionError):  # the database-tagged check reads the index
+        checks.run_checks(databases=["default"])
+    assert calls == ["health", "Client"]
+
+
+def test_timeout_ms_is_the_clients_http_timeout(settings):
+    options = {**settings.MEILI_OPTIONS, "TIMEOUT_MS": 2500}
+    assert MeilisearchSource("site", options).client.config.timeout == 2.5
+    assert MeilisearchSource("site", {}).client.config.timeout == 60
+
+
 def test_check_passes_on_django_meili_indexes(source):
-    assert source.check() == []
+    assert source.check() == source.check_server() == []
 
 
 def test_check_warns_about_an_unreachable_server():
-    (message,) = MeilisearchSource("site", {"URL": "http://127.0.0.1:9"}, ("testapp.client",)).check()
+    (message,) = MeilisearchSource("site", {"URL": "http://127.0.0.1:9"}, ("testapp.client",)).check_server()
     assert (message.id, message.level, message.msg, message.hint) == (
         "admin_api_mcp_search.W003",
         30,
@@ -141,7 +159,7 @@ def test_check_warns_about_an_unreachable_server():
 
 def test_check_names_each_model_without_an_index(source, settings):
     labels = ("testapp.nope", "testapp.client", "testapp.sales", "testapp.tag")
-    message, tag = MeilisearchSource("site", settings.MEILI_OPTIONS, labels).check()
+    message, tag = MeilisearchSource("site", settings.MEILI_OPTIONS, labels).check_server()
     assert tag.msg.endswith("'testapp.tag': Index `Tag` not found.")
     assert (message.id, message.msg, message.hint) == (
         "admin_api_mcp_search.E002",
@@ -153,7 +171,7 @@ def test_check_names_each_model_without_an_index(source, settings):
 def test_check_names_an_index_that_hides_its_primary_key(source, scratch_index, settings):
     scratch_index("hidden_key", "pk", [{"pk": "1", "id": "1", "name": "Acme"}], displayedAttributes=["id", "name"])
     options = {**settings.MEILI_OPTIONS, "INDEXES": {"testapp.client": "hidden_key"}}
-    (message,) = MeilisearchSource("site", options, ("testapp.client", "testapp.party")).check()
+    (message,) = MeilisearchSource("site", options, ("testapp.client", "testapp.party")).check_server()
     assert (message.id, message.msg) == (
         "admin_api_mcp_search.E006",
         "ADMIN_API_SEARCH['SOURCES']['site']: Meilisearch index 'hidden_key' does not display its primary key 'pk'.",
