@@ -103,6 +103,11 @@ def test_upsert_replaces_a_row_and_delete_rows_removes_fields(engine, ct):
     engine.upsert([obj(c, 1, "name", "acme trading")])
     engine.delete_rows(c, "1", ["notes"])
     engine.delete_rows(c, "1", [])
+    engine.upsert([])
+    assert engine.last_task is not None
+    engine.flush()
+    engine.upsert([])
+    assert engine.last_task is None  # nothing queued
     assert stored(engine) == {(OBJECT, c.pk, "1", "name", "acme trading"), (OBJECT, c.pk, "2", "name", "nile")}
 
 
