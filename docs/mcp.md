@@ -206,7 +206,8 @@ ADMIN_API_SEARCH = {
     "ENGINES": {
         "db": {"BACKEND": "admin_api_mcp.contrib.search.engines.db.DatabaseEngine",
                "OPTIONS": {"TRIGRAM_THRESHOLD": 0.4}},
-        # "meilisearch": {"BACKEND": "...", "OPTIONS": {...}},
+        # "meili": {"BACKEND": "admin_api_mcp.contrib.search.engines.meilisearch.MeilisearchEngine",
+        #           "OPTIONS": {"URL": "http://127.0.0.1:7700", "API_KEY": "...", "INDEX": "admin_api_mcp"}},
     },
 }
 ```
@@ -237,3 +238,8 @@ search: a pk found only through a redacted or stale value is dropped.
 
 Note: list the fields agents may match in the admin's `search_fields` (or `api_search_fields`) and not
 only in their index, because the re-match reads the admin's fields.
+
+Meilisearch, with `pip install 'django-admin-api-mcp[meilisearch]'`: the `MeilisearchEngine` above, and
+`admin_api_mcp.contrib.search.sources.meilisearch.MeilisearchSource` for indexes keyed by the model's pk
+(django-meili's default). Its `OPTIONS` take `URL`, `API_KEY` and `INDEXES` (`{label: index uid}`, default the
+model's class name).

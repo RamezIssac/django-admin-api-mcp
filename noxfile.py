@@ -6,6 +6,7 @@
     uvx nox -s "tests(django=6.1, mcp=latest)"   # one combination (see `uvx nox -l`)
     uvx nox -s tests -- -k subadmin          # extra args go to pytest
     uvx nox -s tests_postgres                # search contrib on Postgres (POSTGRES_* env vars)
+    uvx nox -s tests_meilisearch             # Meilisearch engine and source (MEILI_URL env var)
 
 Each combination gets its own venv (built by uv), with the dev dependencies of pyproject.toml
 and the Django / MCP SDK / django-subadmin versions of that row. ``uv run pytest`` keeps using
@@ -76,6 +77,20 @@ def tests_postgres(session: nox.Session) -> None:
     _PASSWORD / _DB (see tests/settings_postgres.py)."""
     session.install("-e", ".", *_dev_dependencies(), "django>=5.2,<5.3", MCPS["latest"], "psycopg[binary]")
     session.run("pytest", "-q", "-rs", "--ds", "tests.settings_postgres", *(session.posargs or POSTGRES_TESTS))
+
+
+# The Meilisearch engine and source, with django-meili writing the source's indexes (Python 3.12+, Django 5.2+).
+MEILISEARCH_TESTS = ["tests/test_search_meilisearch.py", "tests/test_search_sources_meilisearch.py"]
+
+
+@nox.session(python="3.13")
+def tests_meilisearch(session: nox.Session) -> None:
+    """The Meilisearch tests with the ``meilisearch`` extra, on the server at MEILI_URL / MEILI_API_KEY
+    (tests/settings_meilisearch.py)."""
+    session.install(
+        "-e", ".[meilisearch]", *_dev_dependencies(), "django>=6.1,<6.2", MCPS["latest"], "django-meili==0.0.15"
+    )
+    session.run("pytest", "-q", "-rs", "--ds", "tests.settings_meilisearch", *(session.posargs or MEILISEARCH_TESTS))
 
 
 @nox.session(python="3.12")

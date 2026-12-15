@@ -35,6 +35,10 @@ Documentation = "https://github.com/RamezIssac/django-admin-api-mcp#readme"
 Repository = "https://github.com/RamezIssac/django-admin-api-mcp"
 Issues = "https://github.com/RamezIssac/django-admin-api-mcp/issues"
 
+[project.optional-dependencies]
+# admin_api_mcp.contrib.search: the Meilisearch engine and source
+meilisearch = ["meilisearch>=0.43,<1"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

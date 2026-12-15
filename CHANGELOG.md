@@ -33,6 +33,16 @@
   `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
   (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
   `SOURCES` keep their fingerprints and do not rebuild.
+- **Meilisearch engine and source**, with the `django-admin-api-mcp[meilisearch]` extra (`meilisearch>=0.43,<1`).
+  `admin_api_mcp.contrib.search.engines.meilisearch.MeilisearchEngine` keeps the search rows in the index
+  `OPTIONS["INDEX"]` (default `admin_api_mcp`) on `OPTIONS["URL"]` with `OPTIONS["API_KEY"]`; it prepares the index
+  once per process before its first read or write, and `flush()` raises on a failed document task. Check
+  `admin_api_mcp_search.E005`: the server does not answer. `admin_api_mcp.contrib.search.sources.meilisearch.MeilisearchSource`
+  reads indexes the project already fills, one per model, keyed by the model's pk (django-meili's default; the
+  indexes of django-meilisearch and wagtail-meilisearch read the same), in one `multi_search` per page.
+  `OPTIONS["INDEXES"]` maps a model label to its index uid, default the model's class name. Checks `W003` (the
+  server does not answer), `E002` (no index for a `MODELS` label) and `E006` (the index does not display its
+  primary key).
 
 ### Changed
 
