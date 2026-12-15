@@ -238,11 +238,13 @@ def test_fingerprint_names_the_index(engine, settings):
 
 
 def test_search_index_ensure_builds_a_fresh_index(indexer, engine):
-    Client.objects.create(name="Acme Trading")
+    client = Client.objects.create(name="Acme Trading")
     out = StringIO()
     call_command("search_index", "ensure", stdout=out)
     assert "rebuilt: " in out.getvalue() and "testapp.client" in out.getvalue()
-    assert (OBJECT, ContentType.objects.get_for_model(Client).pk, "1", "name", "acme trading") in stored(engine)
+    assert (OBJECT, ContentType.objects.get_for_model(Client).pk, str(client.pk), "name", "acme trading") in stored(
+        engine
+    )
     out = StringIO()
     call_command("search_index", "ensure", stdout=out)
     assert "rebuilt: nothing" in out.getvalue()
