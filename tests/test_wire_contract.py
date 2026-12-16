@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("wire_contract", ROOT / "scripts" / "wire_contract.py")
+_spec = importlib.util.spec_from_file_location("scripts.wire_contract", ROOT / "scripts" / "wire_contract.py")
 wire = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(wire)
 
@@ -194,6 +194,7 @@ def test_main_compares_the_merge_base_with_the_working_tree(tmp_path, monkeypatc
     wire.main()
     text = capsys.readouterr().out
     assert "**1 of 4 surfaces changed**" in text
+    assert "since `HEAD` (merge base" in text
     assert "| Error responses |  |  | `MCP tool not_found`, `REST 404 unknown model` |" in text
     assert f'-      "detail": "{NOT_FOUND}",\n+      "detail": "Gone.",' in text
 

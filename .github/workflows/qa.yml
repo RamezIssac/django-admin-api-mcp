@@ -20,7 +20,7 @@ jobs:
       python-version: "3.13"
       src: admin_api_mcp
       coverage: true
-      branch-coverage-min: "BRANCH_FLOOR"
+      branch-coverage-min: "90"
       mutation: true
       mutation-minutes: "40"
       public: true
