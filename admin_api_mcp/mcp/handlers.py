@@ -6,6 +6,7 @@ a Django request context and raise :class:`admin_api_mcp.errors.ApiError` on fai
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import math
 
@@ -19,6 +20,7 @@ from .. import actions, custom_views, services
 from ..changelist import (
     LOOKUP_OPERATORS,
     PER_PAGE_PARAM,
+    PK_ORDER,
     SHAPE_PARAM,
     BadLookup,
     describe_columns,
@@ -194,7 +196,7 @@ def _ordering_param(model_admin, request, ordering) -> str:
         if name in sortable:
             parts.append(f"{sign}{columns[name]['order_index']}")
         elif name in id_names:
-            parts.append(f"{sign}pk")
+            parts.append(f"{sign}{PK_ORDER}")
         else:
             raise InvalidArguments(
                 f"Cannot order by {name!r}. Sortable columns: {', '.join(dict.fromkeys(['id', *sortable]))}."
@@ -202,20 +204,16 @@ def _ordering_param(model_admin, request, ordering) -> str:
     return ".".join(parts)
 
 
-def _lookups_help(model_admin, request) -> str:
-    """What list_objects' filters accept, for a refused filter."""
-    return gettext(
-        "Filter with a parameter of describe_model's 'filters', or with '<field>__<operator>' on one of: "
-        "%(fields)s. Operators: %(operators)s."
-    ) % {"fields": ", ".join(describe_lookups(model_admin, request)), "operators": ", ".join(LOOKUP_OPERATORS)}
-
-
-def _changelist_call(model_admin, request, call):
-    """``call()``, a service that reads the changelist's filters; a refused filter gets the lookups help."""
+@contextlib.contextmanager
+def _lookups_help(model_admin, request):
+    """A filter the changelist refuses inside this block answers with the lookup fields and operators as help."""
     try:
-        return call()
+        yield
     except BadLookup as exc:
-        exc.extra["help"] = _lookups_help(model_admin, request)
+        exc.extra["help"] = gettext(
+            "Filter with a parameter of describe_model's 'filters', or with '<field>__<operator>' on one of: "
+            "%(fields)s. Operators: %(operators)s."
+        ) % {"fields": ", ".join(describe_lookups(model_admin, request)), "operators": ", ".join(LOOKUP_OPERATORS)}
         raise
 
 
@@ -447,9 +445,8 @@ def list_objects(site, request, args) -> dict:
     if max_rows and ((page or 1) - 1) * per_page >= max_rows:
         raise InvalidArguments(_too_many_rows_hint(max_rows))
     query[SHAPE_PARAM] = "columnar"
-    data = _changelist_call(
-        model_admin, request, lambda: services.changelist(site.api_site, model_admin, _with_query(request, query))
-    )
+    with _lookups_help(model_admin, request):
+        data = services.changelist(site.api_site, model_admin, _with_query(request, query))
     data.pop("next", None)
     data.pop("previous", None)
     head = {"model": label}
@@ -542,11 +539,8 @@ def run_action(site, request, args) -> dict:
     payload["confirm"] = _arg(args, "confirm", bool, required=False, default=False)
     request = _with_query(request, _filters_query(args))
     name, token = _arg(args, "action", str), args.get("confirm_token")
-    out = mcp_keys(
-        _changelist_call(
-            model_admin, request, lambda: services.run_action(model_admin, request, name, payload, confirm_token=token)
-        )
-    )
+    with _lookups_help(model_admin, request):
+        out = mcp_keys(services.run_action(model_admin, request, name, payload, confirm_token=token))
     if payload["confirm"]:
         return out
     if "confirm_token" in out:

@@ -27,7 +27,7 @@ SHAPE_PARAM = "_shape"
 PER_PAGE_PARAM = "_per_page"
 API_PARAMS = frozenset({SHAPE_PARAM, PER_PAGE_PARAM})
 SHAPES = ("objects", "columnar")
-PK_ORDERS = ("pk", "-pk")  # ?o= entries that sort on the primary key, next to the order_index values
+PK_ORDER = "pk"  # the ?o= entry that sorts on the primary key ("-pk": descending), next to the order_index values
 # The operators a free-form filter lookup '<field>__<operator>' is described with.
 LOOKUP_OPERATORS = ("exact", "in", "gt", "gte", "lt", "lte", "isnull", "icontains", "istartswith")
 
@@ -165,7 +165,7 @@ class ApiChangeList(ChangeList):
     def get_ordering(self, request, queryset):
         """Django's ordering; a ``pk`` or ``-pk`` entry of ``?o=`` sorts on the primary key and ends the order."""
         entries = self.params.get(ORDER_VAR, "").split(".")
-        pk_entry = next((entry for entry in entries if entry in PK_ORDERS), None)
+        pk_entry = next((entry for entry in entries if entry.removeprefix("-") == PK_ORDER), None)
         if pk_entry is not None:
             # Django skips the entry it cannot read and appends the queryset's own order
             self.params[ORDER_VAR] = ".".join(entries[: entries.index(pk_entry) + 1])

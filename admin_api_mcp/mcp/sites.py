@@ -204,10 +204,11 @@ class AdminMcpSite:
         own = None
         if request.user.is_authenticated:
             own = McpUserInstructions.objects.filter(user=request.user).values_list("instructions", flat=True).first()
-        site = self.instructions
+        text = self.instructions
         if self.read_only:
-            site = site.replace(DEFAULT_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS)
-        text = f"{site}\n{USER_INSTRUCTIONS_HEADING}\n{own}" if own else site
+            text = text.replace(DEFAULT_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS)
+        if own:
+            text = f"{text}\n{USER_INSTRUCTIONS_HEADING}\n{own}"
         if len(text) > self.instructions_max_length:
             text = text[: self.instructions_max_length - len(TRIMMED_NOTE)] + TRIMMED_NOTE
         return text
