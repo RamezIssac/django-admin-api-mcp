@@ -116,3 +116,96 @@ jobs:
             pyproject.toml
             noxfile.py
       - run: uvx nox -s tests_postgres
+
+  # The search sources and the Meilisearch engine, one job each (nox -s tests_<source>).
+  haystack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            noxfile.py
+      - run: uvx nox -s tests_haystack
+
+  modelsearch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            noxfile.py
+      - run: uvx nox -s tests_modelsearch
+
+  dsl:
+    runs-on: ubuntu-latest
+    services:
+      elasticsearch:
+        image: elasticsearch:9.5.7
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -fs http://localhost:9200/_cluster/health"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      opensearch:
+        image: opensearchproject/opensearch:3.10.1
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: "true"
+          DISABLE_INSTALL_DEMO_CONFIG: "true"
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ["9201:9200"]
+        options: >-
+          --health-cmd "curl -fs http://localhost:9200/_cluster/health"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      ELASTICSEARCH_URL: http://localhost:9200
+      OPENSEARCH_URL: http://localhost:9201
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            noxfile.py
+      - run: uvx nox -s tests_dsl
+
+  meilisearch:
+    runs-on: ubuntu-latest
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.60.1
+        env:
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+        options: >-
+          --health-cmd "curl -fs http://localhost:7700/health"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      MEILI_URL: http://localhost:7700
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            noxfile.py
+      - run: uvx nox -s tests_meilisearch

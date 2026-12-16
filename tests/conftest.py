@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -93,3 +95,19 @@ def search_resolve(rf, superuser, indexer):
         return result.data["results"][0] if len(terms) == 1 else result.data["results"]
 
     return do
+
+
+# --- Meilisearch (nox -s tests_meilisearch, tests/settings_sources.py) -------------------------
+@pytest.fixture(scope="session")
+def meili_client():
+    """A client of the test server ``settings.MEILI_OPTIONS``, once it answers its health check."""
+    import meilisearch
+    from django.conf import settings
+
+    client = meilisearch.Client(settings.MEILI_OPTIONS["URL"], settings.MEILI_OPTIONS["API_KEY"])
+    deadline = time.monotonic() + 30  # seconds for a CI service container to start
+    while not client.is_healthy():
+        if time.monotonic() > deadline:
+            pytest.fail(f"No Meilisearch server at {client.config.url}: set MEILI_URL or start one.")
+        time.sleep(0.5)
+    return client

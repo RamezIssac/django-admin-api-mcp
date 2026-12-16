@@ -163,72 +163,7 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
 
 ## Search index (`admin_api_mcp.contrib.search`)
 
-An opt-in app that keeps one row per (object, search field) and per (model, label, language) in a
-search engine. `resolve_entities` then finds names across all models in one query, and catches typos
-on Postgres. Installing the app switches `resolve_entities` to the index.
-
-```python
-INSTALLED_APPS = [..., "admin_api_mcp", "admin_api_mcp.contrib.search"]
-```
-
-```bash
-python manage.py migrate                  # the table, and on Postgres pg_trgm with a GIN index
-python manage.py search_index ensure      # every deploy, after migrate
-```
-
-- Rows come from each MCP-exposed admin (minus `resolve_excluded_models`): its `search_fields` and
-  `api_search_fields` that are local text or number fields (relation paths, dates and booleans are
-  skipped), plus `verbose_name`, `verbose_name_plural` and `model_name` under every `LANGUAGES` code.
-  Text is folded on both sides: accents, case, Arabic letter variants and digits, the Arabic article.
-- Admin hooks: `get_search_index_fields()` replaces the derived field list, `search_index_code_fields`
-  adds fields whose exact match is `exact_code`, `search_aliases = {"en": ["bills"]}` adds model names.
-- Saves and deletes update rows on commit, including `QuerySet.delete()` and bulk deletes through the
-  admin, REST and MCP. The `post_delete` receiver turns off Django's fast delete: every
-  `QuerySet.delete()` in the project loads its rows first. `QuerySet.update()`, bulk writes and
-  `loaddata` are not seen; every hit is still checked against the admin's `get_queryset(request)`.
-  `search_index ensure` refreshes the label rows and rebuilds the models whose index fields, languages
-  or engine changed; it exits non-zero on a Postgres database with a `C` or `POSIX` ctype.
-  `rebuild_search_index [--model app.Model] [--models-only] [--batch-size 1000]` rebuilds in batches.
-  For a bulk load or delete, run it inside `with indexing_suspended():`
-  (`admin_api_mcp.contrib.search.indexer`) and run `rebuild_search_index` afterwards; only writes in
-  that thread or task skip the index.
-- The built-in `db` engine works on every database; on Postgres a trigram pass adds `fuzzy` matches
-  (confidence `0.6 x word_similarity`, threshold 0.4). Other engines plug in by settings:
-
-```python
-ADMIN_API_SEARCH = {
-    "DEFAULT_ENGINE": "db",
-    "ENGINES": {
-        "db": {"BACKEND": "admin_api_mcp.contrib.search.engines.db.DatabaseEngine",
-               "OPTIONS": {"TRIGRAM_THRESHOLD": 0.4}},
-        # "meilisearch": {"BACKEND": "...", "OPTIONS": {...}},
-    },
-}
-```
-
-An engine subclasses `admin_api_mcp.contrib.search.engines.base.SearchEngine`: `upsert`, `delete_rows`,
-`replace_model_rows`, `prune`, `search` (hits carry an `engine_score` from 0 to 1), and the flag
-`scope_pushdown`. Three hooks default to no-ops: `prepare()` creates the index before `search_index ensure`
-and `rebuild_search_index` write, `flush()` waits for queued writes after the model rows and after each
-model's rebuild, and `identity()` names the stored index in the rebuild fingerprint. Engines without `scope_pushdown` get their hits filtered through the admin's
-`get_queryset(request)`.
-
-A search index the project already runs can answer for some models, read only:
-
-```python
-ADMIN_API_SEARCH = {
-    "SOURCES": {
-        "site": {"BACKEND": "myproject.search.MySource", "OPTIONS": {...}, "MODELS": ["shop.customer"]},
-    },
-}
-```
-
-A source subclasses `admin_api_mcp.contrib.search.sources.base.SearchSource` and implements
-`search(query)`, which returns `(model, pk)` pairs best first for `query.text` (the raw term) and
-`query.models`, and optionally `check()`. Their library keeps the index, its signals and its rebuild;
-the search index keeps only the label rows of those models. Every pk a source returns goes through the
-admin's `get_queryset(request)` and is re-matched on the live values of the fields the request may
-search: a pk found only through a redacted or stale value is dropped.
-
-Note: list the fields agents may match in the admin's `search_fields` (or `api_search_fields`) and not
-only in their index, because the re-match reads the admin's fields.
+An opt-in app that indexes the names `resolve_entities` looks up: one query across all models, with typo
+matches. Its engines (`db`, Meilisearch) and its read-only sources over an index the project already runs
+(Haystack, modelsearch, Elasticsearch, OpenSearch, Meilisearch) are in the
+[search guide](search.md).

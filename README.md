@@ -88,6 +88,13 @@ tools, business wording and per-user instructions are in the [MCP guide](https:/
 | `run_action` | A registered admin action on selected records, or on everything a filter matches; a preview (what it does, how many records, which) unless `confirm=true` |
 | `run_view` | A custom admin view (a report, a statement, "post this invoice"), plus one tool per view published with `mcp_tool=` |
 
+`resolve_entities` runs each admin's own search by default. Add `admin_api_mcp.contrib.search` to `INSTALLED_APPS`
+for an index: one query across all models, with typo matches, on the `db` engine or Meilisearch
+(`pip install 'django-admin-api-mcp[meilisearch]'`). An index the project already runs (Haystack, modelsearch,
+Elasticsearch, OpenSearch, Meilisearch) can answer for its models, read only; every candidate is checked against
+the admin's `get_queryset(request)` and its allowed fields:
+[search guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/search.md).
+
 ### Over REST
 
 ```bash
@@ -243,7 +250,8 @@ smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp
 
 - [Connect Claude Code](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/connect-claude-code.md)
 - [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md): endpoints, writes, file uploads, authentication
-- [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, audit, business wording, per-user instructions, name resolution, search index
+- [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, audit, business wording, per-user instructions, name resolution
+- [Search index and sources](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/search.md): the `db` and Meilisearch engines, sources over Haystack, modelsearch, Elasticsearch, OpenSearch and Meilisearch, settings and checks
 - [How confirmation works](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/confirmation.md): dry runs, the confirm token, delete and action previews, REST vs MCP
 - [How the MCP is built on top of the API](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/architecture.md): layers, what each tool calls, where permissions and validation run
 - [Threat model](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/threat-model.md): prompt injection, what a confirm token proves, what token scopes cover

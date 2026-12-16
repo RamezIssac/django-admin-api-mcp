@@ -33,6 +33,38 @@
   `ImproperlyConfigured`. Checks `admin_api_mcp_search.E001` (a `MODELS` entry that is not a model label) and `W002`
   (no MCP site indexes it); `search_index ensure` also stops on a source's own check errors. Sites without
   `SOURCES` keep their fingerprints and do not rebuild.
+- **Haystack source.** `admin_api_mcp.contrib.search.sources.haystack.HaystackSource` answers for its `MODELS`
+  from a django-haystack index: exact, prefix and fuzzy lookups on the document field of the connection
+  `OPTIONS["USING"]` (default `"default"`). Checks `admin_api_mcp_search.E002` (a `MODELS` label the connection has
+  no `SearchIndex` for) and `E003` (an unknown connection). django-haystack stays the project's own dependency.
+- **modelsearch source.** `admin_api_mcp.contrib.search.sources.modelsearch.ModelSearchSource` reads the index of
+  modelsearch (Wagtail search) for the models in `MODELS`: per model `autocomplete()`, then `search()`, then a
+  `Fuzzy` search where the backend supports it. `OPTIONS["BACKEND"]` names the modelsearch backend (default
+  `"default"`). Its check `admin_api_mcp_search.E002` names a `MODELS` entry modelsearch does not index. modelsearch
+  stays the project's own dependency, not admin_api_mcp's.
+- **Elasticsearch and OpenSearch sources.** `admin_api_mcp.contrib.search.sources.dsl.ElasticsearchDslSource` and
+  `OpenSearchDslSource` read the Documents of django-elasticsearch-dsl and django-opensearch-dsl: per model, a
+  `bool` of two lenient `multi_match` clauses over the index's default fields, one with `fuzziness: "AUTO"` (text
+  and keyword fields) and one exact (also numbers, dates and booleans), `_source` off, and the hit ids as pks.
+  `OPTIONS["DOCUMENTS"]` (`{label: dotted path}`) names the Document of a model that has several. Checks
+  `admin_api_mcp_search.E002` (no single Document for a model, or the library is not installed), `E003` (a
+  `DOCUMENTS` path that does not import) and `E004` (a Document overrides `generate_id`). The libraries are not
+  dependencies of this package; nox session `tests_dsl` and the CI job `dsl` run the adapters against
+  Elasticsearch 9.5 and OpenSearch 3.10.
+- **Meilisearch engine and source**, with the `django-admin-api-mcp[meilisearch]` extra (`meilisearch>=0.43,<1`).
+  `admin_api_mcp.contrib.search.engines.meilisearch.MeilisearchEngine` keeps the search rows in the index
+  `OPTIONS["INDEX"]` (default `admin_api_mcp`) on `OPTIONS["URL"]` with `OPTIONS["API_KEY"]` and `OPTIONS["TIMEOUT_MS"]`
+  (default 60000, HTTP calls and task waits, shared with the source); it prepares the index
+  once per process before its first read or write, and `flush()` raises on a failed document task. Check
+  `admin_api_mcp_search.E005`: the server does not answer. `admin_api_mcp.contrib.search.sources.meilisearch.MeilisearchSource`
+  reads indexes the project already fills, one per model, keyed by the model's pk (django-meili's default; the
+  indexes of django-meilisearch and wagtail-meilisearch read the same with an `INDEXES` entry), in one
+  `multi_search` per page.
+  `OPTIONS["INDEXES"]` maps a model label to its index uid, default the model's class name. Its server checks, with
+  `check --database default` and in `search_index ensure` like the engine's: `W003` (the server does not answer),
+  `E002` (no index for a `MODELS` label) and `E006` (the index does not display its primary key).
+- **`SearchSource.check_server()`**, a no-op by default: a source's checks that call its server. The database-tagged
+  check and `search_index ensure` run it; the plain `check` runs only `check()`.
 
 ### Changed
 
@@ -79,9 +111,20 @@
   in a clean environment and imported from outside the checkout. The release publishes that job's `dist/`
   artifact; the publish job holds `id-token: write`, downloads the files and uploads them, with no checkout
   and no build.
+- One CI job and nox session per search source and the Meilisearch engine: `haystack`, `modelsearch`, `dsl` (on
+  Elasticsearch 9.5 and OpenSearch 3.10) and `meilisearch` (on Meilisearch 1.60), sessions `tests_<source>`. Each
+  installs its dependency group of `pyproject.toml` (`haystack-tests`, `modelsearch-tests`, `dsl-tests`,
+  `meilisearch-tests`) and runs under `tests/settings_sources.py`, which adds each installed library's apps. The
+  `sources` group includes all four; the Mutation and qa-gates workflows install it and run under
+  `tests.settings_sources`, the Mutation workflow with a Meilisearch server.
 
 ### Docs
 
+- `docs/search.md`, the search guide: install, `ADMIN_API_SEARCH` (`DEFAULT_ENGINE`, `ENGINES`, `SOURCES`), the `db`
+  and Meilisearch engines, each source (Haystack, modelsearch, Elasticsearch, OpenSearch, Meilisearch) with its install,
+  `OPTIONS` and what it needs from the project's index, and every `admin_api_mcp_search` system check. The search
+  section of `docs/mcp.md` moved there; README links it. `docs/DESIGN.md` 14.10 gains a Meilisearch engine entry and
+  a Sources subsection: the seam, ownership, how a source answers, redaction, checks and each adapter.
 - `SECURITY.md`: supported versions and private vulnerability reporting through GitHub security advisories.
 - `docs/threat-model.md`: actors and what each is trusted for, prompt injection through record text and what bounds it,
   what a `confirm_token` proves (and that it does not prove a human approved the write), what token scopes cover.

@@ -6,6 +6,10 @@
     uvx nox -s "tests(django=6.1, mcp=latest)"   # one combination (see `uvx nox -l`)
     uvx nox -s tests -- -k subadmin          # extra args go to pytest
     uvx nox -s tests_postgres                # search contrib on Postgres (POSTGRES_* env vars)
+    uvx nox -s tests_haystack                # search sources and the Meilisearch engine, one session each
+    uvx nox -s tests_modelsearch             # (tests/settings_sources.py; MEILI_URL for Meilisearch,
+    uvx nox -s tests_dsl                     # ELASTICSEARCH_URL / OPENSEARCH_URL for the DSL server runs)
+    uvx nox -s tests_meilisearch
 
 Each combination gets its own venv (built by uv), with the dev dependencies of pyproject.toml
 and the Django / MCP SDK / django-subadmin versions of that row. ``uv run pytest`` keeps using
@@ -76,6 +80,39 @@ def tests_postgres(session: nox.Session) -> None:
     _PASSWORD / _DB (see tests/settings_postgres.py)."""
     session.install("-e", ".", *_dev_dependencies(), "django>=5.2,<5.3", MCPS["latest"], "psycopg[binary]")
     session.run("pytest", "-q", "-rs", "--ds", "tests.settings_postgres", *(session.posargs or POSTGRES_TESTS))
+
+
+# The search sources and the Meilisearch engine, each with its dependency group (tests/settings_sources.py).
+def run_source_tests(session: nox.Session, group: str, django: str, tests: list, package: str = ".") -> None:
+    """Install ``package`` with the libraries of ``group`` and ``django``, run ``tests`` (or the posargs)."""
+    libraries = nox.project.dependency_groups(PYPROJECT, group)
+    session.install("-e", package, *_dev_dependencies(), django, MCPS["latest"], *libraries)
+    session.run("pytest", "-q", "-rs", "--ds", "tests.settings_sources", *(session.posargs or tests))
+
+
+@nox.session(python="3.13")
+def tests_haystack(session: nox.Session) -> None:
+    """The Haystack source on Whoosh in RAM."""
+    run_source_tests(session, "haystack-tests", "django>=6.1,<6.2", ["tests/test_search_sources_haystack.py"])
+
+
+@nox.session(python="3.12")
+def tests_modelsearch(session: nox.Session) -> None:
+    """The modelsearch source on SQLite FTS5, its index written by the django-tasks immediate backend."""
+    run_source_tests(session, "modelsearch-tests", "django>=5.2,<5.3", ["tests/test_search_sources_modelsearch.py"])
+
+
+@nox.session(python="3.12")
+def tests_dsl(session: nox.Session) -> None:
+    """The Elasticsearch and OpenSearch sources; ELASTICSEARCH_URL / OPENSEARCH_URL add the runs on a real server."""
+    run_source_tests(session, "dsl-tests", "django>=5.2,<5.3", ["tests/test_search_sources_dsl.py"])
+
+
+@nox.session(python="3.13")
+def tests_meilisearch(session: nox.Session) -> None:
+    """The Meilisearch engine and source with the ``meilisearch`` extra, on the server at MEILI_URL / MEILI_API_KEY."""
+    tests = ["tests/test_search_meilisearch.py", "tests/test_search_sources_meilisearch.py"]
+    run_source_tests(session, "meilisearch-tests", "django>=6.1,<6.2", tests, package=".[meilisearch]")
 
 
 @nox.session(python="3.12")
