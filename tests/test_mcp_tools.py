@@ -454,7 +454,8 @@ def test_related_lookups_take_ids(call, data):
 
 def test_lookups_leave_redacted_and_hidden_fields_out(call, data, monkeypatch):
     """A redacted field or one the API does not show is not listed as a lookup."""
-    monkeypatch.setattr(testadmin.SalesAdmin, "api_sensitive_fields", ["value"], raising=False)
+    sensitive = lambda self, request: ["value"] if request.is_mcp else []
+    monkeypatch.setattr(testadmin.SalesAdmin, "get_api_sensitive_fields", sensitive, raising=False)
     out, _ = call("describe_model", {"model": "testapp.sales"})
     assert "value" not in out["lookups"]["fields"] and "slug" in out["lookups"]["fields"]
     monkeypatch.setattr(testadmin.ClientAdmin, "api_fields", ["name"], raising=False)
@@ -503,6 +504,16 @@ def test_ordering_accepts_the_record_id(call, data):
     # posted: S-9 (ids[0]), S-3, S-5; draft: S-2, S-4
     assert listed(["status", "-id"]) == [ids[3], ids[1], ids[4], ids[2], ids[0]]
     assert listed(["-status", "id", "-slug"]) == [ids[0], ids[2], ids[4], ids[1], ids[3]]
+
+
+def test_the_default_order_asks_the_admin_with_the_request(call, data, monkeypatch):
+    """Without an 'ordering' argument the rows follow the admin's API ordering twin."""
+    Client.objects.create(name="Amal")
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_ordering", ["name"], raising=False)
+    out, err = call("list_objects", {"model": "testapp.client"})
+    assert not err and [row[1] for row in out["rows"]] == ["Ahmed", "Amal"]
+    out, err = call("list_objects", {"model": "testapp.client", "ordering": ["-id"]})
+    assert not err and [row[1] for row in out["rows"]] == ["Amal", "Ahmed"]
 
 
 def test_ordering_on_a_named_primary_key(rf, superuser, db):

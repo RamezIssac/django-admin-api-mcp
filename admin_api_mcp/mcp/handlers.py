@@ -580,30 +580,19 @@ def _model_args(properties: dict, required=()) -> dict:
     return obj({"model": MODEL_ARG, "parents": PARENTS_ARG, **properties}, ["model", *required])
 
 
-def _run_view_tool(read_only: bool) -> ToolSpec:
-    """``run_view``; on a read-only site, where write views are hidden and refused, a read tool without the
-    write arguments."""
-    description = (
-        "Run one of a model's custom views: reports, statements, computed pages or business "
-        "operations. They are listed under 'views' by list_models (names) and describe_model (parameters as "
-        "params_schema). Views with detail=true run on one record (give id)."
-    )
-    properties = {
-        "view": {"type": "string", "description": "View name from list_models / describe_model."},
-        "id": {**ID_ARG, "description": "The record, for views with detail=true."},
-        "pk": PK_ALIAS_ARG,
-        "params": {"type": "object", "description": "Parameters matching the view's params_schema."},
-    }
-    if read_only:
-        return _tool(run_view, "Run a custom view", description, _model_args(properties, ["view"]))
-    description += " Views with writes=true change data: use dry_run=true first to check them."
-    properties["dry_run"] = {
-        **DRY_RUN_ARG,
-        "description": "For views with writes=true: check permissions and params; the view does not run.",
-    }
-    properties["confirm_token"] = CONFIRM_TOKEN_ARG
-    return _tool(run_view, "Run a custom view", description, _model_args(properties, ["view"]), _WRITE)
-
+_RUN_VIEW_DESCRIPTION = (
+    "Run one of a model's custom views: reports, statements, computed pages or business "
+    "operations. They are listed under 'views' by list_models (names) and describe_model (parameters as "
+    "params_schema). Views with detail=true run on one record (give id)."
+)
+_RUN_VIEW_ARGS = {
+    "view": {"type": "string", "description": "View name from list_models / describe_model."},
+    "id": {**ID_ARG, "description": "The record, for views with detail=true."},
+    "pk": PK_ALIAS_ARG,
+    "params": {"type": "object", "description": "Parameters matching the view's params_schema."},
+}
+# run_view on a read-only site, where write views are hidden and refused: a read tool without the write arguments
+READ_ONLY_RUN_VIEW = _tool(run_view, "Run a custom view", _RUN_VIEW_DESCRIPTION, _model_args(_RUN_VIEW_ARGS, ["view"]))
 
 TOOLS = [
     _tool(
@@ -796,9 +785,24 @@ TOOLS = [
         _WRITE,
         writes=True,
     ),
-    _run_view_tool(read_only=False),
+    _tool(
+        run_view,
+        "Run a custom view",
+        _RUN_VIEW_DESCRIPTION + " Views with writes=true change data: use dry_run=true first to check them.",
+        _model_args(
+            {
+                **_RUN_VIEW_ARGS,
+                "dry_run": {
+                    **DRY_RUN_ARG,
+                    "description": "For views with writes=true: check permissions and params; the view does not run.",
+                },
+                "confirm_token": CONFIRM_TOKEN_ARG,
+            },
+            ["view"],
+        ),
+        _WRITE,
+    ),
 ]
-READ_ONLY_RUN_VIEW = _run_view_tool(read_only=True)
 
 
 def view_tool(site, model_admin, spec) -> ToolSpec:

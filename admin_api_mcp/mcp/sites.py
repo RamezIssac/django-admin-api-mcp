@@ -50,46 +50,30 @@ listing each candidate's label and the kind of record. 'none': say nothing match
 _VIEWS = "are under 'views' in list_models, parameters in describe_model; run them with run_view or their own tool."
 
 
-def _instructions(read_only: bool) -> str:
-    """The default server instructions: the numbered items of a site that writes, or of a read-only one."""
-    if read_only:
-        items = [
-            "list_models shows what you can access; this server reads and changes nothing.",
-            "Call describe_model before filtering: filters, lookups, sortable columns.",
-            f"Custom views (reports, statements) {_VIEWS}",
-            (
-                "Resolve names the user typed with resolve_entities before you filter or report. "
-                f"{_RESOLVE} 'unique': use it and name its label. {_ASK}"
-            ),
-        ]
-        fields = "error, detail, fields"
-    else:
-        items = [
-            "list_models shows what you can access.",
-            (
-                "Call describe_model before filtering or writing: filters, sortable columns, actions, create/update "
-                "JSON Schema."
-            ),
-            (
-                "Prefer dry_run=true (validation only) before create_object/update_object; real writes return 'totals' "
-                "when declared. If a dry run is required, a real write needs the confirm_token of a valid dry run of "
-                "the same write: one per write, valid while the object is unchanged."
-            ),
-            "delete_object and run_action preview unless confirm=true; the preview carries any required confirm_token.",
-            f"Custom views (reports, statements, business operations) {_VIEWS}",
-            (
-                "Resolve names the user typed with resolve_entities before you filter, report or write. "
-                f"{_RESOLVE} 'unique': for a read, use it and name its label; for a write, only when match is 'exact' "
-                f"or 'exact_code', else ask. {_ASK}"
-            ),
-        ]
-        fields = "error, detail, fields, non_field_errors, inlines"
-    numbered = "\n".join(f"{number}. {item}" for number, item in enumerate(items, 1))
-    return f"{_PREAMBLE}\n{numbered}\nErrors use the REST envelope ({fields})."
-
-
-DEFAULT_INSTRUCTIONS = _instructions(read_only=False)
-READ_ONLY_INSTRUCTIONS = _instructions(read_only=True)  # what a read-only site sends in place of the above
+DEFAULT_INSTRUCTIONS = f"""\
+{_PREAMBLE}
+1. list_models shows what you can access.
+2. Call describe_model before filtering or writing: filters, sortable columns, actions, create/update \
+JSON Schema.
+3. Prefer dry_run=true (validation only) before create_object/update_object; real writes return 'totals' when \
+declared. If a dry run is required, a real write needs the confirm_token of a valid dry run of the same \
+write: one per write, valid while the object is unchanged.
+4. delete_object and run_action preview unless confirm=true; the preview carries any required \
+confirm_token.
+5. Custom views (reports, statements, business operations) {_VIEWS}
+6. Resolve names the user typed with resolve_entities before you filter, report or write. {_RESOLVE} \
+'unique': for a read, use it and name its label; for a write, only when match is 'exact' or 'exact_code', \
+else ask. {_ASK}
+Errors use the REST envelope (error, detail, fields, non_field_errors, inlines)."""
+# What a read-only site sends in place of DEFAULT_INSTRUCTIONS: the same text without the items on writes.
+READ_ONLY_INSTRUCTIONS = f"""\
+{_PREAMBLE}
+1. list_models shows what you can access; this server reads and changes nothing.
+2. Call describe_model before filtering: filters, lookups, sortable columns.
+3. Custom views (reports, statements) {_VIEWS}
+4. Resolve names the user typed with resolve_entities before you filter or report. {_RESOLVE} \
+'unique': use it and name its label. {_ASK}
+Errors use the REST envelope (error, detail, fields)."""
 USER_INSTRUCTIONS_HEADING = "Instructions for this user (they win where they differ from the above):"
 TRIMMED_NOTE = "\n(Cut here: the instructions are longer than the client accepts.)"
 

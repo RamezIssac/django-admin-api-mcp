@@ -164,7 +164,7 @@ class ApiChangeList(ChangeList):
 
     def get_ordering(self, request, queryset):
         """Django's ordering; a ``pk`` or ``-pk`` entry of ``?o=`` sorts on the primary key and ends the order."""
-        entries = self.params.get(ORDER_VAR, "").split(".")
+        entries = self.params.get(ORDER_VAR, "").split(".")  # pragma: no mutate, a default without a pk entry
         pk_entry = next((entry for entry in entries if entry.removeprefix("-") == PK_ORDER), None)
         if pk_entry is not None:
             # Django skips the entry it cannot read and appends the queryset's own order
