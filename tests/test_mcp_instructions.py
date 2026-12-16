@@ -8,7 +8,12 @@ from django.contrib.auth.models import AnonymousUser
 from admin_api_mcp import AdminApiSite
 from admin_api_mcp.admin import ApiTokenAdmin, McpUserInstructionsAdmin
 from admin_api_mcp.mcp import AdminMcpSite
-from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS, TRIMMED_NOTE, USER_INSTRUCTIONS_HEADING
+from admin_api_mcp.mcp.sites import (
+    DEFAULT_INSTRUCTIONS,
+    READ_ONLY_INSTRUCTIONS,
+    TRIMMED_NOTE,
+    USER_INSTRUCTIONS_HEADING,
+)
 from admin_api_mcp.models import ApiToken, McpUserInstructions
 from tests.testapp.admin import site as admin_site
 from tests.urls import api_site
@@ -68,6 +73,64 @@ def test_instructions_are_cut_past_the_limit_with_a_note(rf, superuser, extra, c
 def test_long_site_instructions_are_cut_without_a_user_row(rf, superuser):
     mcp = AdminMcpSite(api_site, instructions="y" * 5000)
     assert instructions_for(rf, mcp, superuser) == "y" * (4096 - len(TRIMMED_NOTE)) + TRIMMED_NOTE
+
+
+WRITE_WORDS = ("create", "update_object", "delete_object", "run_action", "dry_run", "confirm", "writ")
+
+
+def test_default_instructions_number_the_write_items():
+    """A site that writes keeps the items on dry runs, confirm tokens and previews."""
+    lines = DEFAULT_INSTRUCTIONS.splitlines()
+    assert [line[:2] for line in lines[2:8]] == ["1.", "2.", "3.", "4.", "5.", "6."]
+    assert lines[4].startswith("3. Prefer dry_run=true (validation only) before create_object/update_object;")
+    assert lines[5].startswith("4. delete_object and run_action preview unless confirm=true;")
+    assert "for a write, only when match is 'exact' or 'exact_code', else ask." in lines[7]
+    assert lines[8] == "Errors use the REST envelope (error, detail, fields, non_field_errors, inlines)."
+    assert len(lines) == 9
+
+
+def test_read_only_instructions_leave_the_write_items_out():
+    """A read-only site's instructions name no write tool, dry run or confirm token, and number what is left."""
+    lines = READ_ONLY_INSTRUCTIONS.splitlines()
+    assert not [word for word in WRITE_WORDS if word in READ_ONLY_INSTRUCTIONS]
+    assert lines[:2] == DEFAULT_INSTRUCTIONS.splitlines()[:2]
+    assert lines[2:] == [
+        "1. list_models shows what you can access; this server reads and changes nothing.",
+        "2. Call describe_model before filtering: filters, lookups, sortable columns.",
+        (
+            "3. Custom views (reports, statements) are under 'views' in list_models, parameters in describe_model; "
+            "run them with run_view or their own tool."
+        ),
+        (
+            "4. Resolve names the user typed with resolve_entities before you filter or report. Note: pass those IDs "
+            "as describe_model's filter for that kind of record (e.g. 'client'), not as 'search' text, because search "
+            "does not look into related records; an empty search returns 'searched_fields' and 'id_filters'. A word "
+            "naming a kind of record ('invoices') resolves under 'models': use it with list_objects or its views. "
+            "'unique': use it and name its label. 'ambiguous': ask which one before running anything (not a run per "
+            "candidate), listing each candidate's label and the kind of record. 'none': say nothing matched and ask "
+            "whether to run it for everyone; run nothing more."
+        ),
+        "Errors use the REST envelope (error, detail, fields).",
+    ]
+
+
+def test_a_read_only_site_sends_the_read_only_instructions(rf, superuser):
+    """read_only=True swaps the default text; the site's own text and the user's follow unchanged."""
+    assert instructions_for(rf, AdminMcpSite(api_site, read_only=True), superuser) == READ_ONLY_INSTRUCTIONS
+    assert instructions_for(rf, AdminMcpSite(api_site), superuser) == DEFAULT_INSTRUCTIONS
+
+    class ReportsSite(AdminMcpSite):
+        """A site that adds its own lines after the default instructions."""
+
+        instructions = DEFAULT_INSTRUCTIONS + "\n7. Reports: run_report."
+
+    instruct(superuser, "Answer in Arabic.")
+    assert instructions_for(rf, ReportsSite(api_site, read_only=True), superuser) == (
+        f"{READ_ONLY_INSTRUCTIONS}\n7. Reports: run_report.\n{USER_INSTRUCTIONS_HEADING}\nAnswer in Arabic."
+    )
+    assert instructions_for(rf, ReportsSite(api_site), superuser).startswith(DEFAULT_INSTRUCTIONS + "\n7. Reports")
+    own = AdminMcpSite(api_site, read_only=True, instructions="Only this.")
+    assert instructions_for(rf, own, superuser) == f"Only this.\n{USER_INSTRUCTIONS_HEADING}\nAnswer in Arabic."
 
 
 def test_instructions_are_not_exposed_through_mcp(rf, mcp, superuser):

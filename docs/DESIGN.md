@@ -905,7 +905,8 @@ across every model the user can see, in one read-only call.
   field holds the whole term). A candidate scores its best field.
 - **Status**, computed over all scored candidates before `limit`: `none` without candidates; with
   `exact` / `exact_code` candidates, `unique` when exactly one is; else `unique` when exactly one
-  candidate reaches 0.7; else `ambiguous`. The instructions turn it into behaviour: reads use any
+  candidate reaches 0.7; else `ambiguous`. For objects, candidates at 0.7 or more in two models are
+  `ambiguous` too. The instructions turn it into behaviour: reads use any
   `unique`, writes only an `exact` / `exact_code` `unique`, `ambiguous` and `none` ask.
 - **Backend seam.** `AdminMcpSite.get_entity_backend()` (class attribute `entity_backend_class`)
   returns the object that finds candidates: `search_objects(request, term, targets)` returns
