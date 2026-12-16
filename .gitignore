@@ -9,5 +9,3 @@ build/
 .lavish/
 .nox/
 mutants/
-api-surface/
-wire-contract/

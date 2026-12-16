@@ -1,7 +1,11 @@
 name: qa-gates
 
-# qa-gates hooks on the changed lines plus one PR comment on coverage and mutation testing; advisory, blocks nothing.
+# qa-gates hooks on the changed lines plus one PR comment: coverage, mutation testing, public API, wire contract.
 on: [pull_request]
+
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,5 +17,24 @@ jobs:
     permissions: {contents: read, pull-requests: write}
     with:
       advisory: true
-      install: python -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e . --group dev --group sources
-      test-command: python -m pytest -q -p no:cacheprovider --ds tests.settings_sources --deselect tests/test_mcp_conformance.py::test_stdio
+      python-version: "3.13"
+      src: admin_api_mcp
+      coverage: true
+      branch-coverage-min: "BRANCH_FLOOR"
+      mutation: true
+      mutation-minutes: "40"
+      public: true
+      # The search source and Meilisearch tests run too: the sources group, the meilisearch extra and the server.
+      services: >-
+        {"meilisearch": {"image": "getmeili/meilisearch:v1.60.1", "env": {"MEILI_NO_ANALYTICS": "true"},
+        "ports": ["7700:7700"], "options": "--health-cmd \"curl -fs http://localhost:7700/health\"
+        --health-interval 5s --health-timeout 5s --health-retries 30"}}
+      env: |
+        MEILI_URL=http://localhost:7700
+        DJANGO_SETTINGS_MODULE=tests.settings_sources
+      install: python -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e '.[meilisearch]' --group dev --group sources
+      # test_stdio's subprocess writes to the stderr mutmut captures and closes; test_wire_contract tests scripts/
+      test-command: >-
+        python -m pytest -q -p no:cacheprovider --deselect tests/test_mcp_conformance.py::test_stdio
+        --ignore tests/test_wire_contract.py
+      addon: python scripts/wire_contract.py "$QA_GATES_BASE"

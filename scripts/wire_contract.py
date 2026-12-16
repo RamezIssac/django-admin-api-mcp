@@ -3,7 +3,7 @@
     uv run python scripts/wire_contract.py [BASE]
 
 Snapshots MCP ``initialize`` and ``tools/list``, REST ``openapi.json`` and the ERRORS responses of each tree and
-writes the differences to wire-contract/comment.md. Report only, like scripts/api_surface.py; see CONTRIBUTING.md.
+prints the differences: a section of the qa-gates PR comment (``addon`` in qa.yml). See CONTRIBUTING.md.
 """
 
 import argparse
@@ -63,7 +63,7 @@ ERRORS = {
 }
 # The summary table names an entry one key deep (a tool, an error response); OpenAPI: path and method
 DEPTHS = {"REST openapi.json": 3}
-MAX_DIFF = 10_000  # pragma: no mutate, characters per surface; four stay under the 65,000 pr-comment.yml posts
+MAX_DIFF = 3_000  # pragma: no mutate, characters per surface; four stay under qa-gates' 20,000-character add-on cap
 MAX_NAMES = 20
 
 
@@ -173,10 +173,10 @@ def report(before: dict, after: dict, base: str, base_sha: str) -> str:
         )
         text = diff(before[surface], value)
         details += [f"<details><summary>{surface} diff</summary>", "", "````diff", text, "````", "", "</details>"]
-    head = os.environ.get("PR_HEAD_SHA") or git("rev-parse", "HEAD").decode()
+    head = os.environ.get("HEAD_SHA") or git("rev-parse", "HEAD").decode()
     scope = f"MCP `initialize` and `tools/list`, REST `openapi.json` and {len(ERRORS)} error responses of the test app"
     since = f"since `{base}` (merge base `{base_sha[:7]}`, commit `{head[:7]}`)"
-    lines = ["", "## Wire contract", ""]
+    lines = ["### Wire contract", ""]
     if not rows:
         return "\n".join([*lines, f"No wire contract changes: {scope}, {since}.", ""])
     footer = f"Advisory. Rerun locally: `uv run python scripts/wire_contract.py {base}`."
@@ -198,7 +198,7 @@ def report(before: dict, after: dict, base: str, base_sha: str) -> str:
 
 
 def main() -> None:
-    """Snapshot the merge base of BASE and HEAD and the working tree, and write the report."""
+    """Snapshot the merge base of BASE and HEAD and the working tree, and print the report."""
     parser = argparse.ArgumentParser()
     parser.add_argument("base", nargs="?", default="origin/main")  # pragma: no mutate, CI passes BASE
     parser.add_argument("--snapshot", type=Path, help=argparse.SUPPRESS)
@@ -211,13 +211,7 @@ def main() -> None:
         with tarfile.open(fileobj=io.BytesIO(git("archive", base_sha, "admin_api_mcp", "tests"))) as tar:
             tar.extractall(tmp, filter="data")
         before = dump(Path(tmp))
-    text = report(before, dump(Path.cwd()), args.base, base_sha)
-    out = Path("wire-contract/comment.md")
-    out.parent.mkdir(exist_ok=True)
-    out.write_text(text)
-    with Path(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull)).open("a") as summary:
-        summary.write(text)
-    print(text)
+    print(report(before, dump(Path.cwd()), args.base, base_sha))
 
 
 if __name__ == "__main__":

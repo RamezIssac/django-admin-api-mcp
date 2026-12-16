@@ -275,8 +275,8 @@ uvx nox                        # lint and the Django x MCP SDK matrix
 uvx nox -s "tests(django=6.1, mcp=latest)"
 ```
 
-Mutation testing of a branch's changed lines:
-[CONTRIBUTING.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CONTRIBUTING.md#mutation-testing).
+Coverage, mutation testing and the public API of a branch's changed lines:
+[CONTRIBUTING.md](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/CONTRIBUTING.md#pr-report).
 
 ## License
 

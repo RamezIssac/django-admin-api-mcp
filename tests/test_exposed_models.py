@@ -143,7 +143,7 @@ def test_checks_read_the_setting_and_the_sites(settings):
 
 
 def assert_at_caller(warning):
-    """The warning names this file; under mutmut (scripts/mutate_changed.py) its trampoline frame sits in between."""
+    """The warning names this file; under mutmut (qa-gates mutation testing) its trampoline frame sits in between."""
     assert warning.filename == __file__ or "mutmut" in Path(warning.filename).parts
 
 

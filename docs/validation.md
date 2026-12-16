@@ -27,7 +27,7 @@ query counts are pinned, and the official MCP client drives both transports.
 Coverage only says a line ran. Mutation testing checks that a test would fail if the line changed:
 [mutmut](https://github.com/boxed/mutmut) mutates the `admin_api_mcp/` lines a pull request changes and lists
 each surviving mutant with its `file:line`. A survivor means a missing assertion; the fix is the assertion
-([mutation testing](../CONTRIBUTING.md#mutation-testing)).
+([PR report](../CONTRIBUTING.md#pr-report)).
 
 ## 3. Proof of work
 
@@ -46,10 +46,9 @@ changed page.
   runtime warnings fail the run.
 - **Required to merge**: branch protection on `main` requires the lint job and the six Django x MCP SDK
   test jobs, with the job that lists them.
-- **PR reports**, posted as comments and not blocking: the mutation report of the changed lines
-  ([mutation.yml](../.github/workflows/mutation.yml)), and the public API names and the wire contract (MCP
-  `tools/list` and instructions, REST `openapi.json`, error responses) the PR adds, removes or changes
-  ([api-surface.yml](../.github/workflows/api-surface.yml)).
+- **PR report**, one comment from [qa-gates](../.github/workflows/qa.yml), advisory: changed-line and branch
+  coverage, mutation testing of the changed lines, and the public API names and the wire contract (MCP
+  `tools/list` and instructions, REST `openapi.json`, error responses) the PR adds, removes or changes.
 - **Review**: a behaviour change starts as a decision in DESIGN.md, taken by Ramez. Agent-written pull
   requests open with "As Ramez's Agent:"; Ramez reviews them against the decision and merges.
 - **Build** (the `build` job in ci.yml): `uv build`, `twine check --strict`, and the wheel installed in a
