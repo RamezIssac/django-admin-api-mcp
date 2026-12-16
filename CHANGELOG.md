@@ -91,7 +91,8 @@
   annotated `readOnlyHint: true` and takes no `dry_run` or `confirm_token`.
 - **`describe_model` lists `lookups`**: the fields a `'<field>__<operator>'` filter may start from, with their
   types, and the operators (`exact`, `in`, `gt`, `gte`, `lt`, `lte`, `isnull`, `icontains`, `istartswith`). A
-  `bad_lookup` from `list_objects` or `run_action` carries the same fields and operators as `help`.
+  `bad_lookup` from `list_objects` or `run_action` carries the same fields and operators as `help`. A to-many
+  relation is not listed: Django takes it as a filter from `list_filter` only.
 - **Ordering by the record ID.** `list_objects` takes `id`, `pk` or the primary key's name in `ordering`
   (`["-id"]`), and REST takes `pk` as an `?o=` entry (`?o=-pk`, `?o=2.-pk`). An entry after it is not read.
 - **`resolve_entities` answers `unique` for one kind of record.** An exact match next to a candidate of another

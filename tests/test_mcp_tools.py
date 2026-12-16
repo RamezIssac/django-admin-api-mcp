@@ -419,6 +419,15 @@ def test_describe_model_lists_the_free_lookups(call, data):
     assert list(out).index("lookups") == list(out).index("filters") + 1
 
 
+def test_lookups_leave_to_many_relations_out(call, data, monkeypatch):
+    """A many-to-many field and a relation another model points here are filters of list_filter only."""
+    out, _ = call("describe_model", {"model": "testapp.sales"})
+    assert "tags" not in out["lookups"]["fields"]
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_lookup_fields", ["name", "sales"], raising=False)
+    out, _ = call("describe_model", {"model": "testapp.client"})
+    assert out["lookups"]["fields"] == {"name": "string"}
+
+
 @pytest.mark.parametrize(
     "filters, slugs",
     [

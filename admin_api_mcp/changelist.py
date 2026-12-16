@@ -130,11 +130,16 @@ def lookup_fields(model_admin, request) -> set[str]:
 
 
 def describe_lookups(model_admin, request) -> dict[str, str]:
-    """``{field: type}`` of the concrete fields a free-form filter lookup may start from, without the
-    redacted ones."""
+    """``{field: type}`` of the fields a free-form filter lookup may start from, without the redacted ones
+    and the to-many relations."""
     redactor = Redactor(model_admin, request)
     fields = (model_admin.model._meta.get_field(name) for name in sorted(lookup_fields(model_admin, request)))
-    return {field.name: field_type(field) for field in fields if field.concrete and not redactor(field.name)}
+    return {
+        field.name: field_type(field)
+        for field in fields
+        # Django's lookup_allowed takes a to-many relation from list_filter only (6.0.11, 6.1.4 and later)
+        if field.concrete and not field.many_to_many and not redactor(field.name)
+    }
 
 
 class ApiChangeList(ChangeList):
