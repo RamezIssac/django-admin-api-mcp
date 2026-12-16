@@ -209,7 +209,7 @@ def test_the_package_imports_only_its_dependencies():
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 names.add(node.module.split(".")[0])
         found |= {name for name in names if adapters.get(name) != path.relative_to(package).as_posix()}
-    mutation_run = {"mutmut"}  # mutmut's trampolines in its mutants/ copy (scripts/mutate_changed.py)
+    mutation_run = {"mutmut"}  # mutmut's trampolines in its mutants/ copy (qa-gates mutation testing)
     assert found - set(sys.stdlib_module_names) - mutation_run == allowed
 
 

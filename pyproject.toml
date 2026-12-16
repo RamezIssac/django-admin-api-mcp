@@ -93,14 +93,6 @@ extend-exclude = ["**/migrations/**"]
 [tool.ruff.lint]
 extend-ignore = ["RUF012"]  # Django declares list_display etc. as mutable class attributes
 
-# scripts/mutate_changed.py: mutation testing of a PR's changed lines (see CONTRIBUTING.md)
+# Test subprocesses that run mutated code read this during mutmut's stats pass (qa-gates mutation testing).
 [tool.mutmut]
 source_paths = ["admin_api_mcp"]
-mutate_only_covered_lines = true
-# tests/test_wire_contract.py loads scripts/wire_contract.py from the mutants/ copy
-also_copy = ["scripts"]
-# test_stdio's subprocess writes to the stderr mutmut captures and closes; test_wire_contract tests scripts/
-pytest_add_cli_args = [
-    "-p", "no:cacheprovider", "-q", "--deselect", "tests/test_mcp_conformance.py::test_stdio",
-    "--ignore", "tests/test_wire_contract.py",
-]

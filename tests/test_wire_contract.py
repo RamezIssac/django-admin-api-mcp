@@ -1,7 +1,6 @@
 """scripts/wire_contract.py: the snapshot of this tree and the PR comment section built from two snapshots."""
 
 import importlib.util
-import os
 import shutil
 import subprocess
 import sys
@@ -10,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("wire_contract", ROOT / "scripts" / "wire_contract.py")
+_spec = importlib.util.spec_from_file_location("scripts.wire_contract", ROOT / "scripts" / "wire_contract.py")
 wire = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(wire)
 
@@ -70,7 +69,7 @@ def surfaces(**changes):
 
 @pytest.fixture
 def head(monkeypatch):
-    monkeypatch.setenv("PR_HEAD_SHA", "abcdef1234567")
+    monkeypatch.setenv("HEAD_SHA", "abcdef1234567")
 
 
 def test_snapshot_of_this_tree(monkeypatch):
@@ -99,13 +98,13 @@ def test_snapshot_of_this_tree(monkeypatch):
 def test_report_without_changes(head):
     text = wire.report(surfaces(), surfaces(), "origin/main", "1234567890")
     assert text == (
-        "\n## Wire contract\n\nNo wire contract changes: MCP `initialize` and `tools/list`, REST `openapi.json` and "
+        "### Wire contract\n\nNo wire contract changes: MCP `initialize` and `tools/list`, REST `openapi.json` and "
         "14 error responses of the test app, since `origin/main` (merge base `1234567`, commit `abcdef1`).\n"
     )
 
 
 def test_report_names_the_head_commit_from_git(monkeypatch):
-    monkeypatch.delenv("PR_HEAD_SHA", raising=False)
+    monkeypatch.delenv("HEAD_SHA", raising=False)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, check=True, text=True, cwd=ROOT).stdout
     monkeypatch.chdir(ROOT)
     assert f"commit `{sha[:7]}`)" in wire.report(surfaces(), surfaces(), "origin/main", "1234567890")
@@ -121,8 +120,7 @@ def test_report_names_added_removed_and_changed_entries(head):
     )
     assert wire.report(surfaces(), after, "origin/main", "1234567890") == "\n".join(
         [
-            "",
-            "## Wire contract",
+            "### Wire contract",
             "",
             (
                 "**2 of 4 surfaces changed**: MCP `initialize` and `tools/list`, REST `openapi.json` and 14 error "
@@ -191,21 +189,14 @@ def test_main_compares_the_merge_base_with_the_working_tree(tmp_path, monkeypatc
         subprocess.run([*git, *cmd], check=True)
     errors = tmp_path / "admin_api_mcp" / "errors.py"
     errors.write_text(errors.read_text().replace(NOT_FOUND, "Gone."))
-    (tmp_path / "wire-contract").mkdir()
-    summary = tmp_path / "summary.md"
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    monkeypatch.setenv("PR_HEAD_SHA", "abcdef1234567")
     monkeypatch.setattr(sys, "argv", ["wire_contract.py", "HEAD"])
-    if os.environ.get("MUTANT_UNDER_TEST") == "stats":  # mutmut's stats run reads [tool.mutmut], absent in the
-        monkeypatch.setenv("MUTANT_UNDER_TEST", "")  # temporary trees: their snapshots run the original code
     wire.main()
-    text = (tmp_path / "wire-contract" / "comment.md").read_text()
+    text = capsys.readouterr().out
     assert "**1 of 4 surfaces changed**" in text
+    assert "since `HEAD` (merge base" in text
     assert "| Error responses |  |  | `MCP tool not_found`, `REST 404 unknown model` |" in text
     assert f'-      "detail": "{NOT_FOUND}",\n+      "detail": "Gone.",' in text
-    assert summary.read_text() == text
-    assert capsys.readouterr().out == text + "\n"
 
 
 def test_a_failed_snapshot_or_git_command_raises(tmp_path):
