@@ -100,7 +100,7 @@
 - The nox matrix adds Django 6.0 (Python 3.12, latest MCP SDK, without django-subadmin, which has no 6.0
   release) and Python 3.14 (Django 6.1, latest MCP SDK): 9 test jobs. The classifiers name Django 6.0 and
   Python 3.14. CI also runs weekly on `main`, Monday 05:00 UTC.
-- CI adds a "Wire contract" section to the `API surface` PR comment: the changes a PR makes to MCP
+- CI adds a "Wire contract" section to the PR report: the changes a PR makes to MCP
   `initialize` (instructions) and `tools/list` (names, schemas, annotations), to REST `openapi.json` and to the
   REST and MCP error responses, from snapshots of the merge base and the PR (`scripts/wire_contract.py`).
   The error responses include a throttled REST request and a throttled MCP tool call.
@@ -115,8 +115,13 @@
   Elasticsearch 9.5 and OpenSearch 3.10) and `meilisearch` (on Meilisearch 1.60), sessions `tests_<source>`. Each
   installs its dependency group of `pyproject.toml` (`haystack-tests`, `modelsearch-tests`, `dsl-tests`,
   `meilisearch-tests`) and runs under `tests/settings_sources.py`, which adds each installed library's apps. The
-  `sources` group includes all four; the Mutation and qa-gates workflows install it and run under
-  `tests.settings_sources`, the Mutation workflow with a Meilisearch server.
+  `sources` group includes all four; the qa-gates workflow installs it and runs under `tests.settings_sources`
+  with a Meilisearch server.
+- One PR report, from the qa-gates workflow (`.github/workflows/qa.yml`): changed-line and changed-branch
+  coverage with a `branch-coverage-min` floor, mutmut 3 on the changed lines (40 minutes, a fresh run per push),
+  the public API names the PR adds, removes or re-signs, and the wire contract section. It replaces the
+  `Mutation`, `API surface` and `PR comment` workflows, `scripts/mutate_changed.py` and `scripts/api_surface.py`.
+  The run is advisory; a PR from a fork gets the report in the job summary.
 
 ### Docs
 
