@@ -32,9 +32,8 @@ class ApiRequestMiddleware:
         request.is_api = False
         request.is_mcp = False
         request.is_dry_run = False
-        # pragma: no mutate, a shortcut: a path that ends in a slash resolves or is no MCP endpoint
-        slashless_post = request.method == "POST" and not request.path_info.endswith("/")
-        if slashless_post and _is_mcp_endpoint_without_its_slash(request):
+        has_slash = request.path_info.endswith("/")  # pragma: no mutate, a shortcut: it resolves or is no endpoint
+        if request.method == "POST" and not has_slash and _is_mcp_endpoint_without_its_slash(request):
             # Django's redirect to the slash reaches the endpoint as a GET
             request.path_info += "/"
             request.path += "/"
