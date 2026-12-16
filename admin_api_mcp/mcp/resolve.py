@@ -328,6 +328,8 @@ def _object_candidates(hits: list[Hit]) -> list[dict]:
 def _resolve_objects(backend, request, term: str, targets: list[Target], limit: int, verbose: bool) -> dict:
     hits, capped = backend.search_objects(request, term, targets, limit=limit)
     status = list_status(hits)
+    if status == "unique" and len({hit.target.label for hit in hits if hit.confidence >= CONFIDENT}) > 1:
+        status = "ambiguous"  # the confident hits are of several kinds of record
     out = {"status": status, "more": capped or len(hits) > limit, "candidates": _object_candidates(hits[:limit])}
     if verbose or status == "none":
         out["searched_models"] = [t.label for t in targets]
