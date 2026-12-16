@@ -32,31 +32,64 @@ def all_mcp_sites():
     return list(_all_sites)
 
 
-DEFAULT_INSTRUCTIONS = """\
+_PREAMBLE = """\
 This server gives you the user's business records and documents. You act as the user, with exactly their \
 permissions; validation and business rules are the admin's own.
 Talk to the user in business language: name a kind of record by its list_models 'name' or 'name_plural' \
 (e.g. "client"), not its 'model' path; name a record or related record by its 'label'. \
 Say "ID" only when the user asks or two records share a label. If a kind of record is unavailable, say so \
-plainly, without model paths, permission codenames or field names.
-1. list_models shows what you can access.
-2. Call describe_model before filtering or writing: filters, sortable columns, actions, create/update \
-JSON Schema.
-3. Prefer dry_run=true (validation only) before create_object/update_object; real writes return 'totals' when \
-declared. If a dry run is required, a real write needs the confirm_token of a valid dry run of the same \
-write: one per write, valid while the object is unchanged.
-4. delete_object and run_action preview unless confirm=true; the preview carries any required \
-confirm_token.
-5. Custom views (reports, statements, business operations) are under 'views' in list_models, parameters \
-in describe_model; run them with run_view or their own tool.
-6. Resolve names the user typed with resolve_entities before you filter, report or write. Note: pass those \
+plainly, without model paths, permission codenames or field names."""
+_RESOLVE = """\
+Note: pass those \
 IDs as describe_model's filter for that kind of record (e.g. 'client'), not as 'search' text, because \
 search does not look into related records; an empty search returns 'searched_fields' and 'id_filters'. A \
-word naming a kind of record ('invoices') resolves under 'models': use it with list_objects or its views. \
-'unique': for a read, use it and name its label; for a write, only when match is 'exact' or 'exact_code', \
-else ask. 'ambiguous': ask which one before running anything (not a run per candidate), \
-listing each candidate's label and the kind of record. 'none': say nothing matched and ask whether to run it for everyone; run nothing more.
-Errors use the REST envelope (error, detail, fields, non_field_errors, inlines)."""
+word naming a kind of record ('invoices') resolves under 'models': use it with list_objects or its views."""
+_ASK = """\
+'ambiguous': ask which one before running anything (not a run per candidate), \
+listing each candidate's label and the kind of record. 'none': say nothing matched and ask whether to run it for everyone; run nothing more."""
+_VIEWS = "are under 'views' in list_models, parameters in describe_model; run them with run_view or their own tool."
+
+
+def _instructions(read_only: bool) -> str:
+    """The default server instructions: the numbered items of a site that writes, or of a read-only one."""
+    if read_only:
+        items = [
+            "list_models shows what you can access; this server reads and changes nothing.",
+            "Call describe_model before filtering: filters, lookups, sortable columns.",
+            f"Custom views (reports, statements) {_VIEWS}",
+            (
+                "Resolve names the user typed with resolve_entities before you filter or report. "
+                f"{_RESOLVE} 'unique': use it and name its label. {_ASK}"
+            ),
+        ]
+        fields = "error, detail, fields"
+    else:
+        items = [
+            "list_models shows what you can access.",
+            (
+                "Call describe_model before filtering or writing: filters, sortable columns, actions, create/update "
+                "JSON Schema."
+            ),
+            (
+                "Prefer dry_run=true (validation only) before create_object/update_object; real writes return 'totals' "
+                "when declared. If a dry run is required, a real write needs the confirm_token of a valid dry run of "
+                "the same write: one per write, valid while the object is unchanged."
+            ),
+            "delete_object and run_action preview unless confirm=true; the preview carries any required confirm_token.",
+            f"Custom views (reports, statements, business operations) {_VIEWS}",
+            (
+                "Resolve names the user typed with resolve_entities before you filter, report or write. "
+                f"{_RESOLVE} 'unique': for a read, use it and name its label; for a write, only when match is 'exact' "
+                f"or 'exact_code', else ask. {_ASK}"
+            ),
+        ]
+        fields = "error, detail, fields, non_field_errors, inlines"
+    numbered = "\n".join(f"{number}. {item}" for number, item in enumerate(items, 1))
+    return f"{_PREAMBLE}\n{numbered}\nErrors use the REST envelope ({fields})."
+
+
+DEFAULT_INSTRUCTIONS = _instructions(read_only=False)
+READ_ONLY_INSTRUCTIONS = _instructions(read_only=True)  # what a read-only site sends in place of the above
 USER_INSTRUCTIONS_HEADING = "Instructions for this user (they win where they differ from the above):"
 TRIMMED_NOTE = "\n(Cut here: the instructions are longer than the client accepts.)"
 
@@ -71,6 +104,7 @@ class AdminMcpSite:
 
     default_per_page = 25
     list_max_rows = 1000  # list_objects pages through this many rows of a query; None: no cap
+    filter_max_choices = 50  # describe_model lists a filter's choices up to this many; None: no cap
     instructions = DEFAULT_INSTRUCTIONS
     instructions_max_length = 4096  # MCP clients cut server instructions past this length
     # {"exclude": [...], "include": [...]} of app labels or "app_label.model", applied after the API site's rule
@@ -163,13 +197,17 @@ class AdminMcpSite:
 
     def get_instructions(self, request) -> str:
         """The server instructions sent to ``request``'s client at ``initialize``: ``instructions`` plus the
-        user's :class:`~admin_api_mcp.models.McpUserInstructions`, cut to ``instructions_max_length``."""
+        user's :class:`~admin_api_mcp.models.McpUserInstructions`, cut to ``instructions_max_length``. A read-only
+        site sends ``READ_ONLY_INSTRUCTIONS`` where ``instructions`` holds ``DEFAULT_INSTRUCTIONS``."""
         from ..models import McpUserInstructions
 
         own = None
         if request.user.is_authenticated:
             own = McpUserInstructions.objects.filter(user=request.user).values_list("instructions", flat=True).first()
-        text = f"{self.instructions}\n{USER_INSTRUCTIONS_HEADING}\n{own}" if own else self.instructions
+        site = self.instructions
+        if self.read_only:
+            site = site.replace(DEFAULT_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS)
+        text = f"{site}\n{USER_INSTRUCTIONS_HEADING}\n{own}" if own else site
         if len(text) > self.instructions_max_length:
             text = text[: self.instructions_max_length - len(TRIMMED_NOTE)] + TRIMMED_NOTE
         return text
@@ -185,9 +223,11 @@ class AdminMcpSite:
     def get_tools(self, request=None) -> list[ToolSpec]:
         """The generic tools plus the views published with ``mcp_tool=``, minus ``excluded_tools``. With a
         ``request``, a view tool is only listed when the user may run the view (as checked without an object)."""
-        from .handlers import TOOLS
+        from .handlers import READ_ONLY_RUN_VIEW, TOOLS
 
-        tools = [tool for tool in TOOLS if not (self.read_only and tool.writes)]
+        tools = list(TOOLS)
+        if self.read_only:
+            tools = [READ_ONLY_RUN_VIEW if tool.name == "run_view" else tool for tool in TOOLS if not tool.writes]
         with self.translation_override(request):
             tools += self.get_view_tools(request, reserved={t.name for t in tools})
         return [tool for tool in tools if tool.name not in self.excluded_tools]

@@ -16,12 +16,20 @@ from django.http import QueryDict
 from django.utils.translation import gettext
 
 from .. import actions, custom_views, services
-from ..changelist import PER_PAGE_PARAM, SHAPE_PARAM, describe_columns, get_columns
+from ..changelist import (
+    LOOKUP_OPERATORS,
+    PER_PAGE_PARAM,
+    SHAPE_PARAM,
+    BadLookup,
+    describe_columns,
+    describe_lookups,
+    get_columns,
+)
 from ..deprecation import renamed
 from ..errors import InvalidArguments, NotFound, PermissionDeniedError
 from ..nested import ModelPath
 from ..scopes import OPS
-from .resolve import DEFAULT_LIMIT, MAX_LIMIT, MAX_TERMS, resolve_entities
+from .resolve import DEFAULT_LIMIT, MAX_LIMIT, MAX_TERMS, allowed_targets, resolve_entities
 from .sites import logger
 from .tools import (
     ANY_OBJECT,
@@ -173,19 +181,42 @@ def _can(site, perms: dict) -> list[str]:
 
 
 def _ordering_param(model_admin, request, ordering) -> str:
+    """The changelist's ``?o=`` for sortable column names; 'id', 'pk' and the primary key's name sort on the ID."""
     names = ordering if isinstance(ordering, list) else str(ordering).split(",")
     columns = {c["name"]: c for c in describe_columns(get_columns(model_admin, request), model_admin, request)}
     sortable = sorted(n for n, c in columns.items() if c["sortable"])
+    id_names = {"id", "pk", model_admin.model._meta.pk.name}
     parts = []
     for raw in names:
         name = str(raw).strip()
-        desc = name.startswith("-")
-        name = name.lstrip("-")
-        column = columns.get(name)
-        if column is None or not column["sortable"]:
-            raise InvalidArguments(f"Cannot order by {name!r}. Sortable columns: {', '.join(sortable) or 'none'}.")
-        parts.append(f"{'-' if desc else ''}{column['order_index']}")
+        sign = "-" if name.startswith("-") else ""
+        name = name[len(sign) :]
+        if name in sortable:
+            parts.append(f"{sign}{columns[name]['order_index']}")
+        elif name in id_names:
+            parts.append(f"{sign}pk")
+        else:
+            raise InvalidArguments(
+                f"Cannot order by {name!r}. Sortable columns: {', '.join(dict.fromkeys(['id', *sortable]))}."
+            )
     return ".".join(parts)
+
+
+def _lookups_help(model_admin, request) -> str:
+    """What list_objects' filters accept, for a refused filter."""
+    return gettext(
+        "Filter with a parameter of describe_model's 'filters', or with '<field>__<operator>' on one of: "
+        "%(fields)s. Operators: %(operators)s."
+    ) % {"fields": ", ".join(describe_lookups(model_admin, request)), "operators": ", ".join(LOOKUP_OPERATORS)}
+
+
+def _changelist_call(model_admin, request, call):
+    """``call()``, a service that reads the changelist's filters; a refused filter gets the lookups help."""
+    try:
+        return call()
+    except BadLookup as exc:
+        exc.extra["help"] = _lookups_help(model_admin, request)
+        raise
 
 
 def _id_filters(model_admin, request) -> list:
@@ -234,6 +265,28 @@ def _write_result(data: dict, dry_run: bool) -> dict:
         return mcp_keys(data)
     extras = {key: data.pop(key, None) for key in ("totals", "messages")}
     return {"object": _object_keys(data), **{key: value for key, value in extras.items() if value}}
+
+
+def _describe_filter(site, request, entry: dict) -> dict:
+    """A filter for MCP: its choices, or past ``filter_max_choices`` a hint on what its first parameter takes."""
+    out = {"title": entry["title"], "parameters": entry["parameters"]}
+    if entry["choices"] is not None:
+        out["choices"] = [{"display": c["display"], "params": c["params"]} for c in entry["choices"]]
+        return out
+    values = {"max": site.filter_max_choices, "parameter": entry["parameters"][0]}
+    target = allowed_targets(site, request).get(entry["related_model"])
+    if target is None or not target.search_fields:  # resolve_entities does not search this kind of record
+        out["hint"] = gettext("More than %(max)s choices. Pass the value as '%(parameter)s'.") % values
+        return out
+    out["name"] = values["name"] = str(target.model._meta.verbose_name)
+    out["model"] = target.label
+    out["hint"] = (
+        gettext(
+            "More than %(max)s choices. Find the %(name)s with resolve_entities and pass its ID as '%(parameter)s'."
+        )
+        % values
+    )
+    return out
 
 
 def _views(site, request, model_admin) -> list:
@@ -329,7 +382,14 @@ def describe_model(site, request, args) -> dict:
         services.check_view_permission(model_admin, request, instance)
 
     query_free = _with_query(request, QueryDict(mutable=True))
-    schema = services.schema(site.api_site, model_admin, query_free, instance=instance, row_id="id")
+    schema = services.schema(
+        site.api_site,
+        model_admin,
+        query_free,
+        instance=instance,
+        row_id="id",
+        max_filter_choices=site.filter_max_choices,
+    )
     out = {
         "name": schema["model"]["name"],
         "name_plural": schema["model"]["name_plural"],
@@ -339,14 +399,8 @@ def describe_model(site, request, args) -> dict:
         "columns": [
             {k: c[k] for k in ("name", "label", "type", "sortable", "choices") if k in c} for c in schema["columns"]
         ],
-        "filters": [
-            {
-                "title": f["title"],
-                "parameters": f["parameters"],
-                "choices": [{"display": c["display"], "params": c["params"]} for c in f["choices"]],
-            }
-            for f in schema["filters"]
-        ],
+        "filters": [_describe_filter(site, request, f) for f in schema["filters"]],
+        "lookups": {"fields": describe_lookups(model_admin, request), "operators": list(LOOKUP_OPERATORS)},
         "search": {"enabled": schema["search"]["enabled"], "help_text": schema["search"]["help_text"]},
         "default_ordering": schema["ordering"]["default"],
         "date_hierarchy": schema["date_hierarchy"],
@@ -393,7 +447,9 @@ def list_objects(site, request, args) -> dict:
     if max_rows and ((page or 1) - 1) * per_page >= max_rows:
         raise InvalidArguments(_too_many_rows_hint(max_rows))
     query[SHAPE_PARAM] = "columnar"
-    data = services.changelist(site.api_site, model_admin, _with_query(request, query))
+    data = _changelist_call(
+        model_admin, request, lambda: services.changelist(site.api_site, model_admin, _with_query(request, query))
+    )
     data.pop("next", None)
     data.pop("previous", None)
     head = {"model": label}
@@ -486,7 +542,11 @@ def run_action(site, request, args) -> dict:
     payload["confirm"] = _arg(args, "confirm", bool, required=False, default=False)
     request = _with_query(request, _filters_query(args))
     name, token = _arg(args, "action", str), args.get("confirm_token")
-    out = mcp_keys(services.run_action(model_admin, request, name, payload, confirm_token=token))
+    out = mcp_keys(
+        _changelist_call(
+            model_admin, request, lambda: services.run_action(model_admin, request, name, payload, confirm_token=token)
+        )
+    )
     if payload["confirm"]:
         return out
     if "confirm_token" in out:
@@ -526,6 +586,31 @@ def _model_args(properties: dict, required=()) -> dict:
     return obj({"model": MODEL_ARG, "parents": PARENTS_ARG, **properties}, ["model", *required])
 
 
+def _run_view_tool(read_only: bool) -> ToolSpec:
+    """``run_view``; on a read-only site, where write views are hidden and refused, a read tool without the
+    write arguments."""
+    description = (
+        "Run one of a model's custom views: reports, statements, computed pages or business "
+        "operations. They are listed under 'views' by list_models (names) and describe_model (parameters as "
+        "params_schema). Views with detail=true run on one record (give id)."
+    )
+    properties = {
+        "view": {"type": "string", "description": "View name from list_models / describe_model."},
+        "id": {**ID_ARG, "description": "The record, for views with detail=true."},
+        "pk": PK_ALIAS_ARG,
+        "params": {"type": "object", "description": "Parameters matching the view's params_schema."},
+    }
+    if read_only:
+        return _tool(run_view, "Run a custom view", description, _model_args(properties, ["view"]))
+    description += " Views with writes=true change data: use dry_run=true first to check them."
+    properties["dry_run"] = {
+        **DRY_RUN_ARG,
+        "description": "For views with writes=true: check permissions and params; the view does not run.",
+    }
+    properties["confirm_token"] = CONFIRM_TOKEN_ARG
+    return _tool(run_view, "Run a custom view", description, _model_args(properties, ["view"]), _WRITE)
+
+
 TOOLS = [
     _tool(
         list_models,
@@ -556,7 +641,8 @@ TOOLS = [
                 "ordering": {
                     "type": ["array", "string"],
                     "items": {"type": "string"},
-                    "description": "Sortable column names; prefix '-' for descending, e.g. ['-date', 'slug'].",
+                    "description": "Sortable column names, or 'id' for the record ID; prefix '-' for descending, "
+                    "e.g. ['-date', 'slug'].",
                 },
                 "page": {"type": "integer", "minimum": 1, "default": 1},
                 "per_page": {"type": "integer", "minimum": 1, "description": "Rows per page (default 25)."},
@@ -716,30 +802,9 @@ TOOLS = [
         _WRITE,
         writes=True,
     ),
-    _tool(
-        run_view,
-        "Run a custom view",
-        "Run one of a model's custom views: reports, statements, computed pages or business "
-        "operations. They are listed under 'views' by list_models (names) and describe_model (parameters as "
-        "params_schema). Views with detail=true run on one record (give id). Views with writes=true change "
-        "data: use dry_run=true first to check them.",
-        _model_args(
-            {
-                "view": {"type": "string", "description": "View name from list_models / describe_model."},
-                "id": {**ID_ARG, "description": "The record, for views with detail=true."},
-                "pk": PK_ALIAS_ARG,
-                "params": {"type": "object", "description": "Parameters matching the view's params_schema."},
-                "dry_run": {
-                    **DRY_RUN_ARG,
-                    "description": "For views with writes=true: check permissions and params; the view does not run.",
-                },
-                "confirm_token": CONFIRM_TOKEN_ARG,
-            },
-            ["view"],
-        ),
-        _WRITE,  # stays on read-only sites, where write views are hidden and refused
-    ),
+    _run_view_tool(read_only=False),
 ]
+READ_ONLY_RUN_VIEW = _run_view_tool(read_only=True)
 
 
 def view_tool(site, model_admin, spec) -> ToolSpec:

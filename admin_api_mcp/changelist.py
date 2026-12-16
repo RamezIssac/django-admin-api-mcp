@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
+from itertools import islice
 from typing import Any
 
 from django.contrib.admin.exceptions import DisallowedModelAdminLookup
 from django.contrib.admin.utils import label_for_field, lookup_field
-from django.contrib.admin.views.main import ChangeList
+from django.contrib.admin.views.main import ORDER_VAR, ChangeList
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models.constants import LOOKUP_SEP
 from django.http import QueryDict
@@ -26,6 +27,9 @@ SHAPE_PARAM = "_shape"
 PER_PAGE_PARAM = "_per_page"
 API_PARAMS = frozenset({SHAPE_PARAM, PER_PAGE_PARAM})
 SHAPES = ("objects", "columnar")
+PK_ORDERS = ("pk", "-pk")  # ?o= entries that sort on the primary key, next to the order_index values
+# The operators a free-form filter lookup '<field>__<operator>' is described with.
+LOOKUP_OPERATORS = ("exact", "in", "gt", "gte", "lt", "lte", "isnull", "icontains", "istartswith")
 
 
 class BadLookup(ApiError):
@@ -125,6 +129,14 @@ def lookup_fields(model_admin, request) -> set[str]:
     return {field.name for field in roots if field is not None}
 
 
+def describe_lookups(model_admin, request) -> dict[str, str]:
+    """``{field: type}`` of the concrete fields a free-form filter lookup may start from, without the
+    redacted ones."""
+    redactor = Redactor(model_admin, request)
+    fields = (model_admin.model._meta.get_field(name) for name in sorted(lookup_fields(model_admin, request)))
+    return {field.name: field_type(field) for field in fields if field.concrete and not redactor(field.name)}
+
+
 class ApiChangeList(ChangeList):
     """ChangeList that can skip fetching results (used by the schema endpoint), refuses free-form
     filter lookups on fields the API does not show or redacts, and refuses a sort on a redacted column."""
@@ -149,6 +161,16 @@ class ApiChangeList(ChangeList):
             if field.name not in allowed:
                 raise DisallowedModelAdminLookup(f"Filtering by {key} not allowed")
         return filters
+
+    def get_ordering(self, request, queryset):
+        """Django's ordering; a ``pk`` or ``-pk`` entry of ``?o=`` sorts on the primary key and ends the order."""
+        entries = self.params.get(ORDER_VAR, "").split(".")
+        pk_entry = next((entry for entry in entries if entry in PK_ORDERS), None)
+        if pk_entry is not None:
+            # Django skips the entry it cannot read and appends the queryset's own order
+            self.params[ORDER_VAR] = ".".join(entries[: entries.index(pk_entry) + 1])
+            queryset = queryset.order_by(pk_entry)
+        return super().get_ordering(request, queryset)
 
     def get_ordering_field(self, field_name):
         """The field ``?o=`` sorts ``field_name`` on; a redacted column or order field is refused."""
@@ -213,12 +235,15 @@ def build_changelist(model_admin, request, columns, *, per_page=None, schema_onl
         raise BadLookup("Invalid filter, ordering or page parameter.") from exc
 
 
-def describe_filters(cl: ApiChangeList) -> list[dict]:
+def describe_filters(cl: ApiChangeList, max_choices: int | None = None) -> list[dict]:
+    """The changelist's filters with their choices. Past ``max_choices`` a filter gets ``choices: None``
+    and the ``related_model`` its values are records of (``None`` for plain values)."""
     out = []
     for spec in cl.filter_specs:
         expected = list(spec.expected_parameters())
+        entry = {"title": str(spec.title), "parameters": expected}
         choices = []
-        for choice in spec.choices(cl):
+        for choice in islice(spec.choices(cl), None if max_choices is None else max_choices + 1):
             qs = QueryDict(choice.get("query_string", "").lstrip("?"))
             choices.append(
                 {
@@ -227,7 +252,12 @@ def describe_filters(cl: ApiChangeList) -> list[dict]:
                     "params": {k: qs.get(k) for k in expected if k in qs},
                 }
             )
-        out.append({"title": str(spec.title), "parameters": expected, "choices": choices})
+        if max_choices is not None and len(choices) > max_choices:
+            related = getattr(getattr(spec, "field", None), "related_model", None)
+            entry.update(choices=None, related_model=related._meta.label_lower if related else None)
+        else:
+            entry["choices"] = choices
+        out.append(entry)
     return out
 
 

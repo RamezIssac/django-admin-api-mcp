@@ -246,9 +246,12 @@ def _page_url(request, page):
     return f"{request.path}?{query.urlencode()}"
 
 
-def schema(api_site, model_admin, request, *, instance=None, row_id: str = "pk") -> dict:
+def schema(
+    api_site, model_admin, request, *, instance=None, row_id: str = "pk", max_filter_choices: int | None = None
+) -> dict:
     """What the list endpoint accepts and returns, plus form fields and actions. ``input_schema`` is built
-    once, for ``instance`` when given, with inline rows keyed by ``row_id``."""
+    once, for ``instance`` when given, with inline rows keyed by ``row_id``. ``max_filter_choices`` caps the
+    choices listed per filter (:func:`~admin_api_mcp.changelist.describe_filters`)."""
     from django.contrib.admin.views.main import ALL_VAR, ORDER_VAR, PAGE_VAR, SEARCH_VAR
 
     from .actions import describe_actions
@@ -270,7 +273,7 @@ def schema(api_site, model_admin, request, *, instance=None, row_id: str = "pk")
         },
         "perms": model_admin.get_model_perms(request),
         "columns": describe_columns(columns, model_admin, request),
-        "filters": describe_filters(cl),
+        "filters": describe_filters(cl, max_filter_choices),
         "search": {
             "enabled": bool(search_fields),
             "param": SEARCH_VAR,
@@ -278,7 +281,8 @@ def schema(api_site, model_admin, request, *, instance=None, row_id: str = "pk")
         },
         "ordering": {
             "param": ORDER_VAR,
-            "format": "dot-separated order_index values, prefix '-' for descending, e.g. '2.-0'",
+            "format": "dot-separated order_index values, prefix '-' for descending, e.g. '2.-0'; "
+            "'pk' sorts on the primary key",
             "default": [str(o) for o in (model_admin.get_ordering(request) or ())],
         },
         "date_hierarchy": model_admin.date_hierarchy,
