@@ -82,6 +82,24 @@
   `ids`, 400 `invalid_json` past it) and the rows of each inline in a detail, with `inlines_more` counting the
   rows left out per inline prefix.
 
+- **`describe_model` caps a filter's choices.** A filter with more than `AdminMcpSite.filter_max_choices` choices
+  (default 50, `None` for no cap) returns its `parameters`, the `name` and `model` of the kind of record and a `hint`
+  to pass an ID from `resolve_entities`, without `choices`, and builds no choice past the cap. A model whose filter
+  spans 10,008 related records answers in 5,481 characters, down from 674,604. REST `schema/` is unchanged.
+- **Read-only MCP sites.** A site with `read_only=True` sends `READ_ONLY_INSTRUCTIONS` where its `instructions`
+  hold `DEFAULT_INSTRUCTIONS`: four numbered items, none on writes, dry runs or confirm tokens. Its `run_view` is
+  annotated `readOnlyHint: true` and takes no `dry_run` or `confirm_token`.
+- **`describe_model` lists `lookups`**: the fields a `'<field>__<operator>'` filter may start from, with their
+  types, and the operators (`exact`, `in`, `gt`, `gte`, `lt`, `lte`, `isnull`, `icontains`, `istartswith`). A
+  `bad_lookup` from `list_objects` or `run_action` carries the same fields and operators as `help`.
+- **Ordering by the record ID.** `list_objects` takes `id`, `pk` or the primary key's name in `ordering`
+  (`["-id"]`), and REST takes `pk` as an `?o=` entry (`?o=-pk`, `?o=2.-pk`). An entry after it is not read.
+- **`resolve_entities` answers `unique` for one kind of record.** An exact match next to a candidate of another
+  model at confidence 0.7 or more answers `ambiguous`. A term narrowed with `models` or `for_field` is unchanged.
+- **The MCP endpoint answers without its trailing slash.** `ApiRequestMiddleware` sends a POST whose path matches
+  no URL and, with a slash, an MCP endpoint (`/mcp` for `path("mcp/", mcp_site.urls)`) to that endpoint. Django's
+  redirect to the slash reached it as a GET, answered 405 `Use POST.`.
+
 ### Deprecated
 
 - The audit logger `admin_api_mcp.mcp.audit` is renamed `admin_api_mcp.audit`, and the record attribute
