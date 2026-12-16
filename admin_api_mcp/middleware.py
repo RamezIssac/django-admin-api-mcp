@@ -1,5 +1,7 @@
 from django.urls import Resolver404, is_valid_path, resolve
 
+MCP_APP_NAME = "admin_mcp"  # the URL app name of AdminMcpSite.urls
+
 
 def _is_mcp_endpoint_without_its_slash(request) -> bool:
     """True when ``request``'s path matches no URL and, with a trailing slash, the endpoint of an MCP site."""
@@ -10,7 +12,7 @@ def _is_mcp_endpoint_without_its_slash(request) -> bool:
         match = resolve(f"{request.path_info}/", urlconf)
     except Resolver404:
         return False
-    return getattr(match.func, "mcp_endpoint", False)
+    return MCP_APP_NAME in match.app_names
 
 
 class ApiRequestMiddleware:
@@ -30,6 +32,7 @@ class ApiRequestMiddleware:
         request.is_api = False
         request.is_mcp = False
         request.is_dry_run = False
+        # pragma: no mutate, a shortcut: a path that ends in a slash resolves or is no MCP endpoint
         slashless_post = request.method == "POST" and not request.path_info.endswith("/")
         if slashless_post and _is_mcp_endpoint_without_its_slash(request):
             # Django's redirect to the slash reaches the endpoint as a GET

@@ -58,7 +58,6 @@ def make_view(mcp_site):
         server = build_server(mcp_site, instructions=mcp_site.get_instructions(request))
         return async_to_sync(bridge.handle)(server, request)
 
-    mcp_view.mcp_endpoint = True  # ApiRequestMiddleware serves this view at its URL without the slash too
     return mcp_view
 
 

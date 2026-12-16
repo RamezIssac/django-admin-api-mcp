@@ -13,6 +13,7 @@ from .. import audit, custom_views
 from ..auth import TokenAuthenticator, authenticate
 from ..deprecation import warn_renamed
 from ..errors import ApiError, PermissionDeniedError, ServerError, server_error
+from ..middleware import MCP_APP_NAME
 from ..mixins import ApiAdminMixin
 from ..sites import rule_allows
 from .resolve import LiveEntityBackend
@@ -302,7 +303,7 @@ class AdminMcpSite:
 
     @property
     def urls(self):
-        return self.get_urls(), "admin_mcp", self.name
+        return self.get_urls(), MCP_APP_NAME, self.name
 
 
 def _error(exc: ApiError) -> dict:

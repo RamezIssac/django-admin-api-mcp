@@ -164,25 +164,37 @@ def test_only_a_post_to_an_mcp_endpoint_gets_the_slash(client, token, superuser,
     assert redirecting.post("/api/v1/testapp/client", data={}, content_type="application/json").status_code == 301
 
 
-def test_a_path_that_matches_a_url_is_left_alone(rf):
-    """A slashless path with its own view is not sent to the MCP endpoint behind its slash."""
+def test_the_slash_follows_the_urlconf_of_the_request(rf):
+    """The request's own URLconf decides: its /mcp view is left alone, its MCP mount gets the slash."""
     from django.urls import path as url_path
 
     from admin_api_mcp.middleware import ApiRequestMiddleware
     from tests.urls import mcp_site
 
     class Urls:
-        """A URLconf with a view at /mcp next to the MCP endpoint at /mcp/."""
+        """A URLconf with a view at /mcp next to MCP endpoints at /mcp/ and /agents/mcp/."""
 
-        urlpatterns = [url_path("mcp", lambda request: None, name="own"), url_path("mcp/", mcp_site.urls)]
+        urlpatterns = [
+            url_path("mcp", lambda request: None, name="own"),
+            url_path("mcp/", mcp_site.urls),
+            url_path("agents/mcp/", mcp_site.urls),
+            url_path("plain/", lambda request: None, name="plain"),
+        ]
 
     seen = []
     middleware = ApiRequestMiddleware(lambda request: seen.append((request.path_info, request.path)))
-    for urlconf, expected in ((Urls, ("/mcp", "/mcp")), (None, ("/mcp/", "/mcp/"))):
-        request = rf.post("/mcp")
+    cases = [
+        (Urls, "/mcp", "/mcp"),  # the project's own view
+        (None, "/mcp", "/mcp/"),
+        (Urls, "/agents/mcp", "/agents/mcp/"),
+        (None, "/agents/mcp", "/agents/mcp"),  # no such mount in the root URLconf
+        (Urls, "/plain", "/plain"),  # not an MCP endpoint
+    ]
+    for urlconf, path, expected in cases:
+        request = rf.post(path)
         request.urlconf = urlconf
         middleware(request)
-        assert seen.pop() == expected
+        assert seen.pop() == (expected, expected), (urlconf, path)
 
 
 def test_origin_check(client, token):

@@ -507,9 +507,11 @@ def test_ordering_accepts_the_record_id(call, data):
 
 
 def test_the_default_order_asks_the_admin_with_the_request(call, data, monkeypatch):
-    """Without an 'ordering' argument the rows follow the admin's API ordering twin."""
+    """Without an 'ordering' argument the changelist calls the admin's get_ordering with the request."""
     Client.objects.create(name="Amal")
-    monkeypatch.setattr(testadmin.ClientAdmin, "api_ordering", ["name"], raising=False)
+    monkeypatch.setattr(testadmin.ClientAdmin, "get_api_queryset", lambda self, request: Client.objects.all())
+    by_channel = lambda self, request: ["name"] if request.is_mcp else ["-name"]
+    monkeypatch.setattr(testadmin.ClientAdmin, "get_ordering", by_channel)
     out, err = call("list_objects", {"model": "testapp.client"})
     assert not err and [row[1] for row in out["rows"]] == ["Ahmed", "Amal"]
     out, err = call("list_objects", {"model": "testapp.client", "ordering": ["-id"]})
@@ -554,6 +556,9 @@ def test_rest_orders_by_the_primary_key(client, superuser, data):
     assert listed("pk") == ids
     assert listed("3.-pk.0") == [ids[3], ids[1], ids[4], ids[2], ids[0]]  # column 3 is status
     assert listed("--pk") == ids  # not an entry: the default order, by slug
+    assert client.get("/api/v1/testapp/sales/schema/").json()["ordering"]["format"] == (
+        "dot-separated order_index values, prefix '-' for descending, e.g. '2.-0'; 'pk' sorts on the primary key"
+    )
 
 
 def test_get_object(call, data, django_assert_num_queries):
