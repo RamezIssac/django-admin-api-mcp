@@ -10,7 +10,7 @@
 | `GET /api/v1/` | apps/models the user may use, with permissions |
 | `GET /api/v1/openapi.json` | the OpenAPI 3.1 document of what the user may use ([OpenAPI](#openapi-and-swagger-ui)) |
 | `GET /api/v1/docs/` | Swagger UI over that document, behind the admin login |
-| `GET /api/v1/<app>/<model>/` | changelist: admin filters (`?status__exact=`), search `?q=`, ordering `?o=`, page `?p=`, `_per_page`, `_shape=columnar`; free-form lookups only on fields the API shows (`api_lookup_fields` to widen or narrow) |
+| `GET /api/v1/<app>/<model>/` | changelist: admin filters (`?status__exact=`), search `?q=`, ordering `?o=` (`order_index` values, or `pk` for the primary key), page `?p=`, `_per_page`, `_shape=columnar`; free-form lookups only on fields the API shows (`api_lookup_fields` to widen or narrow) |
 | `GET /api/v1/<app>/<model>/schema/` | columns, filters with their params, search, ordering, pagination, actions, `input_schema` (JSON Schema for create/update) |
 | `POST /api/v1/<app>/<model>/` | create, through the admin form + inline formsets; `?dry_run=1` validates and saves nothing ([dry run](#dry-run-and-confirm-token)) |
 | `GET /api/v1/<app>/<model>/<pk>/` | detail: fieldsets (or `api_detail_fields`) + inlines; [sensitive fields](#sensitive-fields) redacted here and in lists |

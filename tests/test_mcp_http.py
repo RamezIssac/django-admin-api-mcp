@@ -5,6 +5,7 @@ import json
 import pytest
 from asgiref.sync import async_to_sync
 from django.test import AsyncClient, override_settings
+from django.test import Client as HttpClient
 
 from admin_api_mcp.mcp.sites import DEFAULT_INSTRUCTIONS, USER_INSTRUCTIONS_HEADING
 from admin_api_mcp.models import ApiToken, McpUserInstructions
@@ -125,6 +126,75 @@ def test_get_and_delete_not_allowed(client, token):
     for method in ("get", "delete"):
         resp = getattr(client, method)("/mcp/", HTTP_AUTHORIZATION=f"Bearer {token}")
         assert resp.status_code == 405 and resp["Allow"] == "POST"
+
+
+def post_to(client, path, token):
+    """POST a tools/list to ``path`` with the token."""
+    headers = {"HTTP_ACCEPT": ACCEPT, "HTTP_AUTHORIZATION": f"Bearer {token}", "HTTP_MCP_PROTOCOL_VERSION": VERSION}
+    return client.post(path, data=json.dumps(PING), content_type="application/json", **headers)
+
+
+COMMON = "django.middleware.common.CommonMiddleware"
+
+
+@pytest.mark.parametrize("with_common_middleware", [False, True])
+def test_the_endpoint_answers_without_its_trailing_slash(client, token, settings, with_common_middleware):
+    """POST /mcp answers like POST /mcp/, with or without Django's redirect to the slash installed."""
+    if with_common_middleware:
+        settings.MIDDLEWARE = [COMMON, *settings.MIDDLEWARE]
+    resp = post_to(client, "/mcp", token)
+    assert resp.status_code == 200, resp
+    assert json.loads(resp.content) == json.loads(post_to(client, "/mcp/", token).content)
+    assert json.loads(resp.content)["result"]["tools"][0]["name"] == "list_models"
+    assert client.post("/mcp", data="{}", content_type="application/json").status_code == 401  # still needs a token
+
+
+def test_only_a_post_to_an_mcp_endpoint_gets_the_slash(client, token, superuser, settings):
+    """Other methods, other views and unknown paths keep Django's handling of a missing slash."""
+    assert client.get("/mcp", HTTP_AUTHORIZATION=f"Bearer {token}").status_code == 404
+    assert post_to(client, "/mcp/nope", token).status_code == 404
+    assert post_to(client, "/nope", token).status_code == 404
+    client.force_login(superuser)
+    assert client.get("/api/v1/testapp/client/").status_code == 200
+    assert client.post("/api/v1/testapp/client", data={}, content_type="application/json").status_code == 404
+    settings.MIDDLEWARE = [COMMON, *settings.MIDDLEWARE]
+    settings.DEBUG = False
+    redirecting = HttpClient()  # a client loads its middleware once
+    assert redirecting.get("/mcp").status_code == 301
+    assert redirecting.post("/api/v1/testapp/client", data={}, content_type="application/json").status_code == 301
+
+
+def test_the_slash_follows_the_urlconf_of_the_request(rf):
+    """The request's own URLconf decides: its /mcp view is left alone, its MCP mount gets the slash."""
+    from django.urls import path as url_path
+
+    from admin_api_mcp.middleware import ApiRequestMiddleware
+    from tests.urls import mcp_site
+
+    class Urls:
+        """A URLconf with a view at /mcp next to MCP endpoints at /mcp/ and /agents/mcp/."""
+
+        urlpatterns = [
+            url_path("mcp", lambda request: None, name="own"),
+            url_path("mcp/", mcp_site.urls),
+            url_path("agents/mcp/", mcp_site.urls),
+            url_path("plain/", lambda request: None, name="plain"),
+        ]
+
+    seen = []
+    middleware = ApiRequestMiddleware(lambda request: seen.append((request.path_info, request.path)))
+    cases = [
+        (Urls, "/mcp", "/mcp"),  # the project's own view
+        (None, "/mcp", "/mcp/"),
+        (Urls, "/agents/mcp", "/agents/mcp/"),
+        (None, "/agents/mcp", "/agents/mcp"),  # no such mount in the root URLconf
+        (Urls, "/plain", "/plain"),  # not an MCP endpoint
+    ]
+    for urlconf, path, expected in cases:
+        request = rf.post(path)
+        request.urlconf = urlconf
+        middleware(request)
+        assert seen.pop() == (expected, expected), (urlconf, path)
 
 
 def test_origin_check(client, token):

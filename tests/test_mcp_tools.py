@@ -1,18 +1,21 @@
 """The SDK-free MCP tool layer, driven through AdminMcpSite.call_tool."""
 
+import json
 from decimal import Decimal
 
 import pytest
+from django.contrib import admin
+from django.contrib.admin import RelatedFieldListFilter
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 
-from admin_api_mcp import services
+from admin_api_mcp import AdminApiSite, services
 from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.models import ApiToken
 from tests.testapp import admin as testadmin
-from tests.testapp.models import Client, Sales, SalesItem
+from tests.testapp.models import Client, Sales, SalesItem, Voucher
 from tests.urls import api_site
 
 
@@ -78,6 +81,32 @@ def test_tools_catalogue(mcp):
         "run_view",
         "client_statement",  # post_sale writes: hidden
     ]
+
+
+def test_run_view_on_a_read_only_site_is_a_read_tool(mcp):
+    """A read-only site hides write views: its run_view is annotated read-only and takes no write arguments."""
+    ro = AdminMcpSite(api_site, read_only=True).get_tool("run_view")
+    assert ro.annotations == {"readOnlyHint": True, "openWorldHint": False}
+    assert list(ro.input_schema["properties"]) == ["model", "parents", "view", "id", "pk", "params"]
+    assert ro.input_schema["required"] == ["model", "view"]
+    assert "writes=true" not in ro.description and "dry_run" not in ro.description
+    assert ro.description.endswith("Views with detail=true run on one record (give id).")
+    rw = mcp.get_tool("run_view")
+    assert rw.annotations == {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
+    assert list(rw.input_schema["properties"])[-2:] == ["dry_run", "confirm_token"]
+    assert (
+        rw.description == ro.description + " Views with writes=true change data: use dry_run=true first to check them."
+    )
+    assert (ro.name, ro.title, ro.handler, ro.writes) == (rw.name, rw.title, rw.handler, False)
+
+
+def test_run_view_runs_a_read_view_on_a_read_only_site(call, data):
+    """The read-only run_view runs read views and refuses a write view by name."""
+    ro = AdminMcpSite(api_site, read_only=True)
+    out, err = call("run_view", {"model": "testapp.client", "view": "names", "params": {"prefix": "Ah"}}, site=ro)
+    assert not err and out["result"]["names"] == ["Ahmed"]
+    out, err = call("run_view", {"model": "testapp.sales", "view": "post", "id": data["sales"][1].pk}, site=ro)
+    assert err and out["error"] == "not_found"
 
 
 def test_list_models(call, data):
@@ -148,6 +177,94 @@ def test_describe_model(call, data):
     assert out["input_schema"]["create"]["required"] == ["slug", "client"]
     assert {a["name"] for a in out["actions"]} >= {"mark_posted", "delete_selected"}
     assert out["per_page"] == {"default": 25, "max": 500}
+
+
+def _client_filter(call, **kwargs):
+    """The 'client' filter of describe_model on sales."""
+    out, err = call("describe_model", {"model": "testapp.sales"}, **kwargs)
+    assert not err, out
+    return next(f for f in out["filters"] if f["title"] == "client")
+
+
+def test_describe_model_names_a_large_filter_without_its_choices(call, data):
+    """A filter with more choices than filter_max_choices returns its parameters, the kind of record and a hint."""
+    Client.objects.bulk_create(Client(name=f"A{i:04}") for i in range(2000))
+    out, err = call("describe_model", {"model": "testapp.sales"})
+    assert not err, out
+    assert next(f for f in out["filters"] if f["title"] == "client") == {
+        "title": "client",
+        "parameters": ["client__id__exact", "client__isnull"],
+        "name": "client",
+        "model": "testapp.client",
+        "hint": "More than 50 choices. Find the client with resolve_entities and pass its ID as 'client__id__exact'.",
+    }
+    status_filter = next(f for f in out["filters"] if f["title"] == "status")
+    assert {"display": "Posted", "params": {"status__exact": "posted"}} in status_filter["choices"]
+    assert len(json.dumps(out)) < 12_000
+
+
+def test_describe_model_lists_choices_up_to_the_cap(call, data, mcp):
+    """filter_max_choices choices are listed in full, one more is not; None lists every choice."""
+    Client.objects.create(name="Amal")  # Django shows a relation filter from two related records up
+    mcp.filter_max_choices = 3
+    assert [c["display"] for c in _client_filter(call)["choices"]] == ["All", "Ahmed", "Amal"]
+    Client.objects.create(name="Aziz")
+    assert "choices" not in _client_filter(call)
+    assert "More than 3 choices." in _client_filter(call)["hint"]
+    mcp.filter_max_choices = None
+    assert [c["display"] for c in _client_filter(call)["choices"]] == ["All", "Ahmed", "Amal", "Aziz"]
+
+
+def test_a_large_filter_reads_only_the_choices_it_lists(call, data, mcp, monkeypatch):
+    """Past the cap the filter's remaining choices are not built."""
+    built = []
+    choices = RelatedFieldListFilter.choices
+
+    def counting(self, changelist):
+        """Count each choice the filter yields."""
+        for choice in choices(self, changelist):
+            built.append(choice)
+            yield choice
+
+    monkeypatch.setattr(RelatedFieldListFilter, "choices", counting)
+    Client.objects.bulk_create(Client(name=f"A{i}") for i in range(20))
+    mcp.filter_max_choices = 5
+    assert "choices" not in _client_filter(call)
+    assert len(built) == 6
+
+
+def test_a_large_filter_over_records_resolve_entities_cannot_find_asks_for_the_value(call, data, mcp, monkeypatch):
+    """Without a search on the related kind of record the hint names the parameter only."""
+    Client.objects.create(name="Amal")
+    mcp.filter_max_choices = 1
+    monkeypatch.setattr(testadmin.ClientAdmin, "search_fields", [])
+    assert _client_filter(call) == {
+        "title": "client",
+        "parameters": ["client__id__exact", "client__isnull"],
+        "hint": "More than 1 choices. Pass the value as 'client__id__exact'.",
+    }
+    monkeypatch.undo()
+    mcp.resolve_excluded_models = ("testapp.client",)
+    assert _client_filter(call)["hint"] == "More than 1 choices. Pass the value as 'client__id__exact'."
+
+
+def test_a_large_filter_that_is_not_a_relation_asks_for_the_value(call, data, mcp):
+    """A filter over plain values has no kind of record to resolve."""
+    mcp.filter_max_choices = 2
+    out, _ = call("describe_model", {"model": "testapp.sales"})
+    assert next(f for f in out["filters"] if f["title"] == "status") == {
+        "title": "status",
+        "parameters": ["status__exact", "status__isnull"],
+        "hint": "More than 2 choices. Pass the value as 'status__exact'.",
+    }
+
+
+def test_rest_schema_keeps_every_filter_choice(client, superuser, data):
+    """The REST schema has no cap on filter choices."""
+    Client.objects.bulk_create(Client(name=f"A{i}") for i in range(60))
+    client.force_login(superuser)
+    filters = client.get("/api/v1/testapp/sales/schema/").json()["filters"]
+    assert len(next(f for f in filters if f["title"] == "client")["choices"]) == 62
 
 
 def test_describe_model_with_an_id_describes_that_record(call, data, monkeypatch):
@@ -277,6 +394,180 @@ def test_lookups_on_change_form_fields_are_allowed(call, data, monkeypatch):
 def test_lookups_on_shown_fields_are_allowed(call, data):
     out, err = call("list_objects", {"model": "testapp.sales", "filters": {"value__gte": 300, "slug__startswith": "S"}})
     assert not err and out["count"] == 3
+
+
+LOOKUPS_HELP = (
+    "Filter with a parameter of describe_model's 'filters', or with '<field>__<operator>' on one of: client, date, "
+    "id, slug, status, value. Operators: exact, in, gt, gte, lt, lte, isnull, icontains, istartswith."
+)
+
+
+def test_describe_model_lists_the_free_lookups(call, data):
+    """describe_model names the fields a '<field>__<operator>' filter may start from, with their types."""
+    out, err = call("describe_model", {"model": "testapp.sales"})
+    assert not err and out["lookups"] == {
+        "fields": {
+            "client": "related",
+            "date": "date",
+            "id": "integer",
+            "slug": "string",
+            "status": "string",
+            "value": "decimal",
+        },
+        "operators": ["exact", "in", "gt", "gte", "lt", "lte", "isnull", "icontains", "istartswith"],
+    }
+    assert list(out).index("lookups") == list(out).index("filters") + 1
+
+
+def test_lookups_leave_to_many_relations_out(call, data, monkeypatch):
+    """A many-to-many field and a relation another model points here are filters of list_filter only."""
+    out, _ = call("describe_model", {"model": "testapp.sales"})
+    assert "tags" not in out["lookups"]["fields"]
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_lookup_fields", ["name", "sales"], raising=False)
+    out, _ = call("describe_model", {"model": "testapp.client"})
+    assert out["lookups"]["fields"] == {"name": "string"}
+
+
+@pytest.mark.parametrize(
+    "filters, slugs",
+    [
+        ({"date__gte": "2025-02-01", "date__lt": "2025-04-01"}, ["S-2", "S-3"]),
+        ({"date__exact": "2025-05-01"}, ["S-5"]),
+        ({"value__gt": 300, "value__lte": 500}, ["S-4", "S-5"]),
+        ({"slug__in": "S-1,S-4"}, ["S-1", "S-4"]),
+        ({"slug__icontains": "s-2"}, ["S-2"]),
+        ({"slug__istartswith": "s-"}, ["S-1", "S-2", "S-3", "S-4", "S-5"]),
+        ({"date__isnull": True}, []),
+        ({"id": 0}, []),
+    ],
+)
+def test_every_listed_operator_filters(call, data, filters, slugs):
+    """Each operator of describe_model's lookups works in list_objects, alone or combined."""
+    for month, sale in enumerate(data["sales"], 1):
+        Sales.objects.filter(pk=sale.pk).update(date=f"2025-{month:02}-01")
+    out, err = call("list_objects", {"model": "testapp.sales", "filters": filters, "per_page": 10})
+    assert not err, out
+    assert [row[1] for row in out["rows"]] == slugs
+
+
+def test_related_lookups_take_ids(call, data):
+    """A related field's lookup takes the record's ID, one or several."""
+    other = Client.objects.create(name="Amal")
+    Sales.objects.create(slug="S-9", client=other)
+    out, err = call("list_objects", {"model": "testapp.sales", "filters": {"client": other.pk}})
+    assert not err and [row[1] for row in out["rows"]] == ["S-9"]
+    both = f"{other.pk},{data['client'].pk}"
+    out, err = call("list_objects", {"model": "testapp.sales", "filters": {"client__in": both}, "per_page": 10})
+    assert not err and out["count"] == 6
+
+
+def test_lookups_leave_redacted_and_hidden_fields_out(call, data, monkeypatch):
+    """A redacted field or one the API does not show is not listed as a lookup."""
+    sensitive = lambda self, request: ["value"] if request.is_mcp else []
+    monkeypatch.setattr(testadmin.SalesAdmin, "get_api_sensitive_fields", sensitive, raising=False)
+    out, _ = call("describe_model", {"model": "testapp.sales"})
+    assert "value" not in out["lookups"]["fields"] and "slug" in out["lookups"]["fields"]
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_fields", ["name"], raising=False)
+    out, _ = call("describe_model", {"model": "testapp.client"})
+    assert out["lookups"]["fields"] == {"id": "integer", "name": "string"}
+
+
+def test_a_bad_filter_answers_with_the_allowed_lookups(call, data, monkeypatch):
+    """An unknown, hidden or malformed filter gets the lookup fields and operators, and no other field name."""
+    for filters in ({"nope__exact": 1}, {"slug__nope": "x"}, {"date__gte": "October 2026"}):
+        out, err = call("list_objects", {"model": "testapp.sales", "filters": filters})
+        assert err and out == {
+            "error": "bad_lookup",
+            "status": 400,
+            "detail": "Invalid filter, ordering or page parameter.",
+            "help": LOOKUPS_HELP,
+        }
+    monkeypatch.setattr(testadmin.ClientAdmin, "api_fields", ["name"], raising=False)
+    out, err = call("list_objects", {"model": "testapp.client", "filters": {"notes__startswith": "pin 4"}})
+    assert err and out["detail"] == "Filtering by notes__startswith not allowed"
+    assert "on one of: id, name. Operators" in out["help"] and "notes" not in out["help"]
+
+
+def test_a_bad_filter_of_run_action_answers_with_the_allowed_lookups(call, data):
+    """run_action's filters are the changelist's: a bad one gets the same help."""
+    args = {"model": "testapp.sales", "action": "mark_posted", "all": True, "filters": {"nope__exact": 1}}
+    out, err = call("run_action", args)
+    assert err and out["error"] == "bad_lookup" and out["help"] == LOOKUPS_HELP
+
+
+def test_ordering_accepts_the_record_id(call, data):
+    """'id', 'pk' or the primary key's name sorts on the record ID, alone or after other columns."""
+    ids = [sale.pk for sale in data["sales"]]
+
+    def listed(ordering):
+        """The IDs list_objects returns in this ordering."""
+        out, err = call("list_objects", {"model": "testapp.sales", "ordering": ordering, "per_page": 10})
+        assert not err, out
+        return [row[0] for row in out["rows"]]
+
+    assert listed(["-id"]) == ids[::-1]
+    assert listed("-pk") == ids[::-1]
+    assert listed(["id"]) == ids
+    Sales.objects.filter(pk=ids[0]).update(slug="S-9")  # the default order is by slug
+    assert listed(["id"]) == ids and listed(None) == [*ids[1:], ids[0]]
+    # posted: S-9 (ids[0]), S-3, S-5; draft: S-2, S-4
+    assert listed(["status", "-id"]) == [ids[3], ids[1], ids[4], ids[2], ids[0]]
+    assert listed(["-status", "id", "-slug"]) == [ids[0], ids[2], ids[4], ids[1], ids[3]]
+
+
+def test_the_default_order_asks_the_admin_with_the_request(call, data, monkeypatch):
+    """Without an 'ordering' argument the changelist calls the admin's get_ordering with the request."""
+    Client.objects.create(name="Amal")
+    monkeypatch.setattr(testadmin.ClientAdmin, "get_api_queryset", lambda self, request: Client.objects.all())
+    by_channel = lambda self, request: ["name"] if request.is_mcp else ["-name"]
+    monkeypatch.setattr(testadmin.ClientAdmin, "get_ordering", by_channel)
+    out, err = call("list_objects", {"model": "testapp.client"})
+    assert not err and [row[1] for row in out["rows"]] == ["Ahmed", "Amal"]
+    out, err = call("list_objects", {"model": "testapp.client", "ordering": ["-id"]})
+    assert not err and [row[1] for row in out["rows"]] == ["Amal", "Ahmed"]
+
+
+def test_ordering_on_a_named_primary_key(rf, superuser, db):
+    """A primary key that is not called 'id' sorts under its own name and under 'id'."""
+    vouchers = admin.AdminSite(name="voucher_admin")
+    vouchers.register(Voucher, admin.ModelAdmin)
+    voucher_mcp = AdminMcpSite(AdminApiSite(vouchers, name="voucher_api"), name="voucher_mcp")
+    Voucher.objects.bulk_create([Voucher(code="B", title="x"), Voucher(code="A", title="y"), Voucher(code="C")])
+    request = rf.post("/mcp/")
+    request.user = superuser
+    for name in ("-code", "-id", "-pk"):
+        result = voucher_mcp.call_tool(request, "list_objects", {"model": "testapp.voucher", "ordering": [name]})
+        assert not result.is_error, result.data
+        assert [row[0] for row in result.data["rows"]] == ["C", "B", "A"], name
+
+
+def test_ordering_errors_name_the_id_with_the_sortable_columns(call, data):
+    """A column that cannot sort is refused with 'id' and the sortable columns."""
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": ["badge"]})
+    assert err and out["detail"] == (
+        "Cannot order by 'badge'. Sortable columns: id, client, date, doubled, slug, status, value."
+    )
+    out, err = call("list_objects", {"model": "testapp.sales", "ordering": ["--id"]})
+    assert err and out["detail"].startswith("Cannot order by '-id'.")
+
+
+def test_rest_orders_by_the_primary_key(client, superuser, data):
+    """REST takes 'pk' as an ?o= entry, and reads past it nothing."""
+    client.force_login(superuser)
+    ids = [sale.pk for sale in data["sales"]]
+
+    def listed(order):
+        """The pks REST returns for ?o=order."""
+        results = client.get("/api/v1/testapp/sales/", {"o": order, "_per_page": 10}).json()["results"]
+        return [row["pk"] for row in results]
+
+    assert listed("-pk") == ids[::-1]
+    assert listed("pk") == ids
+    assert listed("3.-pk.0") == [ids[3], ids[1], ids[4], ids[2], ids[0]]  # column 3 is status
+    assert listed("--pk") == ids  # not an entry: the default order, by slug
+    assert client.get("/api/v1/testapp/sales/schema/").json()["ordering"]["format"] == (
+        "dot-separated order_index values, prefix '-' for descending, e.g. '2.-0'; 'pk' sorts on the primary key"
+    )
 
 
 def test_get_object(call, data, django_assert_num_queries):

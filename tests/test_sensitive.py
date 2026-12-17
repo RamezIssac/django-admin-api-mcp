@@ -269,5 +269,5 @@ def test_a_redacted_column_is_no_sort(api, mcp, sale, hidden):
     sortable = {c["name"]: c["sortable"] for c in schema["columns"]}
     assert sortable["value"] is False and sortable["doubled"] is False and sortable["slug"] is True
     out, err = mcp("list_objects", {"model": "testapp.sales", "ordering": "value"})
-    assert err and out["detail"].endswith("Sortable columns: client, date, slug, status."), out
+    assert err and out["detail"].endswith("Sortable columns: id, client, date, slug, status."), out
     assert api("get", f"{SALES}?o=-0")[0] == 200

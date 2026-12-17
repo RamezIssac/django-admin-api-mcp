@@ -174,6 +174,38 @@ def test_cross_model_exact_is_ambiguous(resolve, data):
     ]
 
 
+def test_an_exact_hit_next_to_a_confident_hit_of_another_kind_is_ambiguous(resolve, data):
+    """One exact client and a sale whose number starts with the term: two kinds of record, so the user is asked."""
+    Sales.objects.create(slug="Amira-2", client=data["clients"]["Bob"])
+    out = resolve("amira")["objects"]
+    assert [(c["model"], c["match"]) for c in out["candidates"]] == [
+        ("testapp.client", "exact"),
+        ("testapp.sales", "prefix"),
+    ]
+    assert out["status"] == "ambiguous"
+    assert resolve({"text": "amira", "models": ["testapp.client"]})["objects"]["status"] == "unique"
+    assert resolve("amira", models=["testapp.sales"])["objects"]["status"] == "unique"
+
+
+def test_a_weak_hit_of_another_kind_keeps_the_exact_hit_unique(resolve, data):
+    """A hit under the confidence floor in another kind of record does not make an exact hit ambiguous."""
+    Sales.objects.create(slug="X-amira", client=data["clients"]["Bob"])
+    out = resolve("amira")["objects"]
+    assert [(c["model"], c["match"], c["confidence"]) for c in out["candidates"]] == [
+        ("testapp.client", "exact", 1.0),
+        ("testapp.sales", "contains", 0.6),
+    ]
+    assert out["status"] == "unique"
+
+
+def test_confident_hits_of_one_kind_keep_the_exact_hit_unique(resolve, data):
+    """An exact client next to clients that start with the term stays unique."""
+    Client.objects.create(name="Amira Nour")
+    out = resolve("amira")["objects"]
+    assert [(c["label"], c["match"]) for c in out["candidates"]] == [("Amira", "exact"), ("Amira Nour", "prefix")]
+    assert out["status"] == "unique"
+
+
 def test_single_weak_candidate_is_ambiguous(resolve, data):
     out = resolve("lph")
     assert [(c["label"], c["match"], c["confidence"]) for c in out["objects"]["candidates"]] == [

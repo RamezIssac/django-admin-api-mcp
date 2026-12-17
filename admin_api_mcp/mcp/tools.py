@@ -81,7 +81,8 @@ FILTERS_ARG = {
     "type": "object",
     "additionalProperties": {"type": ["string", "integer", "number", "boolean", "array"]},
     "description": "Admin changelist filter parameters as listed in describe_model's filters[].choices[].params "
-    "(e.g. {'status__exact': 'posted', 'client__id__exact': 2}). Arrays repeat the parameter.",
+    "(e.g. {'status__exact': 'posted', 'client__id__exact': 2}), or '<field>__<operator>' on describe_model's "
+    "lookups (e.g. {'date__gte': '2025-01-01'}). Arrays repeat the parameter.",
 }
 
 # Output schemas are permissive on purpose: the shape depends on each admin's configuration.

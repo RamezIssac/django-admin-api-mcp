@@ -37,6 +37,14 @@ claude mcp add --transport http shop https://shop.example.com/mcp/ --header "Aut
 - `list_objects` pages through the first `AdminMcpSite.list_max_rows` records of a query (default
   1000, `None` for no cap). A larger query adds a `hint` pointing at reports, filters and search, and
   a page past the cap answers `invalid_arguments` with the same hint.
+- `describe_model` lists a filter's choices up to `AdminMcpSite.filter_max_choices` (default 50, `None` for
+  no cap). A larger filter returns its `parameters`, the `name` and `model` of the kind of record and a
+  `hint` to pass an ID from `resolve_entities`.
+- A POST to the endpoint without its trailing slash (`/mcp`) is answered like `/mcp/`, by
+  `ApiRequestMiddleware`.
+- `AdminMcpSite(api_site, read_only=True)` lists no write tool, annotates `run_view` as a read tool without
+  `dry_run` and `confirm_token`, and sends `READ_ONLY_INSTRUCTIONS` (`admin_api_mcp.mcp.sites`) where its
+  `instructions` hold `DEFAULT_INSTRUCTIONS`: the same text without the items on writes.
 
 ## MCP models
 
@@ -65,6 +73,13 @@ The README lists the 11 generic tools: [What the agent gets](../README.md#what-t
 Each view published with `mcp_tool=` adds one more ([custom views](custom-views.md)).
 `list_models` returns, per model, what the user may do (`can`: view, add, change, delete), its
 `actions` and its `views`; a permission error points the agent back to it.
+
+`describe_model` returns `filters` (each with its `parameters` and `choices`) and `lookups`: the `fields`
+`list_objects` filters with `'<field>__<operator>'` (the fields the API shows, minus the sensitive ones, with
+their types) and the `operators`. `{"date__gte": "2025-01-01", "date__lt": "2025-02-01"}` lists a month, and a
+related field takes the record's ID (`{"client__in": "3,7"}`). A refused filter answers `bad_lookup` with those
+fields and operators as `help`. `ordering` takes sortable column names and `id` for the record ID
+(`["-id"]`).
 
 On the admin:
 
@@ -150,7 +165,9 @@ A top-level `models` applies to every term without its own `models` or `for_fiel
   `ref_number`), `prefix` 0.85, `word` 0.8, `word_prefix` 0.75, `contains` 0.6, `search` 0.5 (found
   by the admin's search, no single field holds the whole term).
 - `status`: `none` without candidates; with `exact` or `exact_code` candidates, `unique` when there
-  is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7.
+  is exactly one of them; otherwise `unique` when exactly one candidate reaches 0.7. For `objects`,
+  `unique` also needs every candidate at 0.7 or more to be of one model: an exact client next to an
+  invoice whose number starts with the term answers `ambiguous`.
 - `AdminMcpSite(api_site, resolve_excluded_models=[...])` takes app labels or `app_label.model` that
   `resolve_entities` and the search index skip; the models stay listed and readable. The default is empty.
   To hide a model from MCP, use [MCP models](#mcp-models). `excluded_models`, the old name, works with a
