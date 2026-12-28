@@ -8,9 +8,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
+from django.db import models
+from django.test.utils import isolate_apps
 
 from admin_api_mcp import AdminApiSite
-from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer
+from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer, shares_pk
 from admin_api_mcp.mcp import AdminMcpSite
 from admin_api_mcp.mcp.resolve import LiveEntityBackend
 from tests.search_site import PartyAdmin, picks
@@ -272,6 +274,20 @@ def test_the_parent_fingerprint_names_its_indexed_children(indexer):
     alone = AdminMcpSite(AdminApiSite(parties, name="search_parties_api"), name="search_parties_mcp")
     found = {Indexer(sites=[site]).fingerprint(Party) for site in (alone, family_mcp, grandchild_mcp)}
     assert len(found) == 3
+
+
+@isolate_apps("tests.testapp")
+def test_a_child_with_its_own_pk_does_not_share_the_parents():
+    """A parent link beside a pk of its own: the child's object_pk is not the parent's pk."""
+
+    class OwnPkVendor(Party):
+        own_id = models.AutoField(primary_key=True)
+        party_link = models.OneToOneField(Party, models.CASCADE, parent_link=True, related_name="+")
+
+        class Meta:
+            app_label = "testapp"
+
+    assert shares_pk(Wholesaler, Party) and not shares_pk(OwnPkVendor, Party)
 
 
 # --- the live backend agrees on the asked model ------------------------------------------------
