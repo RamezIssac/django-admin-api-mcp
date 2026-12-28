@@ -943,7 +943,10 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
 - **Row identity.** `content_type` is the django-polymorphic leaf when the model has
   `polymorphic_ctype`, else the model of the admin the object belongs to (the class itself, or its
   nearest registered ancestor for a multi-table child without an admin). `object_pk` is
-  `str(pk)`.
+  `str(pk)`. An object whose row is in the table of a multi-table descendant with an indexed admin
+  (`Indexer.indexed_children`, deepest first) is stored there once: a save through a parent instance
+  reads it as that child, and the parent's rebuild skips those pks. A model's rows hold its admins'
+  index fields plus those of each multi-table ancestor with an admin.
 - **Folding** (`fold()`, Python, both sides): NFKC; Arabic alef forms to ا, ى to ي, ة to ه, ؤ to
   و, ئ to ي, tatweel dropped, Persian kaf and yeh, Arabic-Indic and Persian digits to 0-9; NFKD and
   combining marks dropped; casefold; whitespace collapsed; a leading "ال" stripped from each word
@@ -957,7 +960,8 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   `rebuild_search_index` iterates each model's base manager in batches (one transaction each,
   progress per batch), then prunes rows of that model not written by the run. `search_index
   ensure` refreshes model rows and rebuilds models whose fingerprint (index fields, `LANGUAGES`,
-  engine, `INDEX_FORMAT`, and the engine's `identity()` when it is not empty) differs from
+  engine, `INDEX_FORMAT`, and the engine's `identity()`, the source and the indexed children when
+  not empty) differs from
   `SearchIndexState`; models no longer indexed lose their rows.
 - **Engines.** `ADMIN_API_SEARCH = {"DEFAULT_ENGINE": ..., "ENGINES": {name: {"BACKEND", "OPTIONS"}}}`
   merged over the `db` default. Interface `engines.base.SearchEngine`: `upsert(entries)`,
@@ -968,8 +972,9 @@ An opt-in app (`INSTALLED_APPS`, label `admin_api_mcp_search`) that stores searc
   the model rows are replaced and after each model's prune) and `identity() -> str` (names the stored
   index; a non-empty value joins the fingerprint, `""` keeps the `db` fingerprints of 0.1.0). `Hit`
   carries `content_type`, `object_pk`, `field`, `norm`, `engine_score` (0 to 1). One engine holds the rows; with an external engine the table stays empty.
-- **Query.** The backend turns the tool's targets into scopes (content types incl. owned
-  subclasses, the live search fields, code fields, the target queryset with `limit_choices_to`)
+- **Query.** The backend turns the tool's targets into scopes (the content types of the target's
+  model and of each descendant sharing its pk, proxies with their own admin excepted, each content
+  type given to its nearest searched target; the live search fields, code fields, the target queryset with `limit_choices_to`)
   and asks for `limit + 1` candidates (at least 2: enough to tell `unique` from `ambiguous`).
   Engines with `scope_pushdown` scope inside the query. The others get the post-filter path: pages
   of `5 x (limit + 1)` hits, kept when `get_queryset(request).filter(pk__in=...)` holds them, at

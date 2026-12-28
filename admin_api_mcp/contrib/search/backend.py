@@ -11,7 +11,7 @@ from .conf import get_engine, source_for
 from .engines.base import MODEL, OBJECT, Scope, SearchQuery
 from .engines.base import Hit as EngineHit
 from .fold import fold
-from .indexer import content_type_of, local_fields, model_names, owned_models
+from .indexer import content_type_of, descendants, local_fields, model_names, nearest_model
 from .sources.base import SourceQuery
 
 FUZZY_WEIGHT = 0.6  # a fuzzy hit's confidence is the engine's own score (0 to 1) times this
@@ -51,15 +51,19 @@ class SearchEntityBackend:
 
     # --- objects --------------------------------------------------------------------------------
     def _scopes(self, targets) -> dict:
-        """``{content type id: (target, scope)}`` for the targets with indexed search fields."""
+        """``{content type id: (target, scope)}`` for the targets with indexed search fields. A target
+        reads the rows of its model and of each descendant sharing its pk whose nearest searched model it is."""
         registered = {m for m, a in self.site.api_site.exposed_admins() if self.site.is_exposed(a)}
-        registered |= {t.model for t in targets}
+        fields_of = {t.label: local_fields(t.model, t.search_fields) for t in targets}
+        searched = {t.model for t in targets if fields_of[t.label]}
         by_ct = {}
         for target in targets:
-            fields = local_fields(target.model, target.search_fields)
+            fields = fields_of[target.label]
             if not fields:
                 continue
-            owned = owned_models(target.model, registered)
+            # a proxy with its own admin keeps a copy of the rows under its own content type
+            read = [target.model, *(m for m in descendants(target.model) if not (m._meta.proxy and m in registered))]
+            owned = [m for m in read if nearest_model(m, searched) is target.model]
             scope = Scope([content_type_of(m) for m in owned], fields, code_fields(target), target.queryset)
             for ct in scope.content_types:
                 by_ct[ct.pk] = (target, scope)

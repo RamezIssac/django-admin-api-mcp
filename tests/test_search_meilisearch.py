@@ -359,3 +359,24 @@ def test_signals_keep_rows_current(resolve, data, indexed):
     with indexed():
         data["parties"]["Acme Widget"].delete()
     assert picks(resolve("widget")["objects"], "label") == []
+
+
+def test_a_child_is_found_through_the_parent(engine, indexer, resolve, indexed):
+    """A multi-table child with its own admin answers a field that points to the parent, once, with the
+    parent admin's scoping; a search on the child keeps its own result."""
+    from admin_api_mcp.contrib.search.indexer import set_indexer
+    from tests.test_search_children import FOR_PARTY, family_mcp
+    from tests.testapp.models import Vendor
+
+    set_indexer(Indexer(sites=[family_mcp]))
+    with indexed():
+        vendor = Vendor.objects.create(name="Nile Supplies", city="Cairo")
+        party = Party.objects.create(name="Nile Bank")
+        Party.objects.create(name="Private Nile")  # the family's party admin hides it
+    out = resolve({"text": "nile", "for_field": FOR_PARTY}, site=family_mcp)
+    assert sorted(picks(out["objects"], "id")) == sorted([(party.pk,), (vendor.pk,)])
+    assert {c["model"] for c in out["objects"]["candidates"]} == {"testapp.party"}
+    out = resolve({"text": "nile", "models": ["testapp.vendor"]}, site=family_mcp)
+    assert picks(out["objects"], "model", "id") == [("testapp.vendor", vendor.pk)]
+    out = resolve({"text": "nile supplies", "kind": "objects"}, site=family_mcp)
+    assert picks(out["objects"], "model", "id") == [("testapp.vendor", vendor.pk)]

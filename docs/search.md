@@ -36,12 +36,19 @@ Installing the app switches `resolve_entities` to the index.
   Text is folded on both sides: accents, case, Arabic letter variants and digits, the Arabic article.
 - Admin hooks: `get_search_index_fields()` replaces the derived field list, `search_index_code_fields`
   adds fields whose exact match is `exact_code`, `search_aliases = {"en": ["bills"]}` adds model names.
+- A multi-table child with its own admin (django-polymorphic children too) keeps its rows under its own
+  model, with its admin's fields plus those of each parent admin. A search on the parent alone (a `for_field`
+  that points to the parent, `models` naming the parent, or a user who may see only the parent) finds the
+  child's object once, with the parent's id, the parent admin's search fields and `get_queryset(request)`.
+  When the child's admin is searched in the same call, the object answers there, with the child admin's
+  search fields. Example: `Order.party` points to `Party` and `Vendor(Party)` has its own admin; "nile"
+  through `{"model": "app.order", "field": "party"}` returns the vendor "Nile Supplies" as `app.party`.
 - Saves and deletes update rows on commit, including `QuerySet.delete()` and bulk deletes through the
   admin, REST and MCP. The `post_delete` receiver turns off Django's fast delete: every
   `QuerySet.delete()` in the project loads its rows first. `QuerySet.update()`, bulk writes and
   `loaddata` are not seen; every hit is still checked against the admin's `get_queryset(request)`.
 - `search_index ensure` refreshes the label rows and rebuilds the models whose index fields, languages,
-  engine or source changed; it exits non-zero on a check message of the engine (a Postgres database
+  engine, source or indexed multi-table children changed; it exits non-zero on a check message of the engine (a Postgres database
   with a `C` or `POSIX` ctype) or an error of a source ([system checks](#system-checks)). `rebuild_search_index [--model app.Model] [--models-only] [--batch-size 1000]`
   rebuilds in batches.
 - For a bulk load or delete, run it inside `with indexing_suspended():`
