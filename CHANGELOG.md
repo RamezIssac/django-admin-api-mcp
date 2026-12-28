@@ -152,6 +152,8 @@
   the public API names the PR adds, removes or re-signs, and the wire contract section. It replaces the
   `Mutation`, `API surface` and `PR comment` workflows, `scripts/mutate_changed.py` and `scripts/api_surface.py`.
   The run is advisory; a PR from a fork gets the report in the job summary.
+- `tests/test_wire_contract.py` holds the MCP parse error's status, code, id and headers on MCP SDK 2.3.0 and 2.4,
+  and a message starting "Parse error" with no traceback or request body: SDK 2.4 drops the parser's detail.
 
 ### Docs
 

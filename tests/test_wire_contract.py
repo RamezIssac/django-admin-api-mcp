@@ -16,6 +16,7 @@ _spec.loader.exec_module(wire)
 NOT_FOUND = "This kind of record is not available here."
 REQUIRED = {"slug": ["This field is required."], "client": ["This field is required."]}
 THROTTLED = "Too many requests. Wait and try again."
+PARSE_ERROR = "MCP 400 JSON-RPC parse error"
 ERRORS = {
     "REST 400 invalid JSON": (400, {}, {"error": "invalid_json", "detail": "Request body is not valid JSON."}),
     "REST 400 validation_failed": (400, {}, {"error": "validation_failed", "fields": REQUIRED}),
@@ -32,15 +33,7 @@ ERRORS = {
     "REST 404 unknown model": (404, {}, {"error": "not_found", "detail": NOT_FOUND}),
     "REST 405 method": (405, {}, {"error": "method_not_allowed", "detail": "Allowed: GET, POST"}),
     "REST 429 throttled": (429, {"Retry-After": "30"}, {"error": "throttled", "detail": THROTTLED, "retry_after": 30}),
-    "MCP 400 JSON-RPC parse error": (
-        400,
-        {},
-        {
-            "jsonrpc": "2.0",
-            "id": None,
-            "error": {"code": -32700, "message": "Parse error: EOF while parsing an object at line 1 column 1"},
-        },
-    ),
+    PARSE_ERROR: (400, {}, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700}}),  # message: see the test
     "MCP 401 no token": (
         401,
         {"WWW-Authenticate": 'Bearer realm="mcp"'},
@@ -87,6 +80,9 @@ def test_snapshot_of_this_tree(monkeypatch):
     assert data["REST openapi.json"]["openapi"] == "3.1.0"
     errors = data["Error responses"]
     assert list(errors) == [*ERRORS, *TOOL_ERRORS]
+    message = errors[PARSE_ERROR]["body"]["error"].pop("message")  # the SDK's words: 2.3 adds the parser's detail
+    assert message.partition(":")[0] == "Parse error", message
+    assert "Traceback" not in message and "{" not in message, message  # "{" is the request body
     for name, (status, headers, body) in ERRORS.items():
         assert errors[name] == {"status": status, "headers": headers, "body": body}, name
     for name, envelope in TOOL_ERRORS.items():
