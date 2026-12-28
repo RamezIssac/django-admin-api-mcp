@@ -12,11 +12,12 @@ from django.db import models
 from django.test.utils import isolate_apps
 
 from admin_api_mcp import AdminApiSite
+from admin_api_mcp.contrib.search.backend import SearchEntityBackend
 from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer, shares_pk
 from admin_api_mcp.mcp import AdminMcpSite
-from admin_api_mcp.mcp.resolve import LiveEntityBackend
+from admin_api_mcp.mcp.resolve import LiveEntityBackend, allowed_targets
 from tests.search_site import PartyAdmin, picks
-from tests.testapp.models import Order, Party, Vendor, Wholesaler
+from tests.testapp.models import Order, Party, PartyProxy, Vendor, Wholesaler
 
 ENGINES = {
     "db": {"BACKEND": "admin_api_mcp.contrib.search.engines.db.DatabaseEngine"},
@@ -231,6 +232,10 @@ def test_create_change_and_delete_keep_the_rows_current(search_resolve, grandchi
         ("wholesaler", w, "region", "sinai"),
     ]
     assert stored() == changed
+    with indexed():  # through the parent class: the deepest child, Wholesaler, holds the row
+        as_party = Party.objects.get(pk=wholesaler.pk)
+        as_party.save()
+    assert stored() == changed
     rebuild()
     assert stored() == changed
     out = search_resolve({"text": "some", "for_field": FOR_PARTY}, site=grandchild_mcp)
@@ -274,6 +279,27 @@ def test_the_parent_fingerprint_names_its_indexed_children(indexer):
     alone = AdminMcpSite(AdminApiSite(parties, name="search_parties_api"), name="search_parties_mcp")
     found = {Indexer(sites=[site]).fingerprint(Party) for site in (alone, family_mcp, grandchild_mcp)}
     assert len(found) == 3
+
+
+class CodeOnlyAdmin(admin.ModelAdmin):
+    search_fields = ["code"]
+
+
+def test_a_proxy_with_its_own_admin_keeps_its_own_rows(indexer, rf, superuser):
+    """A registered proxy is a copy: out of the parent's scope, and its rows hold only its admin's fields.
+    A proxy without an admin stays in the parent's scope."""
+    site = family_site("search_family_proxy", (PartyProxy, CodeOnlyAdmin))
+    assert Indexer(sites=[site]).index_fields(PartyProxy) == ("code",)
+    request = rf.post("/mcp/")
+    request.user = superuser
+
+    def party_scope(mcp_site):
+        target = allowed_targets(mcp_site, request)["testapp.party"]
+        by_ct = SearchEntityBackend(mcp_site)._scopes([target])
+        return {ContentType.objects.get_for_id(pk).model for pk in by_ct}
+
+    assert party_scope(site) == {"party", "vendor", "wholesaler"}
+    assert party_scope(family_mcp) == {"party", "partyproxy", "vendor", "wholesaler"}
 
 
 @isolate_apps("tests.testapp")

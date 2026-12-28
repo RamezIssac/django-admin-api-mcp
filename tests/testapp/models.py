@@ -87,6 +87,13 @@ class Wholesaler(Vendor):
     region = models.CharField(max_length=50, blank=True)
 
 
+class PartyProxy(Party):
+    """A proxy of Party: with its own admin, its rows are a copy under its own content type."""
+
+    class Meta:
+        proxy = True
+
+
 class Order(models.Model):
     """A form whose relation field points to the parent of a multi-table family."""
 
