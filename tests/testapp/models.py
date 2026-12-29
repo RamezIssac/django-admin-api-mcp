@@ -81,6 +81,25 @@ class Vendor(Party):
     city = models.CharField(max_length=50, blank=True)
 
 
+class Wholesaler(Vendor):
+    """A grandchild of Party (multi-table inheritance twice)."""
+
+    region = models.CharField(max_length=50, blank=True)
+
+
+class PartyProxy(Party):
+    """A proxy of Party: with its own admin, its rows are a copy under its own content type."""
+
+    class Meta:
+        proxy = True
+
+
+class Order(models.Model):
+    """A form whose relation field points to the parent of a multi-table family."""
+
+    party = models.ForeignKey(Party, on_delete=models.PROTECT)
+
+
 class Ticket(models.Model):
     """A UUID primary key (the search engine's EXISTS scoping per pk type)."""
 

@@ -65,6 +65,22 @@ def owned_models(model, registered) -> list:
     return [model, *(m for m in others if nearest_model(m, registered) is model)]
 
 
+def shares_pk(model, ancestor) -> bool:
+    """Is ``model``'s primary key the chain of parent links to ``ancestor``'s (one pk for a row of both)?"""
+    model, ancestor = model._meta.concrete_model, ancestor._meta.concrete_model
+    while model is not ancestor:
+        link = model._meta.pk
+        if not (link.is_relation and link.remote_field.parent_link):
+            return False
+        model = link.related_model
+    return True
+
+
+def descendants(model) -> list:
+    """The subclasses of ``model`` whose rows share its pk: multi-table children, grandchildren, proxies."""
+    return [m for m in apps.get_models() if m is not model and issubclass(m, model) and shares_pk(m, model)]
+
+
 def model_names(model, model_admins, language) -> list[tuple[str, str]]:
     """``(field, text)`` of the model's verbose name, plural, model name and admins' ``search_aliases``."""
     with translation.override(language):
@@ -108,13 +124,20 @@ class Indexer:
         return out
 
     def index_fields(self, model) -> tuple[str, ...]:
-        """Union over the model's admins of ``get_search_index_fields()``, else the local fields of
-        ``search_fields`` and ``api_search_fields``, minus the fields any of those admins redacts.
-        Empty for a model a source owns."""
-        if source_for(model):
+        """The fields the rows of ``model`` hold: its admins' fields, then those of each multi-table
+        ancestor with an admin, for the searches through that ancestor. Empty for a model without an
+        admin of its own or owned by a source."""
+        if model not in self.admins or source_for(model):
             return ()
+        chain = [model] if model._meta.proxy else [model, *model._meta.get_parent_list()]
+        fields = (f for m in chain if m in self.admins for f in self.admin_fields(m))
+        return tuple(dict.fromkeys(fields))
+
+    def admin_fields(self, model) -> tuple[str, ...]:
+        """Union over the model's admins of ``get_search_index_fields()``, else the local fields of
+        ``search_fields`` and ``api_search_fields``, minus the fields any of those admins redacts."""
         names: list = []
-        model_admins = self.admins.get(model, ())
+        model_admins = self.admins[model]
         for model_admin in model_admins:
             hook = getattr(model_admin, "get_search_index_fields", None)
             if hook is not None:
@@ -128,7 +151,21 @@ class Indexer:
     def admin_model(self, model):
         return nearest_model(model, self.admins)
 
+    def indexed_children(self, model) -> list:
+        """The multi-table descendants of ``model`` with an indexed admin, deepest first: each holds
+        the rows of the objects in its table."""
+        found = (m for m in descendants(model) if m in self.admins and not m._meta.proxy)
+        return sorted(found, key=lambda m: len(m.__mro__), reverse=True)
+
     # --- object rows --------------------------------------------------------------------------
+    def stored_as(self, obj):
+        """``obj`` read as the deepest indexed child whose table holds its row, else ``obj`` itself."""
+        for child in self.indexed_children(type(obj)):
+            found = child._base_manager.filter(pk=obj.pk).first()
+            if found is not None:
+                return found
+        return obj
+
     def row_target(self, obj):
         """``(content type, admin model)`` of ``obj``'s rows: the django-polymorphic leaf when the
         model has one, else the model of the admin the object belongs to."""
@@ -153,6 +190,8 @@ class Indexer:
         return entries, empty
 
     def index_object(self, obj) -> None:
+        """Write ``obj``'s rows under its row target and delete the rows of the fields it leaves empty."""
+        obj = self.stored_as(obj)
         content_type, admin_model = self.row_target(obj)
         if content_type is None:
             return
@@ -213,6 +252,8 @@ class Indexer:
             self.engine.flush()
             return 0
         queryset = model._base_manager.order_by("pk")
+        for child in self.indexed_children(model):  # the child's own rebuild writes those rows
+            queryset = queryset.exclude(pk__in=child._base_manager.values("pk"))
         total, done, label = queryset.count(), 0, model._meta.label_lower
         batch: list = []
 
@@ -242,7 +283,7 @@ class Indexer:
 
     def fingerprint(self, model) -> str:
         """What the rows of ``model`` derive from: its index fields, the languages, the engine, the
-        engine's ``identity()`` when it is not empty and the owning source when there is one."""
+        engine's ``identity()``, the owning source and the indexed children, each when not empty."""
         conf = search_settings()
         engine = conf["DEFAULT_ENGINE"]
         payload: list = [
@@ -258,6 +299,8 @@ class Indexer:
         source = source_for(model)
         if source:  # appended only when set: an unowned model keeps its fingerprint
             payload.append(f"{source.name}:{conf['SOURCES'][source.name]['BACKEND']}")
+        if children := self.indexed_children(model):
+            payload.append([child._meta.label_lower for child in children])
         return hashlib.sha256(json.dumps(payload, default=str).encode()).hexdigest()
 
     def rebuild(self, labels=None, *, batch_size: int = 1000, force: bool = True, stdout=None) -> list[str]:

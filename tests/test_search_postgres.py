@@ -81,3 +81,16 @@ def test_ctype_check(db, monkeypatch):
     [warning] = check_engine(databases=["default"])
     assert warning.id == "admin_api_mcp_search.W001"
     assert check_engine(databases=None) == []
+
+
+def test_trigram_pass_reaches_a_child_through_the_parent(search_resolve, indexer, indexed):
+    """A typo through a field that points to the parent finds a multi-table child with its own admin."""
+    from admin_api_mcp.contrib.search.indexer import Indexer, set_indexer
+    from tests.test_search_children import FOR_PARTY, family_mcp
+    from tests.testapp.models import Vendor
+
+    set_indexer(Indexer(sites=[family_mcp]))
+    with indexed():
+        vendor = Vendor.objects.create(name="Debugging Supplies")
+    out = search_resolve({"text": "debuging", "for_field": FOR_PARTY}, site=family_mcp)
+    assert picks(out["objects"], "model", "id", "match") == [("testapp.party", vendor.pk, "fuzzy")]

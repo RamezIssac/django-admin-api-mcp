@@ -316,14 +316,15 @@ vendor_shown_mcp = party_vendor_site("search_vendor_shown", VendorAdmin)
 
 
 def test_polymorphic_leaf_rows_follow_the_leaf_admin(search_resolve, indexer):
-    """A django-polymorphic leaf's rows (its own content type) answer the parent admin's searches when
-    the leaf has no MCP admin, and only the leaf admin's searches when it has one."""
+    """A django-polymorphic leaf's rows (its own content type) answer the parent admin's searches. When
+    the leaf has an MCP admin, they answer its searches too, and a search on both names the leaf once."""
     vendor = Vendor.objects.create(name="Zed vendor")
     party = Party.objects.get(pk=vendor.pk)
     party.polymorphic_ctype_id = ContentType.objects.get_for_model(Vendor).pk  # what django-polymorphic stores
     Indexer(sites=[vendor_hidden_mcp]).index_object(party)
     as_party = {"text": "zed", "models": ["testapp.party"]}
     assert picks(search_resolve(as_party, site=vendor_hidden_mcp)["objects"], "id") == [(vendor.pk,)]
-    assert search_resolve(as_party, site=vendor_shown_mcp)["objects"]["status"] == "none"
-    out = search_resolve({"text": "zed", "models": ["testapp.vendor"]}, site=vendor_shown_mcp)
+    out = search_resolve(as_party, site=vendor_shown_mcp)
+    assert picks(out["objects"], "model", "id") == [("testapp.party", vendor.pk)]
+    out = search_resolve({"text": "zed", "models": ["testapp.party", "testapp.vendor"]}, site=vendor_shown_mcp)
     assert picks(out["objects"], "model", "id") == [("testapp.vendor", vendor.pk)]

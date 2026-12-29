@@ -114,6 +114,17 @@
 - The deprecation policy is in `CONTRIBUTING.md`: a renamed name works, with a warning, through the first minor
   release that warns and the next one.
 
+### Fixed
+
+- **`resolve_entities` finds a multi-table child through its parent.** With `contrib.search`, a search on a
+  parent model alone (a `for_field` that points to it, `models` naming it, or a user who may see only the
+  parent) found nothing of a child with its own admin, django-polymorphic children included. It now finds the
+  child's object once, with the parent's id, the parent admin's search fields and `get_queryset(request)`. A
+  child's rows also hold its parent admins' fields, a save through a parent instance writes the child's rows,
+  and a parent's rebuild no longer writes a second copy of its children's rows. Run `search_index ensure`
+  after upgrading: it rebuilds the parents with an indexed child and the children whose parent admins search
+  other fields; every other model keeps its fingerprint.
+
 ### CI
 
 - The nox matrix adds Django 6.0 (Python 3.12, latest MCP SDK, without django-subadmin, which has no 6.0
@@ -141,6 +152,8 @@
   the public API names the PR adds, removes or re-signs, and the wire contract section. It replaces the
   `Mutation`, `API surface` and `PR comment` workflows, `scripts/mutate_changed.py` and `scripts/api_surface.py`.
   The run is advisory; a PR from a fork gets the report in the job summary.
+- `tests/test_wire_contract.py` holds the MCP parse error's status, code, id and headers on MCP SDK 2.3.0 and 2.4,
+  and a message starting "Parse error" with no traceback or request body: SDK 2.4 drops the parser's detail.
 
 ### Docs
 
