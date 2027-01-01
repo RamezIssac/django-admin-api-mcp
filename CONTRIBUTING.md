@@ -2,6 +2,8 @@
 
 Setup, tests and the nox matrix are in the README's [Development](README.md#development) section.
 
+Open a pull request as a draft and mark it ready for review when it is finished: the checks start then.
+
 ## PR report
 
 The `qa-gates` workflow (`.github/workflows/qa.yml`, pull requests only) calls the
