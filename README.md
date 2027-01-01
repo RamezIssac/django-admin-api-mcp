@@ -13,7 +13,8 @@ Your Django `ModelAdmin`s, as a REST API and an [MCP](https://modelcontextprotoc
 agents (Claude Code, Claude Desktop, any MCP client). The agent works with the admin's own permissions,
 forms, validation, actions and audit log.
 
-Version: `0.1.0`. Import name: `admin_api_mcp`. Why it exists: [motivation](#why-this-exists);
+Version: `0.1.0`. Import name: `admin_api_mcp`. From the author: [a message from the author](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/message-from-the-author.md);
+why it exists: [motivation](#why-this-exists);
 how it is checked: [validation](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/validation.md); what comes next: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/roadmap.md).
 
 ## Quick start
@@ -248,6 +249,7 @@ smaller candidates: [roadmap](https://github.com/RamezIssac/django-admin-api-mcp
 
 ## Documentation
 
+- [A message from the author](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/message-from-the-author.md): the author's recorded intro, transcribed and lightly edited
 - [Connect Claude Code](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/connect-claude-code.md)
 - [REST API reference](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/rest-api.md): endpoints, writes, file uploads, authentication
 - [MCP guide](https://github.com/RamezIssac/django-admin-api-mcp/blob/main/docs/mcp.md): site options, audit, business wording, per-user instructions, name resolution
