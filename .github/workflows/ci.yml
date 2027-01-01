@@ -3,14 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+  # Checks wait for "ready for review": a new job without `needs` takes the same draft `if`.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "0 5 * * 1"  # weekly, Monday 05:00 UTC: new Django, MCP SDK and Python releases
   workflow_dispatch:
   workflow_call:  # reused by release.yml so a tag can only publish what CI passed
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -21,6 +23,7 @@ env:
 
 jobs:
   lint:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -31,6 +34,7 @@ jobs:
 
   # The sdist and wheel that release.yml publishes, checked and installed from outside the checkout.
   build:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -54,6 +58,7 @@ jobs:
 
   # The matrix comes from noxfile.py: one job per `tests(...)` session.
   sessions:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       tests: ${{ steps.list.outputs.tests }}
@@ -93,6 +98,7 @@ jobs:
 
   # admin_api_mcp.contrib.search on Postgres: pg_trgm, the GIN index and the trigram pass.
   postgres:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -119,6 +125,7 @@ jobs:
 
   # The search sources and the Meilisearch engine, one job each (nox -s tests_<source>).
   haystack:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -133,6 +140,7 @@ jobs:
       - run: uvx nox -s tests_haystack
 
   modelsearch:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -147,6 +155,7 @@ jobs:
       - run: uvx nox -s tests_modelsearch
 
   dsl:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     services:
       elasticsearch:
@@ -186,6 +195,7 @@ jobs:
       - run: uvx nox -s tests_dsl
 
   meilisearch:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     services:
       meilisearch:

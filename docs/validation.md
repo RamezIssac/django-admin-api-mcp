@@ -39,7 +39,7 @@ changed page.
 
 ## The automation that keeps this in place
 
-- **CI** ([ci.yml](../.github/workflows/ci.yml)), on every pull request and push to `main`: ruff, ruff
+- **CI** ([ci.yml](../.github/workflows/ci.yml)), on every ready pull request and push to `main`: ruff, ruff
   format and [zizmor](https://docs.zizmor.sh); the full suite on Django 4.2, 5.2 and 6.1 with the lowest and
   latest MCP SDK, Django 6.0 with the latest, Python 3.10 to 3.14, django-subadmin and Postgres for the search
   index ([noxfile.py](../noxfile.py)). A weekly run on `main` picks up new releases. Deprecation, resource and
